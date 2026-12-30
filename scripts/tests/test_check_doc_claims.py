@@ -15,6 +15,7 @@ import io
 import re
 import sys
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -405,11 +406,33 @@ class EachSiteOfAClaim(unittest.TestCase):
 
     def test_a_wrong_number_is_named_although_a_line_ends_in_its_sentence(self):
         [claim] = [each for each in gate.EXACT_CLAIMS if each.label == "core-profile tool count"]
-        page = (self.ROOT / claim.document).read_text()
-        wrong, count = re.subn(r"(registers\s+just\s+the\s+)8(\s+code-intelligence\s+tools)", r"\g<1>9\2", page)
-        self.assertEqual(count, 1)
-        self.assertIn("core profile note claims a core-profile tool count of 9", gate.check_exact(wrong, claim, 8)[0])
+        real, measured = (self.ROOT / claim.document).read_text(), claim.measure(self.ROOT / "src")
+        pages = [(f"The profile registers just\nthe {n} code-intelligence\n  tools.\n", n) for n in (8, 9)]
+        for page, right in [(real, measured), *pages]:
+            with self.subTest(right=right, real=page is real):
+                note = rf"(just\s+the\s+){right}(\s+code-intelligence\s+tools)"
+                wrong, count = re.subn(note, rf"\g<1>{right + 1}\2", page)
+                self.assertEqual((count, gate.check_exact(page, claim, right)), (1, []))
+                [failure] = [each for each in gate.check_exact(wrong, claim, right) if each.startswith("DRIFTED")]
+                self.assertIn(f"core profile note claims a core-profile tool count of {right + 1}, measured", failure)
         self.assertEqual(gate.advertised_tests("a suite of 2900+\ntests"), [("prose", 2900)])
+
+    def test_a_space_of_a_pattern_keeps_its_meaning(self):
+        """In a class or before a quantifier, a space that was rewritten there would find other texts."""
+        for pattern, page, found in (
+            (r"has[ :](\d+) tools", "it has:7\ntools, not has+8 tools", [7]),
+            (r"all ?(\d+) tools", "all7 tools, all\n8 tools", [7, 8]),
+            (r"all {2}(\d+) tools", "all  7\ntools, all 8 tools", [7]),
+        ):
+            with self.subTest(pattern):
+                [given] = [each for each in gate.EXACT_CLAIMS if each.label == "tool count"]
+                claim = replace(given, patterns=(("here", re.compile(pattern)),))
+                self.assertEqual(gate.claims_for(page, claim), [("here", value) for value in found])
+
+    def test_only_the_lines_of_a_paragraph_are_put_together(self):
+        for page in ("the 7\n\ncore tools", "the 7\n## core tools", "the 7\n- core tools", "| the 7 |\n| core tools |"):
+            self.assertEqual(gate._unwrapped(page), page)
+        self.assertEqual(gate._unwrapped("- the 7  \n  `core`\n#444 tools"), "- the 7 `core` #444 tools")
 
 
 class CheckManifests(unittest.TestCase):

@@ -63,8 +63,8 @@ alone before its merge; the three systems run after it.
 The Claude Code [plugin](#claude-code-plugin) downloads and verifies the binary
 by itself. For another host, take the archive of your platform from
 [GitHub Releases](https://github.com/cdeust/ai-architect-mcp-codebase/releases),
-and check it before you unpack it. With GitHub CLI 2.68 or newer, on macOS
-arm64:
+and check it before you unpack it. You need GitHub CLI 2.68 or newer, signed in
+(`gh auth login`). On macOS arm64:
 
 ```bash
 repo=cdeust/ai-architect-mcp-codebase
@@ -84,6 +84,7 @@ never taken for this one. It takes the latest release, and the attestation has
 to be that of its tag. Each step runs only when the one before it succeeded. If
 the last line that you see is not "Every check succeeded", something failed and
 nothing is to be used: do not put a binary from that folder on your `PATH`.
+Either way your shell is now in that folder: `cd -` takes it back.
 
 The archive holds one file, `ai-architect-mcp-codebase`. On Linux, `name` ends
 with `linux-x86_64.tar.gz` or `linux-aarch64.tar.gz`; without `shasum`, write
@@ -104,7 +105,8 @@ project's former name.
 ### The `.mcpb` bundle for Claude Desktop
 
 Each release also has `ai-architect-mcp-codebase.mcpb`, for macOS arm64 and
-Linux. The checks are the same, and nothing is unpacked:
+Linux. The checks are the same, with GitHub CLI signed in here too
+(`gh auth login`), and nothing is unpacked:
 
 ```bash
 repo=cdeust/ai-architect-mcp-codebase
@@ -120,12 +122,14 @@ folder=$(mktemp -d) && cd "$folder" &&
 ```
 
 Open the file with Claude Desktop, which installs it as an extension, only when
-the last line says that every check succeeded.
+the last line says that every check succeeded. `cd -` takes your shell back.
 
 ### Windows x86-64
 
-In Git Bash, run [the block for the archive](#install-the-binary) with `name`
-set to `ai-architect-mcp-codebase-windows-x86_64.tar.gz`. Once every check
+In Git Bash, not in PowerShell, run
+[the block for the archive](#install-the-binary) with `name` set to
+`ai-architect-mcp-codebase-windows-x86_64.tar.gz`, and with `sha256sum -c` in
+place of `shasum -a 256 -c`, which Git Bash may not have. Once every check
 succeeded, and not before, move `ai-architect-mcp-codebase.exe` to a folder of
 your `PATH`, or register its absolute path.
 
@@ -147,9 +151,9 @@ system (Linux and macOS on x86-64 and ARM, Windows on x86-64). On another
 system it compiles LadybugDB's C++ core, which needs CMake and some minutes.
 
 ```bash
-git clone https://github.com/cdeust/ai-architect-mcp-codebase.git &&
-  cd ai-architect-mcp-codebase &&
-  cargo build --release
+git clone https://github.com/cdeust/ai-architect-mcp-codebase.git
+cd ai-architect-mcp-codebase
+cargo build --release
 ```
 
 Later builds are incremental.

@@ -348,13 +348,34 @@ class RegistrationCommands(unittest.TestCase):
         self.assertEqual({line.split()[0] for line in found}, {"claude", "gemini"})
         self.assertEqual([line for line in found if "--scope user " not in line.split(" -- ")[0]], [])
 
+    @staticmethod
+    def from_the_registry(text):
+        """Each `cargo install` of this project that asks crates.io for it, whatever its options and their order."""
+        commands = re.findall(r"cargo\s+install\b\s*([^\n`\"&|;]*)", text.replace("\\\n", " "))
+        return [
+            each.strip()
+            for each in commands
+            if any(word.startswith("ai-architect-mcp") for word in each.split())
+            and not re.search(r"(?:^|\s)--(?:path|git)[\s=]", each)
+        ]
+
+    def test_an_installation_from_the_registry_is_told_from_one_of_the_sources(self):
+        name = "ai-architect-mcp-codebase"
+        for options in ("", "--locked ", "--version 0.17.0 --locked ", "--locked \\\n  ", "\n"):
+            self.assertEqual(len(self.from_the_registry(f"Run `cargo install {options}{name}`.")), 1, options)
+        for tail in (f"{name} --locked", f"{name}@0.17.0"):
+            self.assertEqual(len(self.from_the_registry(f"cargo install {tail}\n")), 1, tail)
+        sources = ("--path .", f"--path=. {name}", f"--locked --git https://github.com/cdeust/{name} {name}")
+        for right in (*sources, f"cargo-fuzz --locked\n{name} install"):
+            self.assertEqual(self.from_the_registry(f"cargo install {right}\n"), [], right)
+
     def test_nothing_sends_a_reader_to_a_package_that_is_not_there(self):
         """crates.io has no package of this name, so `cargo install` of it fails."""
         files = [
             *ROOT.glob("*.md"), *(ROOT / "docs").glob("*.md"), *ROOT.glob("*.json"),
             *ROOT.glob(".claude-plugin/*.json"), *ROOT.glob("plugins/*/.codex-plugin/*.json"),
         ]
-        named = [path.name for path in files if "cargo install ai-architect" in path.read_text(encoding="utf-8")]
+        named = [path.name for path in files if self.from_the_registry(path.read_text(encoding="utf-8"))]
         self.assertEqual([name for name in named if name != "CHANGELOG.md"], [])
         extension = json.loads((ROOT / "gemini-extension.json").read_text(encoding="utf-8"))
         link = "https://github.com/cdeust/ai-architect-mcp-codebase/blob/main/docs/install.md#install-the-binary"
@@ -437,6 +458,7 @@ tar -xzf "$name"
                 self.assertIn(f"gh release download {self.TAG} --repo cdeust/ai-architect-mcp-codebase ", got)
                 self.assertIn(f"gh attestation verify {name} --repo cdeust/ai-architect-mcp-codebase ", proof)
                 self.assertIn(f"--source-ref refs/tags/{self.TAG} ", f"{proof} ")
+                self.assertIn(f"--bundle {name}.sigstore.json ", f"{proof} ")
                 self.assertIn(
                     "--signer-workflow cdeust/ai-architect-mcp-codebase/.github/workflows/release.yml ", proof
                 )
@@ -445,9 +467,18 @@ tar -xzf "$name"
 
     def test_a_check_that_fails_gives_the_block_of_the_security_page_its_status(self):
         [block] = self.blocks("SECURITY.md")
-        self.assertEqual(self.paste(block)[0], 0)
+        status, calls, _ = self.paste(block)
+        self.assertEqual(status, 0)
+        self.assertRegex(calls[0][1], r"^gh attestation verify (\S+) .*--bundle \1\.sigstore\.json$")
         for step in ("attestation", "digest"):
             self.assertNotEqual(self.paste(block, step)[0], 0, step)
+
+    def test_no_block_for_powershell_is_chained(self):
+        """Windows PowerShell 5.1 has no `&&`. Only the blocks that check a release have it: they are for Git Bash."""
+        for page in ("README.md", "docs/install.md"):
+            text = (ROOT / page).read_text(encoding="utf-8")
+            chained = [each for each in re.findall(r"^```\w*\n(.*?)^```$", text, re.M | re.S) if "&&" in each]
+            self.assertEqual(chained, self.blocks(page), page)
 
     def test_a_sequence_that_is_not_chained_is_seen(self):
         for step in ("download", "digest", "attestation"):

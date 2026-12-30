@@ -105,16 +105,16 @@ _ALT_COVERAGE = re.compile(r'alt="(\d+(?:\.\d+)?)% line coverage"')
 # --------------------------------------------------------------------------
 
 
-def _stated(page_text: str, pattern: re.Pattern[str]) -> list[str]:
-    """The values that the page gives in these words, wherever a line of its prose ends between two of them."""
-    return re.findall(pattern.pattern.replace(" ", r"\s+"), page_text, pattern.flags)
+def _unwrapped(page_text: str) -> str:
+    """The page with each paragraph on one line. A heading, a row, an item, a quote, a fence or a tag starts its own."""
+    return re.sub(r"(?<=\S)[ \t]*\n[ \t]*(?=\S)(?!#{1,6} |[|><]|```|[-*+] |\d+[.)] )", " ", page_text)
 
 
 def claims_for(page_text: str, claim: ExactClaim) -> list[tuple[str, int]]:
     """Every place its document states `claim`, as (where, value)."""
     found: list[tuple[str, int]] = []
     for where, pattern in claim.patterns:
-        found += [(where, int(value)) for value in _stated(page_text, pattern)]
+        found += [(where, int(value)) for value in pattern.findall(_unwrapped(page_text))]
     return found
 
 
@@ -134,7 +134,7 @@ def advertised_tests(page_text: str) -> list[tuple[str, int]]:
     )
     found: list[tuple[str, int]] = []
     for where, pattern in patterns:
-        found += [(where, int(value)) for value in _stated(page_text, pattern)]
+        found += [(where, int(value)) for value in pattern.findall(_unwrapped(page_text))]
     return found
 
 
