@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Machine sources for every numeric claim the README makes.
+"""Machine sources for every numeric claim the documents make.
 
-One function per source, and none of them read the README — this module knows
+One function per source, and none of them read a document — this module knows
 only how to ask the repository what is true. `check_doc_claims.py` owns the
-other half: what the README asserts, and how an assertion is compared to the
+other half: what a document asserts, and how an assertion is compared to the
 truth. Splitting them keeps each file answerable to one question (§1.1) and
 keeps both under the size cap (§4.1).
 """
@@ -15,7 +15,6 @@ import re
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-README = REPO_ROOT / "README.md"
 SRC = REPO_ROOT / "src"
 
 

@@ -55,8 +55,8 @@ run. These measurements establish file-retrieval results and protocol costs.
 AI-agent success, hallucination reduction and real-world token savings were
 not measured.
 
-The payload token proxy is therefore not a session cost, and the README does
-not quote it as one. An independent audit of v0.14.0 (issue #451, macOS arm64)
+The payload token proxy is therefore not a session cost, and no token saving
+is claimed for real sessions. An independent audit of v0.14.0 (issue #451, macOS arm64)
 measured real `get_impact` answers at 400 to 1,070 tokens on its own corpus
 (this envelope averages 43 over the benchmark questions, a different corpus
 and version, so the two are not a like-for-like ratio), found `git grep`
@@ -68,6 +68,14 @@ saving. On the audit's five questions grep output was smaller on four; the
 audit gives no summed difference, so whether the prompt cost is ever recovered
 against grep is not established. Those figures come from the audit and have
 not been reproduced by a script in this repository.
+
+`benchmarks/token_surface` renders representative responses through the
+handlers' own `token_surface::render_list`, but neither real end-to-end handler
+responses nor the tool prompt are measured in this repository yet. No energy
+or CO2 figure is derived either: this repository measures no joules, and a
+token count does not convert to watt-hours. The aim
+remains that a question which one structural query answers does not need a model
+to read the files again.
 
 ## Indexing cost on a real repository
 
@@ -111,8 +119,8 @@ server's peak. Disk is `du -sm <output_dir>/graph`.
 
 The `e2e` job of the Pipeline re-runs the `false` row with the same
 procedure (`scripts/check_index_cost.py`, issue #448) on the binary it has
-just built: the node count must equal the README's, and wall time, peak RSS
-and graph size must stay under twice the README's figures, a ceiling below
+just built: the node count must equal that of the table above, and wall time,
+peak RSS and graph size must stay under twice its figures, a ceiling below
 the smallest gap the 2026-10-10 audit reported (peak memory, 3.2 times). The
 runner is not the table's machine, so only the node count is compared
 exactly. Re-run on 2026-11-23 at `8c1a9ff` on a 4-vCPU Linux x86_64

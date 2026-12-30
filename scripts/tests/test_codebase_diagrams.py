@@ -35,7 +35,10 @@ WRITTEN = [
     "docs/diagrams/codebase-inside.svg",
     "docs/diagrams/codebase-change.svg",
     "README.md",
+    "docs/architect-os.md",
     "docs/architecture.md",
+    "docs/development.md",
+    "docs/how-it-works.md",
 ]
 STALE = "run `python3 scripts/codebase_diagrams.py --write`"
 
@@ -56,7 +59,10 @@ class TheDocumentsFollowTheirSources(unittest.TestCase):
 
     def test_a_picture_or_a_block_edited_by_hand_is_stale(self) -> None:
         edits = {
-            "README.md": ("| `ready` |", "| `gap` |"),
+            "README.md": ("**Reads ", "**Reads all "),
+            "docs/architect-os.md": ("| `ready` |", "| `gap` |"),
+            "docs/development.md": ("1. **", "1. ***"),
+            "docs/how-it-works.md": ("1. **", "1. ***"),
             "docs/architecture.md": ("| `graph_store` |", "| `graph_shop` |"),
             **{path: ("</text>", " indeed</text>") for path in WRITTEN if path.endswith(".svg")},
         }
@@ -171,13 +177,14 @@ class TheSharedFilesKeepTheirDigests(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(run(REPO.overlay(files), ["--write"]), (2, [expected], {}))
 
-    def test_the_picture_is_a_passive_svg_the_readme_shows_under_its_description(self) -> None:
+    def test_the_picture_is_a_passive_svg_that_its_page_shows_under_its_description(self) -> None:
         root = ElementTree.fromstring(PICTURE)
         self.assertEqual(root.tag, "{http://www.w3.org/2000/svg}svg")
         self.assertNotRegex(PICTURE, r"href|url\(|@import|<script|<foreignObject|<image| on[a-z]+=")
         description = root.findtext("{http://www.w3.org/2000/svg}desc")
-        readme = REPO.read(loop.README)
-        self.assertEqual(readme.count(f"![{markdown_text(description)}]({loop.SHARED_PATH})"), 1)
+        page = REPO.read(loop.DOCUMENT)
+        self.assertEqual(page.count(f"![{markdown_text(description)}](../{loop.SHARED_PATH})"), 1)
+        self.assertNotIn(loop.SHARED_NAME, REPO.read("README.md"))
 
 
 class ACapabilityIsDrawnOnlyWithItsEvidence(unittest.TestCase):
@@ -253,7 +260,7 @@ class ACapabilityIsDrawnOnlyWithItsEvidence(unittest.TestCase):
         code, lines, _ = run(REPO.overlay({test_path: gone}), [])
         self.assertEqual(code, 2)
         name = "fn build_codebase_brief_answers_deterministically_over_stdio"
-        places = ("banner.holds[2]", "capabilities[0]", "requirements.holds[2]")
+        places = ("capabilities[0]", "requirements.holds[2]")
         self.assertEqual(lines, [f"EVIDENCE_MISSING_NAME {where}.test:{name}" for where in places])
         for cap in SLICE["capabilities"]:
             self.assertRegex(cap["test"]["symbol"], r"^(fn|def) \w+$")
@@ -275,10 +282,10 @@ class ACapabilityIsDrawnOnlyWithItsEvidence(unittest.TestCase):
             lines, [f"EVIDENCE_MISSING_NAME {where}.code:fn check_output_outside_repo" for where in places]
         )
 
-    def test_the_readme_lists_each_capability_with_its_code_and_test(self) -> None:
+    def test_the_page_lists_each_capability_with_its_code_and_test(self) -> None:
         block = loop.block_lines(PICTURE, SLICE)
         for cap in SLICE["capabilities"]:
-            evidence = f"[code]({cap['code']['path']}) · [test]({cap['test']['path']})"
+            evidence = f"[code](../{cap['code']['path']}) · [test](../{cap['test']['path']})"
             self.assertIn(f"| {markdown_text(cap['title'])} | `ready` | {evidence} |", block)
 
     def test_a_slice_that_is_gone_or_not_json_is_refused_by_name(self) -> None:

@@ -30,7 +30,7 @@ git clone https://github.com/cdeust/ai-architect-mcp-codebase.git
 cd ai-architect-mcp-codebase
 cargo build --release
 
-cargo test --release --workspace   # full test suite (2900+ tests, the README badge)
+cargo test --release --workspace   # full test suite (2900+ tests, the badge of docs/development.md)
 cargo clippy --release -- -D warnings   # zero warnings policy
 cargo fmt --check
 ```
@@ -127,7 +127,7 @@ Each new tool must:
 4. **Have an integration test** that exercises the full stdio path
    (request envelope → JSON-RPC frame → handler → response). Unit tests
    alone are insufficient.
-5. **Be documented in the README's tool table**, which
+5. **Be documented in the tool table of [docs/tools.md](docs/tools.md)**, which
    `scripts/check_doc_claims.py` checks by name, with the number of tools in
    its heading.
 
@@ -157,7 +157,7 @@ is tested against published reference implementations. Changes here:
 ## Testing
 
 ```bash
-cargo test --workspace                  # full suite (2900+ tests, the README badge)
+cargo test --workspace                  # full suite (2900+ tests, the badge of docs/development.md)
 cargo test --release --workspace        # same suite, release profile
 cargo test --release --workspace -- --test-threads=1   # serial mode (debugging flakes)
 cargo bench                             # micro-benchmarks
@@ -189,9 +189,9 @@ are answered against, so it has to be true rather than aspirational.
    not a comment asking future readers to be careful.
 4. **Line coverage must not fall below 90%.** The Pipeline's `unit` stage
    (`ci.json`) runs the whole workspace once under `cargo llvm-cov`, holds its
-   Cobertura line rate to a 90% floor, and checks the README coverage badge
-   against that same run (ADR-0057). Run it locally before a large change:
-   `bash scripts/ci_unit.sh`.
+   Cobertura line rate to a 90% floor, and checks the coverage badge of
+   `docs/development.md` against that same run (ADR-0057). Run it locally
+   before a large change: `bash scripts/ci_unit.sh`.
 5. **Every test has a result** (ADR-0066). No `#[ignore]`, and no `return` before
    the assertions because a tool or a file is missing: Rust counts that as a pass.
    A test calls `needs("…")`, which fails and says how to install the program. The

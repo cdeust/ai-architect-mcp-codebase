@@ -25,12 +25,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from doc_claim_fixtures import (  # noqa: E402  (import follows the path fix)
     FAKE_FULL,
-    complete_readme,
+    badges_with,
+    complete_pages,
     fake_manifests,
     fake_src,
     llvm_cov_json,
     load,
-    readme_with,
+    write_pages,
 )
 
 gate = load("check_doc_claims")
@@ -38,17 +39,17 @@ gate = load("check_doc_claims")
 
 class AdvertisedCoverage(unittest.TestCase):
     def test_finds_both_the_badge_url_and_the_alt_text(self):
-        found = gate.advertised_coverage(readme_with("81.59", "81.59"))
+        found = gate.advertised_coverage(badges_with("81.59", "81.59"))
         self.assertEqual(
             sorted(found), [("badge URL", 81.59), ("badge alt text", 81.59)]
         )
 
     def test_finds_nothing_when_the_badge_is_absent(self):
-        self.assertEqual(gate.advertised_coverage("# README\n\nno badges here\n"), [])
+        self.assertEqual(gate.advertised_coverage("# Page\n\nno badges here\n"), [])
 
     def test_accepts_an_integer_percentage(self):
         self.assertEqual(
-            gate.advertised_coverage(readme_with("82", "82")),
+            gate.advertised_coverage(badges_with("82", "82")),
             [("badge URL", 82.0), ("badge alt text", 82.0)],
         )
 
@@ -56,16 +57,16 @@ class AdvertisedCoverage(unittest.TestCase):
 class CheckCoverage(unittest.TestCase):
     def test_passes_when_the_badge_floors_the_measurement(self):
         # The real shape: CI measured 81.56%, the badge reads 81%.
-        self.assertEqual(gate.check_coverage(readme_with("81", "81"), 81.56), [])
+        self.assertEqual(gate.check_coverage(badges_with("81", "81"), 81.56), [])
 
     def test_passes_at_the_bottom_of_the_badge_bucket(self):
-        self.assertEqual(gate.check_coverage(readme_with("81", "81"), 81.00), [])
+        self.assertEqual(gate.check_coverage(badges_with("81", "81"), 81.00), [])
 
     def test_fails_when_the_badge_overstates_at_all(self):
         # One hundredth of a point over is still a claim the project does not
         # meet — overstatement has no tolerance band by design. This is the
         # arm that catches coverage slipping out of the badge's bucket.
-        failures = gate.check_coverage(readme_with("82", "82"), 81.99)
+        failures = gate.check_coverage(badges_with("82", "82"), 81.99)
         self.assertEqual(len(failures), 2)
         self.assertTrue(all(f.startswith("OVERSTATED") for f in failures))
         self.assertIn("82.00", failures[0])
@@ -73,20 +74,20 @@ class CheckCoverage(unittest.TestCase):
 
     def test_fails_when_the_badge_understates_beyond_tolerance(self):
         # Coverage climbed a full point past the badge: bump it.
-        failures = gate.check_coverage(readme_with("80", "80"), 81.01)
+        failures = gate.check_coverage(badges_with("80", "80"), 81.01)
         self.assertEqual(len(failures), 2)
         self.assertTrue(all(f.startswith("UNDERSTATED") for f in failures))
 
     def test_tolerance_boundary_is_inclusive(self):
         # Exactly COVERAGE_TOLERANCE_PP below passes; a hundredth more fails.
         # Pins the comparison as `>` rather than `>=`, which no other test sees.
-        self.assertEqual(gate.check_coverage(readme_with("81", "81"), 82.00), [])
-        self.assertNotEqual(gate.check_coverage(readme_with("81", "81"), 82.01), [])
+        self.assertEqual(gate.check_coverage(badges_with("81", "81"), 82.00), [])
+        self.assertNotEqual(gate.check_coverage(badges_with("81", "81"), 82.01), [])
 
     def test_fails_when_the_badge_carries_decimals(self):
         # The brittleness guard. An exact badge is correct for one commit and
         # OVERSTATED by the next hundredth-point dip.
-        failures = gate.check_coverage(readme_with("81.56", "81.56"), 81.56)
+        failures = gate.check_coverage(badges_with("81.56", "81.56"), 81.56)
         self.assertEqual(len(failures), 2)
         self.assertTrue(all(f.startswith("NOT_ROUND") for f in failures))
         # The message names the value that would be accepted.
@@ -95,18 +96,18 @@ class CheckCoverage(unittest.TestCase):
     def test_decimal_badge_fails_even_when_it_understates(self):
         # The whole-percent rule is not a proxy for overstatement — an
         # understating decimal badge is rejected too, or the rule has a hole.
-        failures = gate.check_coverage(readme_with("81.10", "81.10"), 81.56)
+        failures = gate.check_coverage(badges_with("81.10", "81.10"), 81.56)
         self.assertTrue(all(f.startswith("NOT_ROUND") for f in failures))
 
     def test_fails_when_the_badge_is_missing_entirely(self):
-        failures = gate.check_coverage("# README\n", 81.56)
+        failures = gate.check_coverage("# Page\n", 81.56)
         self.assertEqual(len(failures), 1)
         self.assertTrue(failures[0].startswith("MISSING_CLAIM"))
 
     def test_fails_when_url_and_alt_text_disagree(self):
         # The accessibility arm: a screen-reader user must not be told a
         # different number than a sighted one.
-        failures = gate.check_coverage(readme_with("81", "90"), 81.56)
+        failures = gate.check_coverage(badges_with("81", "90"), 81.56)
         self.assertTrue(any(f.startswith("INCONSISTENT") for f in failures))
         self.assertTrue(any(f.startswith("OVERSTATED") for f in failures))
 
@@ -119,14 +120,11 @@ class MainExitCodes(unittest.TestCase):
             fake_manifests(root)
             cov = root / "coverage.json"
             cov.write_text(llvm_cov_json(percent))
-            readme = root / "README.md"
-            readme.write_text(complete_readme(coverage=badge))
+            write_pages(root, complete_pages(coverage=badge))
             return gate.main(
                 [
                     "--coverage-json",
                     str(cov),
-                    "--readme",
-                    str(readme),
                     "--src",
                     str(src),
                 ]
@@ -152,18 +150,33 @@ class MainExitCodes(unittest.TestCase):
             missing = Path(d) / "nope.json"
             self.assertEqual(gate.main(["--coverage-json", str(missing)]), 2)
 
-    def test_exit_2_when_the_readme_is_unreadable(self):
-        with TemporaryDirectory() as d:
-            cov = Path(d) / "coverage.json"
-            cov.write_text(llvm_cov_json(81.56))
-            self.assertEqual(
-                gate.main(
-                    ["--coverage-json", str(cov), "--readme", str(Path(d) / "nope.md")]
-                ),
-                2,
-            )
+    def test_exit_2_when_a_document_is_unreadable(self):
+        for gone in ("README.md", "docs/tools.md", "docs/development.md", "docs/architecture.md"):
+            with self.subTest(gone=gone), TemporaryDirectory() as d:
+                root = Path(d)
+                src = fake_src(root)
+                fake_manifests(root)
+                write_pages(root, complete_pages())
+                self.assertEqual(gate.main(["--src", str(src)]), 0)
+                (root / gone).unlink()
+                self.assertEqual(gate.main(["--src", str(src)]), 2)
 
-    def test_print_coverage_exits_0_without_checking_the_readme(self):
+    def test_a_claim_that_moves_to_another_page_is_missing_from_its_own(self):
+        # Each fact lives in one page: the gate names the page that lost it.
+        with TemporaryDirectory() as d:
+            root = Path(d)
+            src = fake_src(root)
+            fake_manifests(root)
+            pages = complete_pages()
+            pages["README.md"], pages["docs/tools.md"] = pages["docs/tools.md"], pages["README.md"]
+            write_pages(root, pages)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(gate.main(["--src", str(src)]), 1)
+        for page, label in (("README.md", "language count"), ("docs/tools.md", "tool count"), ("docs/tools.md", "MCP tool list")):
+            self.assertIn(f"MISSING_CLAIM: {page} advertises no {label}.", out.getvalue())
+
+    def test_print_coverage_exits_0_without_checking_the_documents(self):
         # --print-coverage feeds the run summary and must not fail the job, even
         # when the badge is wildly wrong: the gate step is what fails.
         self.assertEqual(self._run("10", 81.56, ["--print-coverage"]), 0)
@@ -173,10 +186,10 @@ class CheckExact(unittest.TestCase):
     CLAIM = gate.EXACT_CLAIMS[0]
 
     def test_passes_when_every_site_matches(self):
-        self.assertEqual(gate.check_exact(complete_readme(), self.CLAIM, 4), [])
+        self.assertEqual(gate.check_exact(complete_pages()[self.CLAIM.document], self.CLAIM, 4), [])
 
     def test_reports_drift_naming_both_numbers_and_the_source(self):
-        failures = gate.check_exact(complete_readme(tools=4), self.CLAIM, 26)
+        failures = gate.check_exact(complete_pages(tools=4)[self.CLAIM.document], self.CLAIM, 26)
         self.assertTrue(failures)
         self.assertTrue(all(f.startswith("DRIFTED") for f in failures))
         self.assertIn("4", failures[0])
@@ -185,56 +198,56 @@ class CheckExact(unittest.TestCase):
 
     def test_reports_a_missing_claim_rather_than_passing_silently(self):
         # Deleting the badge must not be a way to make the gate green.
-        failures = gate.check_exact("# README\n", self.CLAIM, 26)
+        failures = gate.check_exact("# Page\n", self.CLAIM, 26)
         self.assertEqual(len(failures), 1)
         self.assertTrue(failures[0].startswith("MISSING_CLAIM"))
 
     def test_reports_sites_that_disagree_with_each_other(self):
-        readme = complete_readme(tools=4).replace(
-            'alt="4 MCP tools"', 'alt="9 MCP tools"'
-        )
-        failures = gate.check_exact(readme, self.CLAIM, 4)
+        page = complete_pages(tools=4)[self.CLAIM.document].replace("#4-mcp-tools", "#9-mcp-tools")
+        failures = gate.check_exact(page, self.CLAIM, 4)
         self.assertTrue(any(f.startswith("INCONSISTENT") for f in failures))
+
+
+def development(**said: str) -> str:
+    return complete_pages(**said)["docs/development.md"]
 
 
 class CheckTests(unittest.TestCase):
     def test_passes_when_the_badge_floors_the_suite(self):
-        self.assertEqual(gate.check_tests(complete_readme(tests="1000"), 1035), [])
+        self.assertEqual(gate.check_tests(development(tests="1000"), 1035), [])
 
     def test_fails_when_the_badge_overstates_the_suite(self):
-        failures = gate.check_tests(complete_readme(tests="1100"), 1035)
+        failures = gate.check_tests(development(tests="1100"), 1035)
         self.assertTrue(failures)
         self.assertTrue(all(f.startswith("OVERSTATED") for f in failures))
         self.assertIn("1035", failures[0])
 
     def test_fails_when_the_badge_is_a_full_bucket_stale(self):
-        failures = gate.check_tests(complete_readme(tests="900"), 1035)
+        failures = gate.check_tests(development(tests="900"), 1035)
         self.assertTrue(all(f.startswith("UNDERSTATED") for f in failures))
         self.assertIn("1000+", failures[0])
 
     def test_bucket_boundary_is_exclusive_at_the_top(self):
         # Exactly one bucket stale fails; one test short of it passes. Pins the
         # comparison as `>=`, which no other test distinguishes.
-        self.assertNotEqual(gate.check_tests(complete_readme(tests="1000"), 1100), [])
-        self.assertEqual(gate.check_tests(complete_readme(tests="1000"), 1099), [])
+        self.assertNotEqual(gate.check_tests(development(tests="1000"), 1100), [])
+        self.assertEqual(gate.check_tests(development(tests="1000"), 1099), [])
 
     def test_fails_when_the_badge_is_not_a_round_bucket(self):
-        # An exact count is correct for one commit and puts the README in the
+        # An exact count is correct for one commit and puts the page in the
         # diff of every PR that adds a test.
-        failures = gate.check_tests(complete_readme(tests="1035"), 1035)
+        failures = gate.check_tests(development(tests="1035"), 1035)
         self.assertTrue(all(f.startswith("NOT_ROUND") for f in failures))
         self.assertIn("1000+", failures[0])
 
     def test_reports_a_missing_claim(self):
-        failures = gate.check_tests("# README\n", 1035)
+        failures = gate.check_tests("# Page\n", 1035)
         self.assertEqual(len(failures), 1)
         self.assertTrue(failures[0].startswith("MISSING_CLAIM"))
 
     def test_reports_sites_that_disagree_with_each_other(self):
-        readme = complete_readme(tests="1000").replace(
-            'alt="1000+ tests"', 'alt="900+ tests"'
-        )
-        failures = gate.check_tests(readme, 1035)
+        page = development(tests="1000").replace('alt="1000+ tests"', 'alt="900+ tests"')
+        failures = gate.check_tests(page, 1035)
         self.assertTrue(any(f.startswith("INCONSISTENT") for f in failures))
 
 
@@ -247,33 +260,33 @@ class CheckLayout(unittest.TestCase):
         fake_manifests(root)
         (root / "scripts").mkdir()
         (root / "scripts" / "check_doc_claims.py").touch()
-        return root, complete_readme(layout=tree)
+        return root, complete_pages(layout=tree)["docs/architecture.md"]
 
     def test_passes_when_every_path_exists(self):
-        root, readme = self._repo(
+        root, page = self._repo(
             "ai-architect-mcp-codebase/\n"
             "├── src/\n"
             "│   ├── tool_profile.rs\n"
             "│   └── parser/\n"
             "└── scripts/"
         )
-        self.assertEqual(gate.check_layout(readme, root), [])
+        self.assertEqual(gate.check_layout(page, root), [])
 
     def test_resolves_nested_entries_through_their_parent_directory(self):
         # The bug this whole check exists for: `src/graph_store.rs` shown as a
         # file long after it became `src/graph_store/`. Depth must come from
         # the tree glyphs, or a nested name is checked at the repo root and
         # wrongly reported missing.
-        root, readme = self._repo(
+        root, page = self._repo(
             "ai-architect-mcp-codebase/\n├── src/\n│   ├── parser/\n│   │   ├── language.rs"
         )
-        self.assertEqual(gate.check_layout(readme, root), [])
+        self.assertEqual(gate.check_layout(page, root), [])
 
     def test_reports_a_path_the_repository_does_not_have(self):
-        root, readme = self._repo(
+        root, page = self._repo(
             "ai-architect-mcp-codebase/\n├── src/\n│   ├── graph_store.rs"
         )
-        failures = gate.check_layout(readme, root)
+        failures = gate.check_layout(page, root)
         self.assertEqual(len(failures), 1)
         self.assertTrue(failures[0].startswith("STALE_LAYOUT"))
         self.assertIn("src/graph_store.rs", failures[0])
@@ -282,16 +295,16 @@ class CheckLayout(unittest.TestCase):
     def test_checks_every_sibling_on_a_shared_line(self):
         # Siblings are written `a.rs · b.rs` to keep the tree readable; a
         # checker that reads only the first would miss the rest.
-        root, readme = self._repo(
+        root, page = self._repo(
             "ai-architect-mcp-codebase/\n├── src/\n│   ├── tool_profile.rs · gone.rs"
         )
-        failures = gate.check_layout(readme, root)
+        failures = gate.check_layout(page, root)
         self.assertEqual(len(failures), 1)
         self.assertIn("src/gone.rs", failures[0])
 
     def test_reports_a_missing_layout_section(self):
         root = Path(".")
-        failures = gate.check_layout("# README\n", root)
+        failures = gate.check_layout("# Page\n", root)
         self.assertEqual(len(failures), 1)
         self.assertTrue(failures[0].startswith("MISSING_CLAIM"))
 
@@ -302,36 +315,39 @@ class CheckToolInventory(unittest.TestCase):
         self.addCleanup(d.cleanup)
         return fake_src(Path(d.name), full=full)
 
-    def test_passes_when_the_list_names_every_registered_tool(self):
-        self.assertEqual(gate.check_tool_inventory(complete_readme(), self._src()), [])
+    def _page(self, listed: tuple[str, ...] = FAKE_FULL) -> str:
+        return complete_pages(tool_list=listed)["docs/tools.md"]
 
-    def test_reports_a_registered_tool_the_readme_never_documents(self):
+    def test_passes_when_the_list_names_every_registered_tool(self):
+        self.assertEqual(gate.check_tool_inventory(self._page(), self._src()), [])
+
+    def test_reports_a_registered_tool_the_page_never_documents(self):
         # The count-only hole: renaming the heading to 26 would satisfy a
         # counter while `index_status` stayed undocumented.
-        readme = complete_readme(tool_list=("health_check", "get_symbol"))
-        failures = gate.check_tool_inventory(readme, self._src())
+        page = self._page(("health_check", "get_symbol"))
+        failures = gate.check_tool_inventory(page, self._src())
         self.assertEqual(len(failures), 1)
         self.assertTrue(failures[0].startswith("UNDOCUMENTED_TOOL"))
         self.assertIn("index_status", failures[0])
         self.assertIn("ingest_traces", failures[0])
 
     def test_reports_a_documented_tool_the_server_does_not_register(self):
-        readme = complete_readme(tool_list=FAKE_FULL + ("removed_tool",))
-        failures = gate.check_tool_inventory(readme, self._src())
+        page = self._page(FAKE_FULL + ("removed_tool",))
+        failures = gate.check_tool_inventory(page, self._src())
         self.assertEqual(len(failures), 1)
         self.assertTrue(failures[0].startswith("PHANTOM_TOOL"))
         self.assertIn("removed_tool", failures[0])
 
     def test_reads_its_own_fence_and_not_a_later_one(self):
         # Regression: a dot-all wildcard between the heading and the fence
-        # swallowed this block and captured the Repository-layout fence
+        # swallowed this block and captured the fence of the next section
         # instead, reporting every tool as undocumented.
-        readme = complete_readme()
-        self.assertIn("## Repository layout", readme)
-        self.assertEqual(gate.check_tool_inventory(readme, self._src()), [])
+        page = self._page()
+        self.assertIn("not_a_tool", page)
+        self.assertEqual(gate.check_tool_inventory(page, self._src()), [])
 
     def test_reports_a_missing_tool_section(self):
-        failures = gate.check_tool_inventory("# README\n", self._src())
+        failures = gate.check_tool_inventory("# Page\n", self._src())
         self.assertEqual(len(failures), 1)
         self.assertTrue(failures[0].startswith("MISSING_CLAIM"))
 
@@ -351,7 +367,7 @@ class CheckManifests(unittest.TestCase):
 
     def test_reports_every_manifest_advertising_a_stale_tool_count(self):
         # All five were stale at 24 while the README was, because nothing read
-        # them — a user installing from the marketplace never opens the README.
+        # them — a user installing from the marketplace never opens a page.
         root = self._repo(tools=24)
         failures = gate.check_manifests(root, root / "src")
         self.assertTrue(failures)
@@ -389,15 +405,12 @@ class MainInputArms(unittest.TestCase):
             root = Path(d)
             src = fake_src(root)
             fake_manifests(root)
-            readme = root / "README.md"
-            readme.write_text(complete_readme())
+            write_pages(root, complete_pages())
             self.assertEqual(
                 gate.main(
                     [
                         "--test-log",
                         str(root / "nope.log"),
-                        "--readme",
-                        str(readme),
                         "--src",
                         str(src),
                     ]
@@ -412,9 +425,8 @@ class MainInputArms(unittest.TestCase):
             root = Path(d)
             src = fake_src(root)
             fake_manifests(root)
-            readme = root / "README.md"
-            readme.write_text(complete_readme(tools=99))
-            self.assertEqual(gate.main(["--readme", str(readme), "--src", str(src)]), 1)
+            write_pages(root, complete_pages(tools=99))
+            self.assertEqual(gate.main(["--src", str(src)]), 1)
 
 
 class TheGuidesNameFilesThatExist(unittest.TestCase):

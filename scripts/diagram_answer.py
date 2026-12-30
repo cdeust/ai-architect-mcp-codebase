@@ -1,8 +1,7 @@
-"""docs/diagrams/codebase-answer.svg: from a repository on a disk to an answer, step by step, with one real answer.
+"""docs/diagrams/codebase-answer.svg: from a repository on a disk to an answer, step by step.
 
 The words are in docs/diagrams/codebase-answer.json. The languages, the tools of
-the two profiles and every number are read from the code or from the test that
-gives the example. The words of each tool of the short profile are data, and a
+the two profiles and every number are read from the code. The words of each tool of the short profile are data, and a
 tool that joins or leaves that profile is refused until they follow. So is a
 server that names a network connection, or that starts a program not told here.
 """
@@ -15,11 +14,11 @@ from diagram_markdown import Block, figure
 from diagram_rust import ROOT_FILE, Unread, read_crate, shipped
 from diagram_server import read_languages, read_tools
 from diagram_sources import Refused, Repo
-from diagram_story import Lists, description, evidence, read_story, render
+from diagram_story import Lists, description, evidence, read_story, render, told
 
 DATA = "docs/diagrams/codebase-answer.json"
 PICTURE = "docs/diagrams/codebase-answer.svg"
-README = "README.md"
+DOCUMENT = "docs/how-it-works.md"
 # The programs of the crate, which are not among its modules.
 PROGRAMS = ("src/main.rs", "src/bin/automatised-pipeline.rs")
 
@@ -82,5 +81,5 @@ def _lists(repo: Repo, data: dict) -> Lists:
 def draw(repo: Repo) -> tuple[dict[str, str], list[Block]]:
     """The picture by its path, and the block of the document that shows it."""
     story = read_story(repo, DATA, ("never", "starts", "tools"), lambda data: _lists(repo, data))
-    lines = [figure(PICTURE, description(story), README), "", *evidence(story, README)]
-    return {PICTURE: render(story)}, [Block(README, "codebase-answer", (DATA, "src/"), lines)]
+    lines = [figure(PICTURE, description(story), DOCUMENT), "", *told(story), "", *evidence(story, DOCUMENT)]
+    return {PICTURE: render(story)}, [Block(DOCUMENT, "codebase-answer", (DATA, "src/"), lines)]

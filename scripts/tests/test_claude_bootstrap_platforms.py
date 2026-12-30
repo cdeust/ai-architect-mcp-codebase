@@ -235,7 +235,7 @@ class BootstrapPlatforms(BootstrapHarness):
         )
 
 
-# Issue #449: what each platform the README's table installs means to `uname`.
+# Issue #449: what each platform the table of docs/install.md installs means to `uname`.
 INSTALLED_UNAME = {
     "macOS arm64": ("Darwin", "arm64"),
     "Linux x86_64": ("Linux", "x86_64"),
@@ -254,7 +254,7 @@ RUNNER_UNAME = {
     "windows-latest": ("MINGW64_NT-10.0", "x86_64"),
 }
 
-# Issue #449: what each name in the README's "refuses" row means to `uname`.
+# Issue #449: what each name in the "refuses" row of that table means to `uname`.
 REFUSED_UNAME = {
     "macOS x86_64 (Intel)": [("Darwin", "x86_64")],
     "Windows arm64": [
@@ -273,11 +273,11 @@ REFUSED_UNAME = {
 }
 
 
-def readme_platform_rows():
-    readme = (ROOT / "README.md").read_text()
-    start = readme.index("<!-- platforms:begin -->")
-    end = readme.index("<!-- platforms:end -->")
-    lines = [line for line in readme[start:end].splitlines() if line.startswith("|")]
+def platform_rows():
+    page = (ROOT / "docs/install.md").read_text()
+    start = page.index("<!-- platforms:begin -->")
+    end = page.index("<!-- platforms:end -->")
+    lines = [line for line in page[start:end].splitlines() if line.startswith("|")]
     return [[cell.strip() for cell in line.strip("|").split("|")] for line in lines[2:]]
 
 
@@ -337,14 +337,14 @@ def install_job_runners():
     return RUNNERS
 
 
-class ReadmePlatformTable(BootstrapHarness):
-    """Issue #449: the README's supported-platforms table states what the
+class PlatformTable(BootstrapHarness):
+    """Issue #449: the supported-platforms table of docs/install.md states what the
     launcher installs or refuses, what `release.yml` builds, and which runners
     of the pipeline's `install` job start the published asset (`ci.json`)."""
 
     def test_release_assets_match_the_launcher_and_the_release_matrix(self):
         listed = {
-            row[1].strip("`") for row in readme_platform_rows() if row[2] == "installs"
+            row[1].strip("`") for row in platform_rows() if row[2] == "installs"
         }
         launcher = (ROOT / "bin/ensure-binary.sh").read_text()
         accepted = set(
@@ -357,12 +357,12 @@ class ReadmePlatformTable(BootstrapHarness):
     def test_every_refused_platform_is_refused_by_the_launcher(self):
         names = [
             name.strip()
-            for row in readme_platform_rows()
+            for row in platform_rows()
             if row[2] == "refuses"
             for name in row[0].split(",")
         ]
         self.assertTrue(names, "the table names no refused platform")
-        for row in readme_platform_rows():
+        for row in platform_rows():
             self.assertIn(row[2], {"installs", "refuses"}, row)
             if row[2] == "refuses":
                 self.assertEqual(row[1], "none", "a refused platform has no asset")
@@ -385,7 +385,7 @@ class ReadmePlatformTable(BootstrapHarness):
             self.assertIn(label, RUNNER_UNAME, f"no uname pair for runner {label}")
             started_by.setdefault(RUNNER_UNAME[label], []).append(label)
         seen_platforms, seen_assets = set(), set()
-        for row in readme_platform_rows():
+        for row in platform_rows():
             if row[2] != "installs":
                 continue
             # The name before any parenthetical: a wording edit is not a new row.
@@ -499,7 +499,7 @@ class ReadmePlatformTable(BootstrapHarness):
 
     def test_started_by_ci_means_the_installed_smoke(self):
         """"Started by CI" is the `install` command running the installed
-        copy's smoke with `--installed`, as the README says."""
+        copy's smoke with `--installed`, as docs/install.md says."""
         install = json.loads((ROOT / "ci.json").read_text())["install"]
         self.assertIn("claude plugin install", install)
         # The installed copy (`$root`, from `claude plugin list`), last, with

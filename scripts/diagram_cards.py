@@ -160,15 +160,6 @@ def terms(rows: list[tuple[str, str | list[str]]], where: str, room: Room = CARD
     return stack([row(word, says) for word, says in rows])
 
 
-def named(rows: list[tuple[str, str]], where: str, room: Room = PANEL_ROOM) -> Piece:
-    """Rows of a name on a line of its own and, under it, what it is for."""
-    pieces: list[Piece] = []
-    for index, (name, says) in enumerate(rows):
-        pieces += [space(8)] if index else []
-        pieces += [prose(name, where, room, WORD), prose(says, where, room)]
-    return stack(pieces)
-
-
 DOT = 9
 DOT_STEP = 26
 
@@ -218,19 +209,28 @@ def stops(what: str, where: str) -> Piece:
     return Piece(height, draw)
 
 
+def _sheet(y: float, height: float) -> list[str]:
+    """The sheet of paper of a card, over its shadow."""
+    edge = f'stroke="{PAPER["hair"]}" stroke-width="1.5"'
+    return [
+        _box(Room(CARD + 3, CARD_WIDTH), y + 7, height, f'rx="22" fill="{PAPER["shadow"]}"'),
+        _box(Room(CARD, CARD_WIDTH), y, height, f'rx="22" fill="{PAPER["sheet"]}" {edge}'),
+    ]
+
+
+def _numbered(value: int, y: float, ink: str) -> list[str]:
+    """A number on the axis, centred on `y`, and its arrow to the card."""
+    return [
+        f'<circle cx="{AXIS}" cy="{number(y)}" r="25" fill="{PAPER["sheet"]}" stroke="{ink}" stroke-width="3.5"/>',
+        say((AXIS, y + 8, "middle"), "brick-name", str(value), ink),
+        *_arrow(AXIS + 30, CARD - 5, y, ink),
+    ]
+
+
 def _head(card: Card, titles: list[str], y: float) -> list[str]:
     """The tag of a card, what stands beside it, and its title; its number and its arrow when it has them."""
     ink = card.ink
-    mark = (
-        []
-        if card.number is None
-        else [
-            f'<circle cx="{AXIS}" cy="{number(y + 44)}" r="25" '
-            f'fill="{PAPER["sheet"]}" stroke="{ink}" stroke-width="3.5"/>',
-            say((AXIS, y + 52, "middle"), "brick-name", str(card.number), ink),
-            *_arrow(AXIS + 30, CARD - 5, y + 44, ink),
-        ]
-    )
+    mark = [] if card.number is None else _numbered(card.number, y + 44, ink)
     tag = badge(card.status, INSIDE + 2, y + 42) if card.status else say((INSIDE + 2, y + 42), "badge", card.tag, ink)
     aside = [say((RIGHT, y + 42, "end"), "label", card.aside, PAPER["quiet"])] if card.aside else []
     return [
@@ -255,19 +255,39 @@ def card(given: Card) -> Piece:
         return [
             f'<g id="{esc(given.id)}"{status} role="group" aria-label="{label}">',
             f"<title>{label}</title>",
-            _box(Room(CARD + 3, CARD_WIDTH), y + 7, height, f'rx="22" fill="{PAPER["shadow"]}"'),
-            _box(
-                Room(CARD, CARD_WIDTH),
-                y,
-                height,
-                f'rx="22" fill="{PAPER["sheet"]}" stroke="{PAPER["hair"]}" stroke-width="1.5"',
-            ),
+            *_sheet(y, height),
             *_head(given, titles, y),
             *inside.draw(y + top),
             "</g>",
         ]
 
     return Piece(height, draw, given.number is not None)
+
+
+# From the top of a step to what stands under its title.
+STEP_HEAD = 58
+
+
+def step(number_: int, title: str, ink: str, pieces: list[Piece]) -> Piece:
+    """A card without a tag, for a picture that a page opens with: its number, its title and its pieces."""
+    fit(title, "section-title", INSIDE_WIDTH, title)
+    inside = stack(pieces)
+    height = STEP_HEAD + inside.height + FOOT
+    label = esc(title)
+
+    def draw(y: float) -> list[str]:
+        middle = y + 36
+        return [
+            f'<g id="step-{number_}" role="group" aria-label="{label}">',
+            f"<title>{label}</title>",
+            *_sheet(y, height),
+            *_numbered(number_, middle, ink),
+            say((INSIDE + 2, y + 46), "section-title", title),
+            *inside.draw(y + STEP_HEAD),
+            "</g>",
+        ]
+
+    return Piece(height, draw)
 
 
 def closing(title: str, pieces: list[Piece]) -> Piece:

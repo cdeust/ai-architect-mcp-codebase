@@ -55,7 +55,7 @@ def claim_table(claims: list[dict], plain: list[str], document: str) -> list[str
 
     rows = [f"| {markdown_text(each['claim'])} | {names(each, 'code')} | {names(each, 'test')} |" for each in claims]
     read = ["", f"{PLAIN} {' '.join(map(markdown_text, plain))}"] if plain else []
-    return ["| What the picture says | Code | Test |", "| --- | --- | --- |", *rows, *read]
+    return ["| What is said | Code | Test |", "| --- | --- | --- |", *rows, *read]
 
 
 def folded(summary: str, lines: list[str]) -> list[str]:

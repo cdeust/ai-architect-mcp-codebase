@@ -82,7 +82,7 @@
       { "name": "Contract", "says": "Reads ci.json, the file that names the commands to run.", "jobs": { "pipeline.yml": ["contract"] } },
       {
         "name": "Unit tests",
-        "says": "Every test of the server, shared among several machines. At least {coverage} % of the lines must run. The numbers of the README are compared with this run.",
+        "says": "Every test of the server, shared among several machines. At least {coverage} % of the lines must run. The numbers of the documents are compared with this run.",
         "jobs": { "pipeline.yml": ["unit-build", "unit-suite", "unit"] }
       },
       { "name": "Scripts and libraries", "says": "Tests the scripts, and compares these pictures with the code. Refuses a library with a known fault.", "jobs": { "pipeline.yml": ["regression"] } },
@@ -139,6 +139,7 @@
       "tag": "Tests",
       "title": "A pull request starts the tests",
       "says": "They run on machines of GitHub, on the change as it would be once merged. A change under docs/ or of the changelog alone is tried on Linux only.",
+      "draws": ["They run on machines of GitHub, on the change as it would be once merged."],
       "colour": "github",
       "shows": "tests",
       "stops": "one of them fails.",
@@ -175,7 +176,7 @@
           "also": [{ "code": { "path": ".github/workflows/pipeline.yml", "symbol": "Enforce the coverage floor" }, "test": { "path": "scripts/tests/test_diagram_claims.py", "symbol": "def test_no_condition_and_no_forgiveness_stands_before_it" } }]
         },
         {
-          "claim": "The numbers of the README are compared with this run.",
+          "claim": "The numbers of the documents are compared with this run.",
           "code": { "path": "scripts/ci_unit.sh", "symbol": "report()", "quotes": ["check_doc_claims.py"] },
           "test": { "path": "scripts/tests/test_ci_unit.py", "symbol": "def test_the_shards_together_run_every_test_once_and_the_report_reads_them_all" },
           "also": [{ "code": { "path": "scripts/check_doc_claims.py", "symbol": "--test-log" }, "test": { "path": "scripts/tests/test_check_doc_claims.py", "symbol": "def test_fails_when_the_badge_overstates_the_suite" } }]
@@ -216,6 +217,7 @@
       "tag": "Proof",
       "title": "The rules are proved",
       "says": "The rules of the checks are tables: {server_tables} of the server, {ci_tables} of these workflows. A program prints each table, and Rattle, a language with proofs, proves the program.",
+      "draws": ["The rules of the checks are tables: {server_tables} of the server, {ci_tables} of these workflows."],
       "colour": "ready",
       "shows": "proof",
       "stops": "a proof fails, or a table differs by one byte.",
@@ -255,6 +257,7 @@
       "tag": "Review",
       "title": "Claude reads the change, in parts",
       "says": "The whole change is read, however long it is: it is cut in parts of {part}. The model can read files. It can run nothing and write nothing.",
+      "draws": ["The model can read files.", "It can run nothing and write nothing."],
       "colour": "provider",
       "shows": "review",
       "rows": [["How often", "A pull request of a person gets {reviews} reviews, and one more when a label asks for it. What is left goes to a new pull request."]],
@@ -345,6 +348,7 @@
       "tag": "Merge",
       "title": "A program merges",
       "says": "One program merges, and no other. A change of the files that judge the others waits for the owner, who merges it by hand.",
+      "draws": ["One program merges, and no other."],
       "colour": "accentInk",
       "shows": "merge",
       "rows": [
@@ -406,14 +410,15 @@
       "id": "after",
       "tag": "main",
       "title": "main is tested again",
-      "says": "Other changes may have come in meanwhile. So the tests and the proof run again, on the commit that the merge made.",
+      "says": "Other changes may have come in meanwhile. The tests and the proof run again, on the commit that the merge made.",
+      "draws": ["The tests and the proof run again, on the commit that the merge made."],
       "colour": "github",
       "shows": "after",
       "stops": "a job fails. main then gets no tag.",
       "plain": ["Other changes may have come in meanwhile."],
       "holds": [
         {
-          "claim": "So the tests and the proof run again, on the commit that the merge made.",
+          "claim": "The tests and the proof run again, on the commit that the merge made.",
           "code": { "path": "scripts/ci_merged_commit.sh", "symbol": "take()" },
           "test": { "path": "scripts/tests/test_ci_merged_commit.py", "symbol": "def test_the_merge_is_taken_from_main" },
           "also": [{ "code": { "path": "scripts/ci_merged_commit.sh", "symbol": "take()" }, "test": { "path": "scripts/tests/test_ci_merged_commit.py", "symbol": "def test_each_job_that_takes_a_merge_has_the_token_in_that_step_alone" } }]
@@ -437,19 +442,22 @@
       "id": "release",
       "tag": "Release",
       "title": "A tag makes a release",
-      "says": "Each file is built or taken from the tests of that commit, then attested: you can check where it comes from before you run it.",
+      "says": "Each file is built or taken from the tests of that commit. Each file is then attested: you can check where it comes from before you run it.",
+      "draws": ["Each file is then attested: you can check where it comes from before you run it."],
       "colour": "ready",
       "shows": "release",
       "stops": "a file is missing or its attestation is wrong.",
       "holds": [
         {
-          "claim": "Each file is built or taken from the tests of that commit, then attested: you can check where it comes from before you run it.",
+          "claim": "Each file is built or taken from the tests of that commit.",
           "code": { "path": "scripts/ci_tested_binary.py", "symbol": "def main" },
           "test": { "path": "scripts/tests/test_ci_tested_binary.py", "symbol": "def test_the_binary_that_main_tested_is_taken_with_the_run_that_built_it" },
-          "also": [
-            { "code": { "path": "scripts/ci_tested_binary.py", "symbol": "def main" }, "test": { "path": "scripts/tests/test_ci_tested_binary.py", "symbol": "def test_a_commit_without_a_tested_binary_is_built" } },
-            { "code": { "path": "bin/ensure-binary.sh", "symbol": "verify_provenance()" }, "test": { "path": "scripts/tests/test_claude_bootstrap_platforms.py", "symbol": "def test_windows_checksum_and_provenance_remain_required" } }
-          ]
+          "also": [{ "code": { "path": "scripts/ci_tested_binary.py", "symbol": "def main" }, "test": { "path": "scripts/tests/test_ci_tested_binary.py", "symbol": "def test_a_commit_without_a_tested_binary_is_built" } }]
+        },
+        {
+          "claim": "Each file is then attested: you can check where it comes from before you run it.",
+          "code": { "path": "bin/ensure-binary.sh", "symbol": "verify_provenance()" },
+          "test": { "path": "scripts/tests/test_claude_bootstrap_platforms.py", "symbol": "def test_windows_checksum_and_provenance_remain_required" }
         },
         {
           "claim": "Stops if a file is missing or its attestation is wrong.",
@@ -503,6 +511,7 @@
   "closing": {
     "title": "Beside the way of a change",
     "says": "These jobs run on their own. You can also start these by hand: {by_hand}.",
+    "draws": ["These jobs run on their own."],
     "shows": "beside",
     "holds": [
       { "claim": "These jobs run on their own.", "code": { "path": "scripts/diagram_change.py", "symbol": "def _when" }, "test": { "path": "scripts/tests/test_diagram_change.py", "symbol": "def test_every_event_of_a_workflow_is_told" } },

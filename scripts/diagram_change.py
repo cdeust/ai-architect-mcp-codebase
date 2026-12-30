@@ -13,11 +13,12 @@ from __future__ import annotations
 from diagram_markdown import Block, figure, folded, link, markdown_text
 from diagram_sources import Refused, Repo, is_text, shape_reasons
 from diagram_story import Lists, Rows, description, evidence, read_story, render
+from diagram_story import told as told_whole
 from diagram_workflows import FOLDER, Unread, Workflow, how_often, read_workflows, told
 
 DATA = "docs/diagrams/codebase-change.json"
 PICTURE = "docs/diagrams/codebase-change.svg"
-README = "README.md"
+DOCUMENT = "docs/development.md"
 OWN = ("starts", "gate", "matrices", "names", "conditions", "runs")
 BY_HAND = "workflow_dispatch"
 # What a reader is told of an event, by its name and by what narrows it. A push that nothing narrows is not here.
@@ -171,7 +172,7 @@ def _job_table(data: dict) -> list[str]:
     for given in data["runs"].values():
         for row in given:
             jobs = " · ".join(
-                f"{link(f'{FOLDER}/{name}', name, README)}: {', '.join(f'`{job}`' for job in each)}"
+                f"{link(f'{FOLDER}/{name}', name, DOCUMENT)}: {', '.join(f'`{job}`' for job in each)}"
                 for name, each in row["jobs"].items()
             )
             rows.append(f"| {markdown_text(row['name'])} | {jobs} |")
@@ -182,10 +183,12 @@ def draw(repo: Repo) -> tuple[dict[str, str], list[Block]]:
     """The picture by its path, and the block of the document that shows it."""
     story = read_story(repo, DATA, OWN, lambda data: _lists(repo, data))
     lines = [
-        figure(PICTURE, description(story), README),
+        figure(PICTURE, description(story), DOCUMENT),
+        "",
+        *told_whole(story),
         "",
         *folded("The jobs behind each step", _job_table(story.data)),
         "",
-        *evidence(story, README),
+        *evidence(story, DOCUMENT),
     ]
-    return {PICTURE: render(story)}, [Block(README, "codebase-change", (DATA, FOLDER), lines)]
+    return {PICTURE: render(story)}, [Block(DOCUMENT, "codebase-change", (DATA, FOLDER), lines)]

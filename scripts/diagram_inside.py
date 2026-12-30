@@ -4,16 +4,17 @@ docs/diagrams/codebase-inside.json gives each module its group and its words. Th
 modules, their files, the tools each one answers and every use are read from
 `src/` (diagram_rust, diagram_server). A module that no group holds, and one that
 is gone, are refused by name; a use that appears or goes makes the picture stale.
-Each sentence of the picture, the words of a module that it shows too, names the
+Each sentence of the picture, and the words of a module that the tree shows, names the
 code and the test that hold it (diagram_evidence).
-The same reading writes the tree of README.md and the table of docs/architecture.md.
+The picture has the groups and who uses whom. The same reading writes the rest in
+docs/architecture.md: the tree of the repository, and the table of every module.
 """
 
 from __future__ import annotations
 
 from typing import NamedTuple
 
-from diagram_cards import PAPER, Card, View, card, closing, listed, named, panel, picture, prose, space, terms, FLUSH
+from diagram_cards import PAPER, Card, View, card, closing, listed, picture, prose, space, terms, FLUSH
 from diagram_evidence import claim_reasons, sentence_reasons
 from diagram_markdown import Block, claim_table, figure, folded, markdown_text
 from diagram_rust import Crate, Unread, read_crate
@@ -22,11 +23,10 @@ from diagram_sources import Refused, Repo, Words, load_json, shape_reasons
 
 DATA = "docs/diagrams/codebase-inside.json"
 PICTURE = "docs/diagrams/codebase-inside.svg"
-README = "README.md"
-ARCHITECTURE = "docs/architecture.md"
+DOCUMENT = "docs/architecture.md"
 KEYS = ("version", "about", "title", "lead", "closing", "groups", "facts", "folders", "holds")
 GROUP_KEYS = ("id", "name", "title", "says", "colour", "shown", "modules", "holds")
-# How many siblings the tree of README.md writes on one line, so that a line stays on a phone.
+# How many siblings the tree writes on one line, so that a line stays on a phone.
 ON_A_LINE = 3
 
 
@@ -132,10 +132,6 @@ def _card(inside: Inside, index: int):
             number=index + 1,
             aside=_count(group["modules"]),
             pieces=[
-                prose(group["says"], where),
-                space(12),
-                panel([named([(name, inside.words[name]) for name in group["shown"]], where)]),
-                space(12),
                 terms([("Uses", listed(uses) if uses else "no other card")], where),
             ],
         )
@@ -170,7 +166,7 @@ def _paths(crate: Crate, name: str) -> str:
 
 
 def _tree_rows(inside: Inside) -> list[tuple[str, str]]:
-    """The lines of the tree under src/: the modules that the picture shows, each with its words, then the others."""
+    """The lines of the tree under src/: the modules of `shown`, each with its words, then the others."""
     rows = [("main.rs", "the program: it starts the server"), ("bin/", "the same program under its first name")]
     for group in inside.data["groups"]:
         rows += [(_paths(inside.crate, name), inside.words[name]) for name in group["shown"]]
@@ -202,7 +198,8 @@ def _tree(inside: Inside) -> list[str]:
 
 def _module_rows(inside: Inside, index: int) -> list[str]:
     group = inside.data["groups"][index]
-    rows = [f"| **{index + 1} {markdown_text(group['name'])}** | {markdown_text(group['title'])} | | |"]
+    says = f"{markdown_text(group['title'])}. {markdown_text(group['says'])}"
+    rows = [f"| **{index + 1} {markdown_text(group['name'])}** | {says} | | |"]
     for name in group["modules"]:
         tools, uses = (
             ", ".join(f"`{each}`" for each in names) for names in (inside.tools[name], inside.crate.uses[name])
@@ -212,31 +209,31 @@ def _module_rows(inside: Inside, index: int) -> list[str]:
 
 
 def _evidence(inside: Inside) -> list[str]:
-    """What holds each sentence of the picture, as a part of the document that a reader opens."""
+    """What holds each sentence of the picture and of the table, as a part of the document that a reader opens."""
     parts = [inside.data, *inside.data["groups"]]
     claims = [claim for part in parts for claim in part["holds"]]
     plain = [each for part in parts for each in part["plain"]]
     return folded(
-        "What holds this picture: the code and the test behind each sentence", claim_table(claims, plain, ARCHITECTURE)
+        "The code and the test behind each sentence", claim_table(claims, plain, DOCUMENT)
     )
 
 
 def draw(repo: Repo) -> tuple[dict[str, str], list[Block]]:
-    """The picture by its path, and the blocks of the documents that show it."""
+    """The picture by its path, and the two blocks of the document: the tree, then the picture over the table."""
     inside = read_inside(repo)
     says = description(inside)
     tree = Block(
-        README,
+        DOCUMENT,
         "codebase-inside",
         (DATA, "src/"),
-        ["## Repository layout", "", *_tree(inside), "", figure(PICTURE, says, README)],
+        ["## Repository layout", "", *_tree(inside)],
     )
     table = Block(
-        ARCHITECTURE,
+        DOCUMENT,
         "codebase-modules",
         (DATA, "src/"),
         [
-            figure(PICTURE, says, ARCHITECTURE),
+            figure(PICTURE, says, DOCUMENT),
             "",
             "| Module | What it does | Tools it answers | Modules it uses |",
             "| --- | --- | --- | --- |",

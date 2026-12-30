@@ -62,23 +62,22 @@ class TheChangeFollowsTheWorkflows(Views):
         without = text[:start] + text[start:].replace(line, line.replace(", e2e", "").replace("e2e, ", ""), 1)
         self.refused(change, REPO.overlay({self.PIPELINE: without}), "JOB_NOT_WAITED_FOR pipeline.yml:e2e")
 
-    def test_a_system_that_leaves_is_drawn_and_one_without_a_name_is_refused(self) -> None:
+    def test_a_system_that_leaves_is_told_and_one_without_a_name_is_refused(self) -> None:
         path = f"{FLOWS}/pipeline-post-merge.yml"
         whole = "os: [ubuntu-latest, macos-latest, windows-latest]"
         text = REPO.read(path)
         fewer = REPO.overlay({path: text.replace(whole, "os: [ubuntu-latest, macos-latest]")})
-        svg = change.draw(fewer)[0][change.PICTURE]
-        self.assertIn("Linux and macOS", svg)
+        self.told_again(change, fewer, "Linux and macOS")
         self.refused(
             change,
             REPO.overlay({path: text.replace(whole, "os: [ubuntu-latest, solaris]")}),
             "SYSTEM_WITHOUT_NAME pipeline-post-merge.yml:environment:solaris",
         )
 
-    def test_a_schedule_and_a_floor_that_change_are_drawn(self) -> None:
-        self.drawn_again(change, self.edited(self.PIPELINE, "coverage.xml --min 90", "coverage.xml --min 77"), "77 %")
+    def test_a_schedule_and_a_floor_that_change_are_told(self) -> None:
+        self.told_again(change, self.edited(self.PIPELINE, "coverage.xml --min 90", "coverage.xml --min 77"), "77 %")
         weekly = self.edited(f"{FLOWS}/rattle-record.yml", "*/2 * * *", "*/5 * * *")
-        self.drawn_again(change, weekly, "Every 5 hours")
+        self.told_again(change, weekly, "Every 5 hours")
 
     def test_a_condition_that_changed_is_refused_until_its_words_are_read_again(self) -> None:
         for name, old, new, job in (
@@ -109,7 +108,7 @@ class TheChangeFollowsTheWorkflows(Views):
         }
         self.assertEqual({name: change._when(name, read[name]) for name in told}, told)
 
-    def test_an_event_that_goes_or_that_nothing_narrows_any_more_is_drawn(self) -> None:
+    def test_an_event_that_goes_or_that_nothing_narrows_any_more_is_told(self) -> None:
         push = "  push:\n    branches: [main]\n"
         for name, lost, said in (
             ("codeql.yml", push, "On a pull request and every week"),
@@ -125,7 +124,8 @@ class TheChangeFollowsTheWorkflows(Views):
                 repo = self.edited(f"{FLOWS}/{name}", lost, "")
                 self.assertEqual(change._when(name, change.read_workflows(repo)[name]), said)
                 self.assertNotEqual(change._when(name, change.read_workflows(REPO)[name]), said)
-                self.assertNotEqual(change.draw(repo)[0][change.PICTURE], REPO.read(change.PICTURE))
+                self.assertIn(said, self.page(change, repo))
+                self.assertNotEqual(self.page(change, repo), self.page(change, REPO))
 
     def event(self, name: str, event: str) -> str:
         """An event of a workflow, with the lines under it."""
@@ -148,12 +148,12 @@ class TheChangeFollowsTheWorkflows(Views):
         )
 
     def test_a_workflow_that_can_be_started_by_hand_is_named(self) -> None:
-        self.assertIn("by hand: Known faults, Fuzzing, ", change.draw(REPO)[1][0].lines[0])
+        self.assertIn("by hand: Known faults, Fuzzing, ", self.page(change, REPO))
         without = self.edited(f"{FLOWS}/fuzz.yml", "  workflow_dispatch:\n", "")
-        self.assertIn("by hand: Known faults, Scorecard, ", change.draw(without)[1][0].lines[0])
+        self.assertIn("by hand: Known faults, Scorecard, ", self.page(change, without))
 
-    def test_a_size_of_the_parts_that_changes_is_drawn(self) -> None:
-        self.drawn_again(
+    def test_a_size_of_the_parts_that_changes_is_told(self) -> None:
+        self.told_again(
             change, self.edited("scripts/ci_review_parts.py", "PART_BYTES = 512", "PART_BYTES = 256"), "256 KiB"
         )
 

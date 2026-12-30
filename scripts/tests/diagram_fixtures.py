@@ -45,3 +45,13 @@ class Views(unittest.TestCase):
         self.assertNotEqual(svg, REPO.read(view.PICTURE))
         self.assertIn(added, svg)
         self.assertNotIn(added, REPO.read(view.PICTURE))
+
+    def told_again(self, view, repo: cd.Repo, added: str) -> None:
+        """The document is written with `added`, which the picture leaves out, so the one that is committed is stale."""
+        [document] = {block.document for block in view.draw(repo)[1]}
+        self.assertIn(added, self.page(view, repo))
+        self.assertNotIn(added, REPO.read(document))
+
+    def page(self, view, repo: cd.Repo) -> str:
+        """Every line that a view writes in its document."""
+        return "\n".join(line for block in view.draw(repo)[1] for line in block.lines)

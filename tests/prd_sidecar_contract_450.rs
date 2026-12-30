@@ -1,6 +1,6 @@
-// Issue #450: the README documents the stage-5 sidecar
+// Issue #450: docs/tools.md documents the stage-5 sidecar
 // (`stage-5.affected_symbols.json`) that `validate_prd_against_graph` reads.
-// These tests hold the README to the code: the example it prints is fed to
+// These tests hold that page to the code: the example it prints is fed to
 // the validator as written, and each rule the section states is exercised.
 
 use ai_architect_mcp::graph_store::GraphStore;
@@ -9,16 +9,16 @@ use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const README: &str = include_str!("../README.md");
+const PAGE: &str = include_str!("../docs/tools.md");
 
-/// The marker the README puts on the line before the example's code fence.
+/// The marker the page puts on the line before the example's code fence.
 const EXAMPLE_MARKER: &str = "<!-- sidecar-example:";
 
-/// The JSON example of the README's sidecar section, parsed.
-fn readme_example() -> Value {
-    let after = README
+/// The JSON example of the page's sidecar section, parsed.
+fn page_example() -> Value {
+    let after = PAGE
         .split_once(EXAMPLE_MARKER)
-        .expect("README carries the sidecar example marker")
+        .expect("the page carries the sidecar example marker")
         .1;
     let body = after
         .split_once("```json\n")
@@ -27,10 +27,10 @@ fn readme_example() -> Value {
         .split_once("\n```")
         .expect("the fence is closed")
         .0;
-    serde_json::from_str(body).expect("the README example is valid JSON")
+    serde_json::from_str(body).expect("the example of the page is valid JSON")
 }
 
-/// A graph over one file that defines the `handle_request` the README
+/// A graph over one file that defines the `handle_request` that the
 /// example modifies, and not the `RequestBudget` it adds.
 fn fixture(root: &Path) -> GraphStore {
     let repo = root.join("repo");
@@ -63,11 +63,11 @@ fn write_prd(root: &Path, body: &str) -> PathBuf {
 }
 
 #[test]
-fn the_readme_example_is_read_as_the_structured_contract() {
+fn the_page_example_is_read_as_the_structured_contract() {
     let root = tempfile::tempdir().unwrap();
     let store = fixture(root.path());
     let prd = write_prd(root.path(), "Adds a timeout to `handle_request`.");
-    let example = readme_example();
+    let example = page_example();
     let sidecar = write_sidecar(root.path(), &example);
 
     let report = prd_validator::validate_prd(&store, &prd, Some(&sidecar)).expect("validate");

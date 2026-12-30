@@ -114,6 +114,9 @@ class ATextStaysInItsRoom(unittest.TestCase):
         self.assertNotIn("<script", svg)
 
 
+MIT_BADGE = "https://img.shields.io/badge/License-MIT-blue.svg"
+
+
 class EveryPictureOfThisRepository(unittest.TestCase):
     def test_it_is_a_passive_portrait_svg_with_a_title_and_a_description(self) -> None:
         self.assertEqual(len(PICTURES), 5)
@@ -140,13 +143,15 @@ class EveryPictureOfThisRepository(unittest.TestCase):
     def test_a_document_shows_it_under_its_description(self) -> None:
         documents = {block.document for view in cd.VIEWS for block in view.draw(REPO)[1]}
         banner, *cards = PICTURES
-        self.assertEqual(REPO.read("README.md").count(f'<img src="{banner}" alt="ai-architect-mcp-codebase. '), 1)
+        readme = REPO.read("README.md")
+        self.assertEqual(readme.count(f'<img src="{banner}" alt="Who uses this function? '), 1)
+        # One picture on the page that a stranger opens: the others are in the pages of docs/.
+        self.assertEqual(re.findall(r"[\w/.-]+\.svg(?=[\")])", readme.replace(MIT_BADGE, "")), [banner])
         for path in cards:
             shown = [
                 REPO.read(document).count(f"{'../' * document.count('/')}{path})") for document in sorted(documents)
             ]
-            self.assertGreaterEqual(max(shown), 1, path)
-        self.assertEqual(len(re.findall(r"\]\(docs/diagrams/codebase-\w+\.svg\)", REPO.read("README.md"))), 4)
+            self.assertEqual(sum(shown), 1, path)
 
 
 if __name__ == "__main__":

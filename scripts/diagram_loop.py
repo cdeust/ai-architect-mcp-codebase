@@ -1,4 +1,4 @@
-"""The block of README.md that places this repository in architect-os's loop.
+"""The block of docs/architect-os.md that places this repository in architect-os's loop.
 
 docs/diagrams/three-repositories.svg shows one request cross architect-os,
 ai-architect-mcp-spec and this repository. architect-os generates it (npm run
@@ -22,7 +22,7 @@ import re
 from html import unescape
 
 from diagram_evidence import evidence_reasons
-from diagram_markdown import Block, figure, markdown_text
+from diagram_markdown import Block, figure, link, markdown_text
 from diagram_sources import Refused, Repo, is_text, load_json
 
 FOLDER = "docs/diagrams"
@@ -31,7 +31,7 @@ SHARED_PATH = f"{FOLDER}/{SHARED_NAME}"
 SHARED_NAMES = (SHARED_NAME, "paper-look.json")
 DIGEST_PATH = f"{FOLDER}/shared-data.sha256"
 SLICE_PATH = f"{FOLDER}/codebase-slice.json"
-README = "README.md"
+DOCUMENT = "docs/architect-os.md"
 STATUS_WORD = re.compile(r"\b(ready|gap|next)\b", re.IGNORECASE)
 SAFE_ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")  # used with fullmatch: `$` would admit a trailing newline
 DESCRIPTION = re.compile(r'<desc id="d">([^<]+)</desc>')
@@ -91,7 +91,7 @@ def validate_slice(slice_, repo: Repo) -> list[str]:
 def block_lines(picture: str, slice_: dict) -> list[str]:
     description = unescape(DESCRIPTION.findall(picture)[0])
     return [
-        figure(SHARED_PATH, description, README),
+        figure(SHARED_PATH, description, DOCUMENT),
         "",
         "What this repository's main gives the loop, each with the code that does it and a test that proves it:",
         "",
@@ -99,7 +99,7 @@ def block_lines(picture: str, slice_: dict) -> list[str]:
         "| --- | --- | --- |",
         *(
             f"| {markdown_text(cap['title'])} | `ready` | "
-            f"[code]({cap['code']['path']}) · [test]({cap['test']['path']}) |"
+            f"{link(cap['code']['path'], 'code', DOCUMENT)} · {link(cap['test']['path'], 'test', DOCUMENT)} |"
             for cap in slice_["capabilities"]
         ),
     ]
@@ -114,4 +114,4 @@ def draw(repo: Repo) -> tuple[dict[str, str], list[Block]]:
     reasons = validate_slice(slice_, repo)
     if reasons:
         raise Refused(reasons)
-    return {}, [Block(README, "codebase-loop", (SHARED_PATH, SLICE_PATH), block_lines(repo.read(SHARED_PATH), slice_))]
+    return {}, [Block(DOCUMENT, "codebase-loop", (SHARED_PATH, SLICE_PATH), block_lines(repo.read(SHARED_PATH), slice_))]

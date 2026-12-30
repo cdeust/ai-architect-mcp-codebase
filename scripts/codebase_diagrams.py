@@ -9,11 +9,11 @@ not one of the two forms above.
 
 Each view has its words in docs/diagrams/ and reads the rest where the code holds it:
 
-    diagram_banner     what this server is, at the top of README.md: how many tools, which languages
+    diagram_banner     one question and its answer, at the top of README.md, and the languages
     diagram_loop       this repository in architect-os's loop, from a picture that is shared
-    diagram_answer     from a repository on a disk to an answer: the languages, the tools, one real answer
+    diagram_answer     from a repository on a disk to an answer: the languages, the tools
     diagram_playbook   the practices of the playbook that this server helps with, and what is missing
-    diagram_inside     the modules of src/ and who uses whom, with the tree of README.md
+    diagram_inside     the modules of src/ and who uses whom, with the tree of the repository
     diagram_change     from a pull request to a release: the jobs of .github/workflows
 
 A module, a tool, a language, a skill or a job that joins, leaves or is renamed is

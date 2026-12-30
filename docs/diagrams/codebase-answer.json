@@ -1,17 +1,12 @@
 {
   "version": 1,
-  "about": "What the picture of an index and of an answer says in words. Each sentence stands in `holds` with its code and its test, or in `plain` when it explains a word. scripts/codebase_diagrams.py takes each {name} from the fact of that name, the languages and the tools from src/, and refuses a server that names one of `never` or starts a program that is not in `starts`.",
+  "about": "What the picture of an index and of an answer says in words. Each sentence stands in `holds` with its code and its test, or in `plain` when it explains a word. The picture shows the sentences of `draws`, and docs/how-it-works.md tells them all. scripts/codebase_diagrams.py takes each {name} from the fact of that name, the languages and the tools from src/, and refuses a server that names one of `never` or starts a program that is not in `starts`.",
   "kicker": "AI-ARCHITECT-MCP-CODEBASE · HOW IT WORKS",
   "title": "From a repository to an answer",
   "lead": "Your assistant asks, and the server answers from a map of the code: the graph. One call, analyze_codebase, draws that map, without a language model.",
   "facts": {
     "max_file": { "path": "src/parser/mod.rs", "after": "pub const MAX_PARSE_BYTES: u64 = ", "unit": "MiB" },
-    "max_time": { "path": "src/parser/mod.rs", "after": "pub(crate) const PARSE_TIMEOUT_MICROS: u64 = ", "unit": "microseconds" },
-    "callers": { "path": "tests/code_context_stdio_354.rs", "within": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "after": "impact[\"callers_total\"], ", "unit": "count" },
-    "production": { "path": "tests/code_context_stdio_354.rs", "within": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "after": "\"production\": ", "unit": "count" },
-    "test": { "path": "tests/code_context_stdio_354.rs", "within": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "after": "\"test\": ", "unit": "count" },
-    "bench": { "path": "tests/code_context_stdio_354.rs", "within": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "after": "\"bench\": ", "unit": "count" },
-    "example": { "path": "tests/code_context_stdio_354.rs", "within": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "after": "\"example\": ", "unit": "count" }
+    "max_time": { "path": "src/parser/mod.rs", "after": "pub(crate) const PARSE_TIMEOUT_MICROS: u64 = ", "unit": "microseconds" }
   },
   "never": ["TcpStream", "TcpListener", "UdpSocket", "UnixStream", "UnixListener", "UnixDatagram", "socket2", "reqwest", "ureq", "hyper", "curl"],
   "starts": {
@@ -52,6 +47,7 @@
       "tag": "Index",
       "title": "Find the files",
       "says": "The server walks the folders of your repository. It passes over .git, installed packages and build results, and says so for each folder.",
+      "draws": ["The server walks the folders of your repository."],
       "colour": "isolated",
       "terms": [["Too big", "A file over {max_file} is not read as code. It is on the list of what is missed."]],
       "holds": [
@@ -74,6 +70,7 @@
       "tag": "Parse",
       "title": "Read each file as code",
       "says": "tree-sitter, a parser, turns the text of a file into a tree: here a function, there a call. The server reads your code. It does not run it.",
+      "draws": ["The server reads your code.", "It does not run it."],
       "aside": "{languages} languages",
       "colour": "isolated",
       "shows": "languages",
@@ -95,6 +92,7 @@
       "tag": "Graph",
       "title": "Draw the map",
       "says": "Each file, function, type and call becomes a point. A line says that a file holds a function, or that a function makes a call.",
+      "draws": ["Each file, function, type and call becomes a point."],
       "colour": "isolated",
       "terms": [["Where", "In the folder you choose, on your disk."], ["Network", "The server opens no connection."], ["Programs", "It starts git and cargo. It starts a language server, which may build your code, only when you ask for it."]],
       "holds": [
@@ -131,6 +129,7 @@
       "tag": "Links",
       "title": "Join each call to its function",
       "says": "A call only writes a name. The server looks for the function that has it.",
+      "draws": ["A call only writes a name.", "The server looks for the function that has it."],
       "colour": "isolated",
       "terms": [
         ["One fits", "The call is joined to it, with a mark for how sure the link is."],
@@ -173,6 +172,7 @@
       "tag": "Search",
       "title": "Group the code and index its words",
       "says": "Functions that call each other a lot form a group. The names of the symbols and the text of the documents go into a search index.",
+      "draws": ["Functions that call each other a lot form a group."],
       "colour": "isolated",
       "holds": [
         { "claim": "Functions that call each other a lot form a group.", "code": { "path": "src/clustering/community_louvain.rs", "symbol": "fn louvain" }, "test": { "path": "src/clustering/community_tests.rs", "symbol": "fn test_louvain_two_cliques" } },
@@ -189,6 +189,7 @@
       "tag": "Answer",
       "title": "Answer a question",
       "says": "The assistant calls a tool, and the server reads the graph. The full list has {full} tools. The short one, core, has these {core}:",
+      "draws": ["The assistant calls a tool, and the server reads the graph."],
       "aside": "{core} of {full} tools",
       "colour": "accentInk",
       "shows": "core_tools",
@@ -234,30 +235,11 @@
       ]
     },
     {
-      "id": "example",
-      "tag": "Example",
-      "title": "One real answer",
-      "says": "A test asks get_impact who calls prod, a function of a small project. The answer names {callers} callers, each with the kind of code it is in:",
-      "colour": "accentInk",
-      "tally": [["Shipped code", "production"], ["Tests", "test"], ["Benchmarks", "bench"], ["Examples", "example"]],
-      "holds": [
-        {
-          "claim": "A test asks get_impact who calls prod, a function of a small project.",
-          "code": { "path": "src/process_impact_handlers/impact.rs", "symbol": "fn do_get_impact" },
-          "test": { "path": "tests/code_context_stdio_354.rs", "symbol": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "quotes": ["a.impact_of(\"src/lib.rs::prod\")"] }
-        },
-        {
-          "claim": "The answer names {callers} callers, each with the kind of code it is in:",
-          "code": { "path": "src/process_impact_handlers/impact.rs", "symbol": "callers_by_context" },
-          "test": { "path": "tests/code_context_stdio_354.rs", "symbol": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "quotes": ["callers_by_context", "callers_production_total"] }
-        }
-      ]
-    },
-    {
       "id": "limits",
       "tag": "Limits",
       "title": "Say what the map does not show",
-      "says": "An empty answer can mean that nobody calls a function, or that a caller was not seen. The answer says when it may lack some.",
+      "says": "An empty answer can mean that nobody calls a function, or that a caller was not seen. The answer says when a caller may be missing.",
+      "draws": ["The answer says when a caller may be missing."],
       "colour": "gap",
       "terms": [
         ["Open calls", "If an open call has the same name, the count is marked as a minimum."],
@@ -267,7 +249,7 @@
       "plain": ["An empty answer can mean that nobody calls a function, or that a caller was not seen."],
       "holds": [
         {
-          "claim": "The answer says when it may lack some.",
+          "claim": "The answer says when a caller may be missing.",
           "code": { "path": "src/process_impact_handlers/coverage_evidence.rs", "symbol": "GAP_BUCKETS" },
           "test": { "path": "src/process_impact_handlers/coverage_evidence.rs", "symbol": "fn each_gap_bucket_blocks_exact_on_its_own" }
         },

@@ -1,4 +1,4 @@
-"""check_index_cost.py holds the README's indexing-cost row to a re-measurement (#448)."""
+"""check_index_cost.py holds the indexing-cost row of docs/evaluation.md to a re-measurement (#448)."""
 
 import io
 import json
@@ -21,10 +21,10 @@ import check_index_cost as gate  # noqa: E402  (path fix above)
 
 TABLE = textwrap.dedent(
     """\
-    | `full_ast` | Wall time | Peak RSS | Graph on disk | Nodes |
-    |---|---:|---:|---:|---:|
-    | `false` (default) | 53 s | 533 MiB | 111 MiB | 219,874 |
-    | `true` | 747 s | 1,531 MiB | 1,091 MiB | 4,270,311 |
+    | `full_ast` | Wall time | Peak RSS | Graph on disk | Nodes | Edges |
+    |---|---:|---:|---:|---:|---:|
+    | `false` (default) | 53 s | 533 MiB | 111 MiB | 219,874 | 219,318 |
+    | `true` | 747 s | 1,531 MiB | 1,091 MiB | 4,270,311 | 4,266,921 |
     """
 )
 PUBLISHED = gate.Cost(53, 533, 111, 219_874)
@@ -34,14 +34,14 @@ class PublishedRow(unittest.TestCase):
     def test_reads_the_default_row_with_thousands_separators(self):
         self.assertEqual(gate.published_row(TABLE), PUBLISHED)
 
-    def test_the_tree_readme_has_exactly_one_default_row(self):
-        gate.published_row((ROOT / "README.md").read_text(encoding="utf-8"))
+    def test_the_page_of_the_tree_has_exactly_one_default_row(self):
+        gate.published_row((ROOT / gate.DOCUMENT).read_text(encoding="utf-8"))
 
-    def test_a_readme_without_the_row_fails(self):
+    def test_a_page_without_the_row_fails(self):
         with self.assertRaises(SystemExit):
             gate.published_row(TABLE.replace("`false` (default)", "`false`"))
 
-    def test_a_readme_with_two_rows_fails(self):
+    def test_a_page_with_two_rows_fails(self):
         row = TABLE.splitlines()[2]
         with self.assertRaises(SystemExit):
             gate.published_row(TABLE + row + "\n")

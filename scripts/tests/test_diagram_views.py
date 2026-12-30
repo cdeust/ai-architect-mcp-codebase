@@ -24,32 +24,37 @@ import diagram_change as change  # noqa: E402
 import diagram_inside as inside  # noqa: E402
 import diagram_playbook as playbook  # noqa: E402
 from diagram_fixtures import REPO, Views  # noqa: E402
+from diagram_markdown import markdown_text  # noqa: E402
 from diagram_sources import body_of  # noqa: E402
-from diagram_story import description, read_story  # noqa: E402
+from diagram_story import description, read_story, told  # noqa: E402
 
 
 class TheBannerFollowsTheServer(Views):
-    def test_a_tool_or_a_language_that_joins_asks_for_a_new_banner(self) -> None:
-        said = banner.read_banner(REPO)["rows"]
-        tools, languages = (int(said[at][0].split()[0]) for at in (0, 1))
-        self.assertEqual((said[0][0], said[1][0]), (f"{tools} tools", f"{languages} languages"))
-        self.assertEqual(len(said[1][1].split(",")), languages)
+    ASKED = "tests/code_context_stdio_354.rs"
+
+    def test_the_numbers_of_the_example_are_those_that_the_test_expects(self) -> None:
+        more = self.edited(self.ASKED, 'impact["callers_total"], 7', 'impact["callers_total"], 1234')
+        self.drawn_again(banner, more, "1234 functions call it:")
+        counts = [int(count) for step in banner.read_banner(REPO)["steps"] for _, count in step["tally"]]
+        self.assertIn(f" {sum(counts)} functions call it:", REPO.read(banner.PICTURE))
+
+    def test_a_language_that_joins_asks_for_a_new_line(self) -> None:
+        line = self.page(banner, REPO).splitlines()[-1]
+        names = line.removeprefix("**Reads ").removesuffix(".").split(" languages:** ")
+        self.assertEqual(int(names[0]), len(names[1].replace(" and ", ", ").split(", ")))
         joined = self.edited("src/parser/language.rs", "pub enum Language {", "pub enum Language {\n    Zig,")
-        self.drawn_again(banner, joined, f"{languages + 1} languages")
-        server, profile, name = "src/server.rs", "src/tool_profile.rs", '"export_wiki_skeleton"'
-        listed = REPO.read(profile).replace(f"        {name},\n", "")
-        left = {
-            server: REPO.read(server).replace(f"        {name} => run_export_wiki_skeleton(arguments),\n", ""),
-            profile: listed.replace(f"FULL_TOOL_NAMES: [&str; {tools}]", f"FULL_TOOL_NAMES: [&str; {tools - 1}]"),
-        }
-        self.assertEqual([path for path, text in left.items() if name in text], [])
-        self.drawn_again(banner, REPO.overlay(left), f"{tools - 1} tools")
+        self.told_again(banner, joined, f"**Reads {int(names[0]) + 1} languages:** ")
+        self.assertIn("Zig", self.page(banner, joined))
 
     def test_a_count_written_by_hand_or_a_sentence_that_nothing_holds_is_refused(self) -> None:
-        counted = self.said(banner, lambda d: d["rows"].insert(0, ["1000+ tests", "{languages}."]))
-        self.refused(banner, counted, "TEXT_WRITES_A_NUMBER rows")
-        staged = self.said(banner, lambda d: d["rows"][0].__setitem__(1, "It works in stages."))
+        text = "It answers in 2 seconds."
+        self.refused(banner, self.said(banner, lambda d: d.update(lead=text, plain=[text])), "TEXT_WRITES_A_NUMBER lead")
+        staged = self.said(banner, lambda d: d["steps"][0].update(says="It works in stages."))
         self.refused(banner, staged, "SENTENCE_WITHOUT_CLAIM banner: It works in stages.")
+
+    def test_a_step_without_its_words_or_with_others_is_refused(self) -> None:
+        self.refused(banner, self.said(banner, lambda d: d["steps"][0].pop("says")), "DATA_BAD_SHAPE steps[0]")
+        self.refused(banner, self.said(banner, lambda d: d["steps"][1].update(more="x")), "DATA_BAD_SHAPE steps[1]")
 
 
 class TheInsideFollowsTheModules(Views):
@@ -89,7 +94,7 @@ class TheInsideFollowsTheModules(Views):
         repo = REPO.overlay({"src/bridge.rs": None, "src/bridge/mod.rs": text})
         tree = "\n".join(inside.draw(repo)[1][0].lines)
         self.assertIn("── bridge/ ", tree)
-        self.assertIn("── bridge.rs ", REPO.read("README.md"))
+        self.assertIn("── bridge.rs ", REPO.read(inside.DOCUMENT))
 
     def test_the_table_has_one_line_for_each_module_and_its_tools(self) -> None:
         read = inside.read_inside(REPO)
@@ -107,7 +112,7 @@ class TheInsideFollowsTheModules(Views):
 
     def test_the_number_of_tables_is_that_of_the_folder(self) -> None:
         repo = REPO.overlay({"src/decisions/new_rule.tsv": "a\tb\n"})
-        self.assertNotEqual(inside.draw(repo)[0][inside.PICTURE], REPO.read(inside.PICTURE))
+        self.assertNotEqual(self.page(inside, repo), self.page(inside, REPO))
 
     def test_the_tree_has_every_folder_that_git_holds(self) -> None:
         held = subprocess.run(
@@ -146,8 +151,8 @@ class TheAnswerFollowsTheServer(Views):
             answer.draw(REPO.overlay({"src/bridge.rs": REPO.read("src/bridge.rs") + aside})), answer.draw(REPO)
         )
 
-    def test_a_language_that_joins_is_drawn(self) -> None:
-        self.drawn_again(
+    def test_a_language_that_joins_is_told(self) -> None:
+        self.told_again(
             answer, self.edited("src/parser/language.rs", "pub enum Language {", "pub enum Language {\n    Zig,"), "Zig"
         )
 
@@ -161,19 +166,13 @@ class TheAnswerFollowsTheServer(Views):
             "TOOL_WITHOUT_WORDS new_tool: ",
         )
 
-    def test_a_bound_that_changes_in_the_code_is_drawn(self) -> None:
-        self.drawn_again(
+    def test_a_bound_that_changes_in_the_code_is_told(self) -> None:
+        self.told_again(
             answer,
             self.edited(
                 "src/parser/mod.rs", "PARSE_TIMEOUT_MICROS: u64 = 5_000_000", "PARSE_TIMEOUT_MICROS: u64 = 9_000_000"
             ),
             "9 seconds",
-        )
-
-    def test_the_numbers_of_the_example_are_those_that_the_test_expects(self) -> None:
-        path = "tests/code_context_stdio_354.rs"
-        self.drawn_again(
-            answer, self.edited(path, 'impact["callers_total"], 7', 'impact["callers_total"], 1234'), "1234"
         )
 
     def test_a_number_that_the_code_no_longer_writes_there_is_refused(self) -> None:
@@ -202,7 +201,7 @@ class TheWordsStayTied(Views):
 
         def edit(card: dict) -> None:
             kept = [claim for claim in card["holds"] if claim["claim"] not in card["says"]]
-            card.update(says=text, plain=[text], holds=kept)
+            card.update(says=text, draws=[text], plain=[text], holds=kept)
 
         return self.card(edit)
 
@@ -230,14 +229,33 @@ class TheWordsStayTied(Views):
             answer, self.said(answer, lambda d: d.update(lead="It flies.")), "SENTENCE_WITHOUT_CLAIM lead: It flies."
         )
 
+    def test_a_picture_draws_only_sentences_of_its_own_card(self) -> None:
+        self.refused(answer, self.card(lambda c: c.update(draws=["It flies."])), "DRAWN_NOT_SAID files: It flies.")
+        self.refused(answer, self.card(lambda c: c.update(draws=[])), "DATA_NOT_LIST files.draws")
+        self.refused(answer, self.card(lambda c: c.pop("draws")), "DATA_BAD_SHAPE cards[0]")
+        foot = self.said(playbook, lambda d: d["closing"].update(draws=["It flies."]))
+        self.refused(playbook, foot, "DRAWN_NOT_SAID closing: It flies.")
+
+    def test_the_document_tells_every_sentence_that_the_picture_leaves_out(self) -> None:
+        story = read_story(REPO, playbook.DATA, playbook.OWN, lambda data: playbook._lists(REPO, data))
+        page = "\n".join(told(story))
+        for index, card in enumerate(story.data["cards"]):
+            head = f"{index + 1}. **{markdown_text(card['title'])}** (`{card['status']}`). "
+            self.assertIn(head + markdown_text(card["says"]), page)
+        parts = [*story.data["cards"], story.data["closing"]]
+        for name, says in [row for part in parts for row in [*part["terms"], *part["rows"]]]:
+            self.assertIn(f"- {markdown_text(name)}: {markdown_text(says)}", page)
+        for view in (answer, playbook, change):
+            self.assertIn("\n1. **", REPO.read(view.DOCUMENT))
+
     def test_the_description_tells_each_status_and_what_closes_the_picture(self) -> None:
         story = read_story(REPO, playbook.DATA, playbook.OWN, lambda data: playbook._lists(REPO, data))
         said = description(story)
         for index, card in enumerate(story.data["cards"]):
-            self.assertIn(f"{index + 1}. {card['title']} ({card['status']}): {card['says']}", said)
-        self.assertIn(f"{story.data['closing']['title']}. {story.data['closing']['says']}", said)
-        for name, says in story.data["closing"]["rows"]:
-            self.assertIn(f"{name}: {says}", said)
+            self.assertIn(f"{index + 1}. {card['title']} ({card['status']}): {' '.join(card['draws'])}", said)
+        foot = story.data["closing"]
+        self.assertIn(f"{foot['title']}. {' '.join(foot['draws'])}", said)
+        self.assertIn(", ".join(name for name, _ in foot["rows"]), said)
         for view in cd.VIEWS[2:]:
             words = ElementTree.fromstring(REPO.read(view.PICTURE)).findtext("{http://www.w3.org/2000/svg}desc")
             self.assertNotRegex(words, r"\.[.;]|[?!]\.|\.:", view.PICTURE)
