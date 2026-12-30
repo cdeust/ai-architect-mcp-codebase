@@ -66,7 +66,8 @@ it. One of these is enough:
 - An edge of the answer was found by deduction: its `confidence` is below 1.0.
 - An unresolved call site names the target.
 - The target is a trait, whose calls reach an implementor at run time.
-- The target is a file to which the graph has no reference.
+- The target is a file, and the graph has Markdown or shell files but no
+  reference between files at all: it may be older than their indexing.
 - The target has a twin under another `#[cfg]` gate.
 - A graph passed in `sibling_graphs` holds a caller of the target.
 - The graph has no coverage record, that record has a gap in one of its

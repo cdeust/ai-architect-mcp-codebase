@@ -14,7 +14,7 @@ from html import escape
 
 from diagram_cards import LEFT, PAPER, WORD, Piece, Room, View, panel, picture, prose, space, stack, step, within
 from diagram_evidence import claim_reasons, sentence_reasons
-from diagram_markdown import Block
+from diagram_markdown import Block, markdown_text
 from diagram_server import read_languages
 from diagram_sources import Refused, Repo, Words, load_json, shape_reasons
 from diagram_story import sentence
@@ -26,8 +26,8 @@ KEYS = ("version", "about", "kicker", "title", "lead", "example", "steps", "hold
 STEP_KEYS = ("title", "says", "colour")
 # `answer` is the file with what the server returned; the others say what it was asked about, and which server.
 EXAMPLE_KEYS = ("answer", "library", "home", "version", "release")
-# How wide a page shows it: a phone gives it less, and a wide screen keeps what is under it in sight.
-SHOWN = 460
+# How wide a page shows it: what a phone has, so that a wide screen too shows the whole of it at once.
+SHOWN = 360
 # Its width in units: three quarters of that of the other pictures, so that a phone shows its text a third larger.
 WIDTH = 540
 CARD = Room(LEFT, WIDTH - 2 * LEFT)
@@ -98,7 +98,7 @@ def description(said: dict) -> str:
 def _step(index: int, given: dict) -> Piece:
     ink, room = PAPER[given["colour"]], within(CARD)
     names = [prose([name], "banner", Room(room.x + 16, room.width - 32), WORD) for name in given["names"]]
-    shown = [space(8), panel(names, room=room)] if names else []
+    shown = [space(8), panel(names, room)] if names else []
     return step(index + 1, given["title"], ink, [prose(given["says"], "banner", room), *shown], CARD)
 
 
@@ -109,21 +109,18 @@ def _languages(repo: Repo) -> str:
     return f"**Reads {len(others) + 1} languages:** {', '.join(others)} and {last}."
 
 
-def _quoted(name: str) -> str:
-    """A name as the server gives it. A narrow page may cut the line after the file, and the text keeps every letter."""
-    file, colons, rest = escape(name).partition("::")
-    return f"<code>{file}{colons}<wbr>{rest}</code>"
-
-
 def _answer(example: dict) -> list[str]:
-    """The question and its answer, as the README tells them: a list, since a phone scrolls a block of code sideways."""
+    """The question and its answer, as the README tells them: a list, since a phone scrolls a block of code sideways.
+
+    A phone cuts a long name where its line ends, so the name of the function stands before what the server returned.
+    """
     library = f"[{example['library']}]({example['home']}/tree/v{example['version']}) {example['version']}"
     return [
         f"*Who calls `{example['function']}` in the Python library {library}?*",
         "",
-        *(f"- {_quoted(name)}" for name in example["callers"]),
+        *(f"- **{markdown_text(_short(name))}**: `{name}`" for name in example["callers"]),
         "",
-        f"These are the names that the tool `{example['tool']}` of release {example['release']} returns. "
+        f"After each name is what the tool `{example['tool']}` of release {example['release']} returns. "
         f"It marks the list `{example['label']}`: more callers may exist.",
     ]
 

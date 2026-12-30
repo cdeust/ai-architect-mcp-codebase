@@ -120,7 +120,7 @@ Finding records:         extract_finding · refine_finding · start_verification
 | `get_symbol` | yes | Exact lookup by qualified name with every incoming and outgoing edge; `sibling_graphs` looks for a definition in other repositories' graphs. |
 | `get_context` | yes | One symbol with its relationships grouped by kind, its community and its processes. |
 | `query_graph` | yes | Read-only Cypher, paged; `graph: "missed"` lists what the index did not cover. |
-| `get_impact` | yes | Reverse dependencies of a symbol or file, with affected communities and processes and an epistemic label. |
+| `get_impact` | yes | Reverse dependencies of a symbol or file, with affected communities and processes, and a label that tells whether the server saw a gap ([what it measures](limits.md#epistemic-boundary-on-impact)). |
 | `get_processes` | | Lists execution flows with entry point, entry kind (`main`, `test`, `proof`, `handler`, `lib_entry`), depth and size. |
 | `detect_changes` | yes | Maps a unified diff, or `base_ref`..`head_ref`, onto the symbols, communities and processes it touches; with `base_graph_path`, also onto the base snapshot's symbols. |
 | `index_history` | | Adds git history as `Commit` and `Version` nodes linked to the files and symbols each commit changed. |

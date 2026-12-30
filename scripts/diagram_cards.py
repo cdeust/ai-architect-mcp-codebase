@@ -44,7 +44,6 @@ class Room(NamedTuple):
 
 
 CARD_ROOM = Room(INSIDE, INSIDE_WIDTH)
-PANEL_ROOM = Room(INSIDE + 16, INSIDE_WIDTH - 32)
 
 
 class Ink(NamedTuple):
@@ -137,11 +136,11 @@ def prose(content: str | list[str], where: str, room: Room = CARD_ROOM, ink: Ink
     )
 
 
-def panel(pieces: list[Piece], fill: str = PAPER["white"], room: Room = CARD_ROOM) -> Piece:
+def panel(pieces: list[Piece], room: Room) -> Piece:
     """A sheet inside a card, for pieces laid within its room."""
     inside = stack([space(11), *pieces, space(9)])
     return Piece(
-        inside.height, lambda y: [_box(room, y, inside.height, f'rx="10" fill="{fill}"'), *inside.draw(y)]
+        inside.height, lambda y: [_box(room, y, inside.height, f'rx="10" fill="{PAPER["white"]}"'), *inside.draw(y)]
     )
 
 

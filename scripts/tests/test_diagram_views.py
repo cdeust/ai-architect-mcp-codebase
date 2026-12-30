@@ -13,7 +13,6 @@ import subprocess
 import sys
 import unittest
 import xml.etree.ElementTree as ElementTree
-from html import unescape
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -44,9 +43,8 @@ class TheBannerFollowsTheServer(Views):
         answer = json.loads(REPO.read(self.ANSWER))
         names = [each["qualified_name"] for each in answer["callers"]]
         page, picture = REPO.read(banner.DOCUMENT), REPO.read(banner.PICTURE)
-        # As a reader sees them: `<wbr>` is a place to cut a line, and no letter.
-        shown = [unescape(each).replace("<wbr>", "") for each in re.findall(r"^- <code>(.*)</code>$", page, re.M)]
-        self.assertEqual(shown, names)
+        # The text between the marks of code, as it stands: nothing is folded, escaped or put in another order.
+        self.assertEqual(re.findall(r"^- \*\*\S+\*\*: `(.*)`$", page, re.M), names)
         for name in [answer["qualified_name"], *names]:
             self.assertIn(name.rpartition("::")[2], picture)
         self.assertIn(f"*Who calls `{answer['qualified_name'].rpartition('::')[2]}` in ", page)
@@ -59,12 +57,12 @@ class TheBannerFollowsTheServer(Views):
         more = self.answered(join)
         self.drawn_again(banner, more, "5 functions call it:")
         self.drawn_again(banner, more, ">joined</text>")
-        self.told_again(banner, more, "- <code>src/new.py::<wbr>&lt;Late&gt;::joined</code>")
+        self.told_again(banner, more, "- **joined**: `src/new.py::<Late>::joined`")
 
     def test_an_answer_that_the_words_do_not_fit_is_refused(self) -> None:
-        for change in ({"epistemic": "exact"}, {"callers_total": 5}, {"tool": "get_symbol"}, {"callers": []}):
-            with self.subTest(change):
-                self.refused(banner, self.answered(lambda answer: answer.update(change)), "EXAMPLE_NOT_READ ")
+        for other in ({"epistemic": "exact"}, {"callers_total": 5}, {"tool": "get_symbol"}, {"callers": []}):
+            with self.subTest(other):
+                self.refused(banner, self.answered(lambda answer: answer.update(other)), "EXAMPLE_NOT_READ ")
         self.refused(banner, self.said(banner, lambda d: d["example"].pop("release")), "DATA_BAD_SHAPE example")
         self.refused(banner, self.said(banner, lambda d: d["steps"][1].update(shows="x")), "LIST_UNKNOWN steps[1]")
 
