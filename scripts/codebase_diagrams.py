@@ -21,7 +21,8 @@ refused by its name until the words follow it. A number is read, never written.
 Each sentence names the code that does what it says and the test that holds it, or
 is listed as one that a person reads. It is refused when one of the two is gone,
 when that test is switched off, or when the condition of a job is no longer the one
-it was written for. So is a picture that a phone would not show well. That a
+it was written for. So is a picture that would not read well: on a phone for the pages of
+docs/, in the column of the page for the banner. That a
 sentence is well said is not checked: a person reads it. Standard library only.
 """
 
@@ -40,7 +41,8 @@ import diagram_change  # noqa: E402
 import diagram_inside  # noqa: E402
 import diagram_loop  # noqa: E402
 import diagram_playbook  # noqa: E402
-from diagram_figure import Unreadable, figure_defects  # noqa: E402
+from diagram_figure import ON_A_PHONE, Unreadable, figure_defects  # noqa: E402
+from diagram_frame import READING  # noqa: E402
 from diagram_look import Overflow  # noqa: E402
 from diagram_markdown import COMMAND, Block, with_block  # noqa: E402
 from diagram_sources import Refused, Repo  # noqa: E402
@@ -51,8 +53,9 @@ VIEWS = (diagram_banner, diagram_loop, diagram_answer, diagram_playbook, diagram
 
 @lru_cache(maxsize=None)
 def _defects(path: str, svg: str) -> list[str]:
+    reading = READING if path == diagram_banner.PICTURE else ON_A_PHONE
     try:
-        return [f"PICTURE_DEFECT {path}: {defect}" for defect in figure_defects(svg)]
+        return [f"PICTURE_DEFECT {path}: {defect}" for defect in figure_defects(svg, reading)]
     except Unreadable as unread:
         return [f"PICTURE_UNREAD {path}: {unread}"]
 
