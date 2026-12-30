@@ -362,6 +362,99 @@ class RegistrationCommands(unittest.TestCase):
         self.assertIn("\n## Install the binary\n", (ROOT / "docs/install.md").read_text(encoding="utf-8"))
 
 
+class PastedChecks(unittest.TestCase):
+    """The blocks that check a release by hand, run as the pages have them, with stubs in place of the programs.
+
+    A reader pastes one in an open shell, which goes on after a command that failed and has to stay open.
+    """
+
+    TAG = "v98.76.54"
+    STUB = """#!/bin/sh
+echo "$(pwd)|$(basename "$0") $*" >> "$CALLS"
+case "$(basename "$0") $1 $2" in
+  "gh release view") step=tag; [ "$FAILS" = tag ] || echo "$TAG";;
+  "gh release download") step=download;;
+  "gh attestation verify") step=attestation;;
+  shasum*|sha256sum*) step=digest;;
+  mktemp*) step=folder; [ "$FAILS" = folder ] || { mkdir "$HOME/new"; echo "$HOME/new"; };;
+  *) step=unpack;;
+esac
+[ "$FAILS" != "$step" ]
+"""
+    # The block that docs/install.md had: each step runs whatever became of the one before it.
+    UNCHAINED = """name=ai-architect-mcp-codebase-macos-aarch64.tar.gz
+gh release download --repo cdeust/ai-architect-mcp-codebase --pattern "$name*"
+shasum -a 256 -c "$name.sha256"
+gh attestation verify "$name" --repo cdeust/ai-architect-mcp-codebase --bundle "$name.sigstore.json"
+tar -xzf "$name"
+"""
+
+    @staticmethod
+    def blocks(page):
+        text = (ROOT / page).read_text(encoding="utf-8")
+        return [each for each in re.findall(r"^```bash\n(.*?)^```$", text, re.M | re.S) if "gh attestation verify" in each]
+
+    def paste(self, block, fails=""):
+        """The status of the block, its calls as (folder, command), and what it says, in a shell that then goes on."""
+        with tempfile.TemporaryDirectory() as made:
+            home = Path(made).resolve()
+            (home / "stubs").mkdir()
+            for name in ("gh", "shasum", "sha256sum", "tar", "mktemp"):
+                (home / "stubs" / name).write_text(self.STUB)
+                (home / "stubs" / name).chmod(0o755)
+            env = {"PATH": f"{home / 'stubs'}:/usr/bin:/bin", "HOME": str(home), "CALLS": str(home / "calls")}
+            script = f'{block}\necho "still open: $?"\n'
+            done = subprocess.run(
+                ["bash", "--noprofile", "--norc"], input=script, cwd=home, text=True, capture_output=True,
+                env={**env, "FAILS": fails, "TAG": self.TAG}, timeout=30,
+            )
+            *said, last = done.stdout.splitlines()
+            self.assertRegex(last, r"^still open: \d+$", done.stderr)
+            calls = (home / "calls").read_text().splitlines()
+        return int(last.split()[-1]), [tuple(call.replace(str(home), "~").split("|", 1)) for call in calls], said
+
+    def test_a_step_that_fails_stops_the_block_of_the_installation(self):
+        archive, bundle = self.blocks("docs/install.md")
+        for block in (archive, bundle):
+            for step in ("folder", "tag", "download", "digest", "attestation"):
+                with self.subTest(step=step, block=block.splitlines()[1]):
+                    status, calls, said = self.paste(block, step)
+                    self.assertNotEqual(status, 0)
+                    self.assertEqual([call for _, call in calls if call.startswith("tar ")], [])
+                    self.assertNotIn("Every check succeeded", " ".join(said))
+        self.assertNotEqual(self.paste(archive, "unpack")[0], 0)
+
+    def test_every_check_is_of_the_release_that_was_downloaded_in_a_new_folder(self):
+        archive, bundle = self.blocks("docs/install.md")
+        for block, unpacked in ((archive, 1), (bundle, 0)):
+            with self.subTest(block=block.splitlines()[1]):
+                name = re.search(r"^name=(\S+)$", block, re.M)[1]
+                status, calls, said = self.paste(block)
+                self.assertEqual((status, len([each for each in said if "Every check succeeded" in each])), (0, 1))
+                self.assertEqual([call for _, call in calls if call.startswith("tar ")], [f"tar -xzf {name}"] * unpacked)
+                [(_, got)] = [each for each in calls if each[1].startswith("gh release download ")]
+                [(_, proof)] = [each for each in calls if each[1].startswith("gh attestation verify ")]
+                self.assertIn(f"gh release download {self.TAG} --repo cdeust/ai-architect-mcp-codebase ", got)
+                self.assertIn(f"gh attestation verify {name} --repo cdeust/ai-architect-mcp-codebase ", proof)
+                self.assertIn(f"--source-ref refs/tags/{self.TAG} ", f"{proof} ")
+                self.assertIn(
+                    "--signer-workflow cdeust/ai-architect-mcp-codebase/.github/workflows/release.yml ", proof
+                )
+                # Where the reader stood, an archive of another day can have the same name.
+                self.assertEqual({folder for folder, call in calls if not call.startswith("mktemp ")}, {"~/new"})
+
+    def test_a_check_that_fails_gives_the_block_of_the_security_page_its_status(self):
+        [block] = self.blocks("SECURITY.md")
+        self.assertEqual(self.paste(block)[0], 0)
+        for step in ("attestation", "digest"):
+            self.assertNotEqual(self.paste(block, step)[0], 0, step)
+
+    def test_a_sequence_that_is_not_chained_is_seen(self):
+        for step in ("download", "digest", "attestation"):
+            status, calls, _ = self.paste(self.UNCHAINED, step)
+            self.assertEqual((status, calls[-1][1].split()[0]), (0, "tar"), step)
+
+
 class ReadmeInstallation(unittest.TestCase):
     """What README.md repeats of the installation, for a reader who opens no other page."""
 

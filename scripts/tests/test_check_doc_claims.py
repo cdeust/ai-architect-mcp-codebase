@@ -393,6 +393,25 @@ class CheckToolTables(unittest.TestCase):
         self.assertIn("profile table claims a core-profile tool count of 3", gate.check_exact(page, claim, 2)[0])
 
 
+class EachSiteOfAClaim(unittest.TestCase):
+    """A number that the gate looks for and does not see is a number that nobody compares."""
+
+    ROOT = Path(__file__).resolve().parents[2]
+
+    def test_each_one_is_found_in_the_page_as_it_is(self):
+        for claim in gate.EXACT_CLAIMS:
+            seen = {where for where, _ in gate.claims_for((self.ROOT / claim.document).read_text(), claim)}
+            self.assertEqual(seen, {where for where, _ in claim.patterns}, claim.label)
+
+    def test_a_wrong_number_is_named_although_a_line_ends_in_its_sentence(self):
+        [claim] = [each for each in gate.EXACT_CLAIMS if each.label == "core-profile tool count"]
+        page = (self.ROOT / claim.document).read_text()
+        wrong, count = re.subn(r"(registers\s+just\s+the\s+)8(\s+code-intelligence\s+tools)", r"\g<1>9\2", page)
+        self.assertEqual(count, 1)
+        self.assertIn("core profile note claims a core-profile tool count of 9", gate.check_exact(wrong, claim, 8)[0])
+        self.assertEqual(gate.advertised_tests("a suite of 2900+\ntests"), [("prose", 2900)])
+
+
 class CheckManifests(unittest.TestCase):
     def _repo(self, **kwargs) -> Path:
         d = TemporaryDirectory()

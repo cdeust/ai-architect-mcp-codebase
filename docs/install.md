@@ -63,23 +63,35 @@ alone before its merge; the three systems run after it.
 The Claude Code [plugin](#claude-code-plugin) downloads and verifies the binary
 by itself. For another host, take the archive of your platform from
 [GitHub Releases](https://github.com/cdeust/ai-architect-mcp-codebase/releases),
-and check it before you unpack it. With the GitHub CLI, on macOS arm64:
+and check it before you unpack it. With GitHub CLI 2.68 or newer, on macOS
+arm64:
 
 ```bash
+repo=cdeust/ai-architect-mcp-codebase
 name=ai-architect-mcp-codebase-macos-aarch64.tar.gz
-gh release download --repo cdeust/ai-architect-mcp-codebase --pattern "$name*"
-shasum -a 256 -c "$name.sha256"
-gh attestation verify "$name" --repo cdeust/ai-architect-mcp-codebase \
-  --signer-workflow cdeust/ai-architect-mcp-codebase/.github/workflows/release.yml \
-  --bundle "$name.sigstore.json"
-tar -xzf "$name"
+folder=$(mktemp -d) && cd "$folder" &&
+  tag=$(gh release view --repo "$repo" --json tagName --jq .tagName) &&
+  gh release download "$tag" --repo "$repo" --pattern "$name*" &&
+  shasum -a 256 -c "$name.sha256" &&
+  gh attestation verify "$name" --repo "$repo" \
+    --signer-workflow "$repo/.github/workflows/release.yml" \
+    --source-ref "refs/tags/$tag" --bundle "$name.sigstore.json" &&
+  tar -xzf "$name" && echo "Every check succeeded: $folder"
 ```
 
-The archive holds one file, `ai-architect-mcp-codebase`. On Linux, `name` ends
-with `linux-x86_64.tar.gz` or `linux-aarch64.tar.gz`, and `sha256sum -c` checks
-the digest. [SECURITY.md](../SECURITY.md) has the check against one release tag.
+It works in a new, empty folder, so an archive that you downloaded before is
+never taken for this one. It takes the latest release, and the attestation has
+to be that of its tag. Each step runs only when the one before it succeeded. If
+the last line that you see is not "Every check succeeded", something failed and
+nothing is to be used: do not put a binary from that folder on your `PATH`.
 
-Put the binary in a folder of your `PATH`. GUI hosts (Cursor, Windsurf, VS Code)
+The archive holds one file, `ai-architect-mcp-codebase`. On Linux, `name` ends
+with `linux-x86_64.tar.gz` or `linux-aarch64.tar.gz`; without `shasum`, write
+`sha256sum -c` in place of `shasum -a 256 -c`. [SECURITY.md](../SECURITY.md)
+says what each check proves.
+
+Once every check succeeded, move the binary from that folder to one of your
+`PATH`. GUI hosts (Cursor, Windsurf, VS Code)
 may not inherit your shell `PATH`; in their JSON configs, replace
 `ai-architect-mcp-codebase` with the output of `which ai-architect-mcp-codebase`
 (`Get-Command ai-architect-mcp-codebase` on Windows; use its `Source` property).
@@ -92,14 +104,30 @@ project's former name.
 ### The `.mcpb` bundle for Claude Desktop
 
 Each release also has `ai-architect-mcp-codebase.mcpb`, for macOS arm64 and
-Linux. Download it and check it with the same commands, with `name` set to
-`ai-architect-mcp-codebase.mcpb` and without the last one, then open the file
-with Claude Desktop, which installs it as an extension.
+Linux. The checks are the same, and nothing is unpacked:
+
+```bash
+repo=cdeust/ai-architect-mcp-codebase
+name=ai-architect-mcp-codebase.mcpb
+folder=$(mktemp -d) && cd "$folder" &&
+  tag=$(gh release view --repo "$repo" --json tagName --jq .tagName) &&
+  gh release download "$tag" --repo "$repo" --pattern "$name*" &&
+  shasum -a 256 -c "$name.sha256" &&
+  gh attestation verify "$name" --repo "$repo" \
+    --signer-workflow "$repo/.github/workflows/release.yml" \
+    --source-ref "refs/tags/$tag" --bundle "$name.sigstore.json" &&
+  echo "Every check succeeded: $folder/$name"
+```
+
+Open the file with Claude Desktop, which installs it as an extension, only when
+the last line says that every check succeeded.
 
 ### Windows x86-64
 
-Take the `windows-x86_64` archive and make the same two checks. Put
-`ai-architect-mcp-codebase.exe` on your `PATH`, or register its absolute path.
+In Git Bash, run [the block for the archive](#install-the-binary) with `name`
+set to `ai-architect-mcp-codebase-windows-x86_64.tar.gz`. Once every check
+succeeded, and not before, move `ai-architect-mcp-codebase.exe` to a folder of
+your `PATH`, or register its absolute path.
 
 To compile it instead, [build from source](#build-from-source) in the x64 MSVC
 developer PowerShell, with Rust and the engine's native build dependencies
@@ -119,9 +147,9 @@ system (Linux and macOS on x86-64 and ARM, Windows on x86-64). On another
 system it compiles LadybugDB's C++ core, which needs CMake and some minutes.
 
 ```bash
-git clone https://github.com/cdeust/ai-architect-mcp-codebase.git
-cd ai-architect-mcp-codebase
-cargo build --release
+git clone https://github.com/cdeust/ai-architect-mcp-codebase.git &&
+  cd ai-architect-mcp-codebase &&
+  cargo build --release
 ```
 
 Later builds are incremental.
