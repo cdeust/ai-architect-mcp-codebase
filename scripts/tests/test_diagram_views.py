@@ -8,10 +8,12 @@ changed on one side alone. The workflows are in test_diagram_change.py.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import unittest
 import xml.etree.ElementTree as ElementTree
+from html import unescape
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -30,16 +32,45 @@ from diagram_story import description, read_story, told  # noqa: E402
 
 
 class TheBannerFollowsTheServer(Views):
-    ASKED = "tests/code_context_stdio_354.rs"
+    ANSWER = "docs/diagrams/requests-get-impact.json"
 
-    def test_the_numbers_of_the_example_are_those_that_the_test_expects(self) -> None:
-        more = self.edited(self.ASKED, 'impact["callers_total"], 7', 'impact["callers_total"], 1234')
-        self.drawn_again(banner, more, "1234 functions call it:")
-        counts = [int(count) for step in banner.read_banner(REPO)["steps"] for _, count in step["tally"]]
-        self.assertIn(f" {sum(counts)} functions call it:", REPO.read(banner.PICTURE))
+    def answered(self, edit) -> cd.Repo:
+        """The repository with another answer of the server."""
+        answer = json.loads(REPO.read(self.ANSWER))
+        edit(answer)
+        return REPO.overlay({self.ANSWER: json.dumps(answer)})
+
+    def test_the_picture_and_the_text_show_the_callers_that_the_server_named(self) -> None:
+        answer = json.loads(REPO.read(self.ANSWER))
+        names = [each["qualified_name"] for each in answer["callers"]]
+        page, picture = REPO.read(banner.DOCUMENT), REPO.read(banner.PICTURE)
+        # As a reader sees them: `<wbr>` is a place to cut a line, and no letter.
+        shown = [unescape(each).replace("<wbr>", "") for each in re.findall(r"^- <code>(.*)</code>$", page, re.M)]
+        self.assertEqual(shown, names)
+        for name in [answer["qualified_name"], *names]:
+            self.assertIn(name.rpartition("::")[2], picture)
+        self.assertIn(f"*Who calls `{answer['qualified_name'].rpartition('::')[2]}` in ", page)
+
+    def test_another_answer_asks_for_a_new_picture_and_a_new_text(self) -> None:
+        def join(answer: dict) -> None:
+            answer["callers"].append({"qualified_name": "src/new.py::<Late>::joined"})
+            answer["callers_total"] += 1
+
+        more = self.answered(join)
+        self.drawn_again(banner, more, "5 functions call it:")
+        self.drawn_again(banner, more, ">joined</text>")
+        self.told_again(banner, more, "- <code>src/new.py::<wbr>&lt;Late&gt;::joined</code>")
+
+    def test_an_answer_that_the_words_do_not_fit_is_refused(self) -> None:
+        for change in ({"epistemic": "exact"}, {"callers_total": 5}, {"tool": "get_symbol"}, {"callers": []}):
+            with self.subTest(change):
+                self.refused(banner, self.answered(lambda answer: answer.update(change)), "EXAMPLE_NOT_READ ")
+        self.refused(banner, self.said(banner, lambda d: d["example"].pop("release")), "DATA_BAD_SHAPE example")
+        self.refused(banner, self.said(banner, lambda d: d["steps"][1].update(shows="x")), "LIST_UNKNOWN steps[1]")
 
     def test_a_language_that_joins_asks_for_a_new_line(self) -> None:
-        line = self.page(banner, REPO).splitlines()[-1]
+        [line] = [each for each in self.page(banner, REPO).splitlines() if each.startswith("**Reads ")]
+        self.assertIn(", TypeScript (and JavaScript), ", line)
         names = line.removeprefix("**Reads ").removesuffix(".").split(" languages:** ")
         self.assertEqual(int(names[0]), len(names[1].replace(" and ", ", ").split(", ")))
         joined = self.edited("src/parser/language.rs", "pub enum Language {", "pub enum Language {\n    Zig,")
@@ -48,7 +79,7 @@ class TheBannerFollowsTheServer(Views):
 
     def test_a_count_written_by_hand_or_a_sentence_that_nothing_holds_is_refused(self) -> None:
         text = "It answers in 2 seconds."
-        self.refused(banner, self.said(banner, lambda d: d.update(lead=text, plain=[text])), "TEXT_WRITES_A_NUMBER lead")
+        self.refused(banner, self.said(banner, lambda d: d.update(lead=text, plain=[text, "There can be others."])), "TEXT_WRITES_A_NUMBER lead")
         staged = self.said(banner, lambda d: d["steps"][0].update(says="It works in stages."))
         self.refused(banner, staged, "SENTENCE_WITHOUT_CLAIM banner: It works in stages.")
 
@@ -262,7 +293,7 @@ class TheWordsStayTied(Views):
 
     def test_a_test_that_cannot_fail_holds_nothing(self) -> None:
         path, name = "src/graph_freshness_tests.rs", "fn stale_when_a_manifested_file_changes_on_disk"
-        self.refused(answer, self.edited(path, name, f"#[ignore]\n{name}"), "EVIDENCE_TEST_ASLEEP limits.holds[2].test")
+        self.refused(answer, self.edited(path, name, f"#[ignore]\n{name}"), "EVIDENCE_TEST_ASLEEP limits.holds[3].test")
         path = "scripts/tests/test_ci_review_dictates_merge.py"
         name = "    def test_no_review_of_this_head_holds_the_merge(self):\n"
         for old, new in (

@@ -11,7 +11,7 @@ import re
 from typing import NamedTuple
 
 from diagram_rust import Crate, shipped
-from diagram_sources import Refused, Repo
+from diagram_sources import Refused, Repo, body_of
 
 PROFILES = "src/tool_profile.rs"
 SERVER = "src/server.rs"
@@ -22,6 +22,9 @@ ARM = re.compile(r'"(\w+)" => (\w+)\(')
 VARIANTS = re.compile(r"pub enum Language \{(.*?)\n\}", re.S)
 # The names of the languages that are not written as their variant of `Language`.
 SPELLED = {"ObjC": "Objective-C", "Cpp": "C++"}
+EXTENSIONS = re.compile(r'((?:"[^"]+"[\s|]*)+)=> Some\(Language::(\w+)\)')
+# A language that `Language` does not count, by the extension of its files: the grammar of another one reads it.
+UNCOUNTED = {"js": "JavaScript"}
 
 
 class Tools(NamedTuple):
@@ -35,12 +38,18 @@ class Tools(NamedTuple):
 class Languages(NamedTuple):
     """The languages that are read in depth, and those of which the main declarations alone are read.
 
-    `named` has each language under the word that the code writes for it: `cpp` is C++.
+    `named` has each language under the word that the code writes for it: `cpp` is C++. `beside` has the one that is
+    read with another and is not counted, under the name of that other: JavaScript, with TypeScript.
     """
 
     deep: tuple[str, ...]
     shallow: tuple[str, ...]
     named: dict[str, str]
+    beside: dict[str, str]
+
+    def told(self, names: tuple[str, ...]) -> list[str]:
+        """Each name as a page says it: `TypeScript (and JavaScript)`."""
+        return [f"{name} (and {self.beside[name]})" if name in self.beside else name for name in names]
 
 
 def _source(repo: Repo, path: str, with_tests: bool = False) -> str:
@@ -90,6 +99,12 @@ def read_languages(repo: Repo) -> Languages:
     if not names or not deep <= set(names):
         raise Refused([f"LANGUAGES_UNREAD {LANGUAGES}"])
     spelled = [(name in deep, SPELLED.get(name, name)) for name in names]
+    read_as = {
+        extension: SPELLED.get(name, name)
+        for extensions, name in EXTENSIONS.findall(body_of(_source(repo, LANGUAGES), "fn from_extension"))
+        for extension in re.findall(r'"([^"]+)"', extensions)
+    }
+    beside = {read_as[each]: name for each, name in UNCOUNTED.items() if read_as.get(each, name) != name}
     return Languages(
-        tuple(name for has, name in spelled if has), tuple(name for has, name in spelled if not has), named
+        tuple(name for has, name in spelled if has), tuple(name for has, name in spelled if not has), named, beside
     )

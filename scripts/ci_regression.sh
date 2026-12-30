@@ -71,7 +71,7 @@ delivery_tests() {
   # marketplace-pins.yml, which needs a token).
   python3 -m unittest discover -s scripts/tests -p 'test_check_marketplace_pins*.py'
   python3 -m unittest discover -s scripts/tests -p test_marketplace_pins_workflow.py
-  # The doc-claims gate's own logic: `unit` runs the gate itself, on the README.
+  # The doc-claims gate's own logic: `unit` runs the gate itself, on the documents.
   python3 -m unittest \
     scripts/tests/test_check_doc_claims.py \
     scripts/tests/test_doc_claim_sources.py \

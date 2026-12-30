@@ -88,6 +88,8 @@ class View(NamedTuple):
     desc: str
     source: str
     legend: tuple[tuple[str, str], ...] = ()
+    # Fewer units show each text larger on the same screen.
+    width: int = WIDTH
 
 
 def _box(at: Room, y: float, height: float, paint: str) -> str:
@@ -135,11 +137,11 @@ def prose(content: str | list[str], where: str, room: Room = CARD_ROOM, ink: Ink
     )
 
 
-def panel(pieces: list[Piece], fill: str = PAPER["white"]) -> Piece:
-    """A sheet inside a card, for pieces laid in PANEL_ROOM."""
+def panel(pieces: list[Piece], fill: str = PAPER["white"], room: Room = CARD_ROOM) -> Piece:
+    """A sheet inside a card, for pieces laid within its room."""
     inside = stack([space(11), *pieces, space(9)])
     return Piece(
-        inside.height, lambda y: [_box(CARD_ROOM, y, inside.height, f'rx="10" fill="{fill}"'), *inside.draw(y)]
+        inside.height, lambda y: [_box(room, y, inside.height, f'rx="10" fill="{fill}"'), *inside.draw(y)]
     )
 
 
@@ -158,31 +160,6 @@ def terms(rows: list[tuple[str, str | list[str]]], where: str, room: Room = CARD
         return Piece(meaning.height, lambda y: [say((room.x, y + 19), ink.role, word, ink.colour), *meaning.draw(y)])
 
     return stack([row(word, says) for word, says in rows])
-
-
-DOT = 9
-DOT_STEP = 26
-
-
-def tally(rows: list[tuple[str, int, str]], where: str, room: Room = PANEL_ROOM) -> Piece:
-    """Rows of a word, one dot for each thing it counts, and the count."""
-    column = max(measure(word, "legend") or 0 for word, _, _ in rows) + 26
-
-    def row(word: str, count: int, colour: str) -> Piece:
-        after = room.x + column + count * DOT_STEP
-        fit(f"{word} {count}", "legend", room.width - column - count * DOT_STEP, where)
-
-        def draw(y: float) -> list[str]:
-            dots = [
-                f'<circle cx="{number(room.x + column + i * DOT_STEP)}" cy="{number(y + 12)}" r="{DOT}" '
-                f'fill="{colour}"/>'
-                for i in range(count)
-            ]
-            return [say((room.x, y + 19), "legend", word), *dots, say((after, y + 19), "legend", str(count), colour)]
-
-        return Piece(LINE + 2, draw)
-
-    return stack([row(*each) for each in rows])
 
 
 def stops(what: str, where: str) -> Piece:
@@ -209,22 +186,26 @@ def stops(what: str, where: str) -> Piece:
     return Piece(height, draw)
 
 
-def _sheet(y: float, height: float) -> list[str]:
+def _sheet(y: float, height: float, at: Room = Room(CARD, CARD_WIDTH)) -> list[str]:
     """The sheet of paper of a card, over its shadow."""
     edge = f'stroke="{PAPER["hair"]}" stroke-width="1.5"'
     return [
-        _box(Room(CARD + 3, CARD_WIDTH), y + 7, height, f'rx="22" fill="{PAPER["shadow"]}"'),
-        _box(Room(CARD, CARD_WIDTH), y, height, f'rx="22" fill="{PAPER["sheet"]}" {edge}'),
+        _box(Room(at.x + 3, at.width), y + 7, height, f'rx="22" fill="{PAPER["shadow"]}"'),
+        _box(at, y, height, f'rx="22" fill="{PAPER["sheet"]}" {edge}'),
+    ]
+
+
+def _ring(value: int, x: float, y: float, ink: str) -> list[str]:
+    """A number in its ring, centred on `(x, y)`."""
+    return [
+        f'<circle cx="{number(x)}" cy="{number(y)}" r="25" fill="{PAPER["sheet"]}" stroke="{ink}" stroke-width="3.5"/>',
+        say((x, y + 8, "middle"), "brick-name", str(value), ink),
     ]
 
 
 def _numbered(value: int, y: float, ink: str) -> list[str]:
     """A number on the axis, centred on `y`, and its arrow to the card."""
-    return [
-        f'<circle cx="{AXIS}" cy="{number(y)}" r="25" fill="{PAPER["sheet"]}" stroke="{ink}" stroke-width="3.5"/>',
-        say((AXIS, y + 8, "middle"), "brick-name", str(value), ink),
-        *_arrow(AXIS + 30, CARD - 5, y, ink),
-    ]
+    return [*_ring(value, AXIS, y, ink), *_arrow(AXIS + 30, CARD - 5, y, ink)]
 
 
 def _head(card: Card, titles: list[str], y: float) -> list[str]:
@@ -264,25 +245,32 @@ def card(given: Card) -> Piece:
     return Piece(height, draw, given.number is not None)
 
 
-# From the top of a step to what stands under its title.
-STEP_HEAD = 58
+# From the top of a step to what stands under its title, and from its side to what it says.
+STEP_HEAD = 74
+STEP_SIDE = 20
 
 
-def step(number_: int, title: str, ink: str, pieces: list[Piece]) -> Piece:
-    """A card without a tag, for a picture that a page opens with: its number, its title and its pieces."""
-    fit(title, "section-title", INSIDE_WIDTH, title)
+def within(across: Room) -> Room:
+    """What a step leaves to its pieces."""
+    return Room(across.x + STEP_SIDE, across.width - 2 * STEP_SIDE)
+
+
+def step(number_: int, title: str, ink: str, pieces: list[Piece], across: Room) -> Piece:
+    """A card of a short picture: its number beside its title, and under them its pieces, laid in `within(across)`."""
+    room = within(across)
+    beside = Room(room.x + 66, room.width - 66)
+    fit(title, "section-title", beside.width, title)
     inside = stack(pieces)
     height = STEP_HEAD + inside.height + FOOT
     label = esc(title)
 
     def draw(y: float) -> list[str]:
-        middle = y + 36
         return [
             f'<g id="step-{number_}" role="group" aria-label="{label}">',
             f"<title>{label}</title>",
-            *_sheet(y, height),
-            *_numbered(number_, middle, ink),
-            say((INSIDE + 2, y + 46), "section-title", title),
+            *_sheet(y, height, across),
+            *_ring(number_, room.x + 27, y + 40, ink),
+            say((beside.x, y + 51), "section-title", title),
             *inside.draw(y + STEP_HEAD),
             "</g>",
         ]
@@ -311,15 +299,16 @@ def _legend(rows: tuple[tuple[str, str], ...], y: float) -> list[str]:
 
 def _opening(view: View) -> Piece:
     """The top of the picture: the kicker, the question it answers, the accent rule, what it says, and its legend."""
-    titles = wrap(view.title, "diagram-title", ACROSS, "title")
+    across = view.width - 2 * LEFT
+    titles = wrap(view.title, "diagram-title", across, "title")
     rule = LOCKUP["title_y"] + LOCKUP["title_line"] * (len(titles) - 1) + LOCKUP["rule_gap"]
-    lines = wrap(view.lead, "brick-text", ACROSS, "lead")
+    lines = wrap(view.lead, "brick-text", across, "lead")
     under = rule + 42 + LEAD * len(lines)
     accent = PAPER["accent"]
 
     def draw(_: float) -> list[str]:
         return [
-            say((LEFT, LOCKUP["kicker_y"]), "label", fit(view.kicker, "label", ACROSS, "kicker"), PAPER["quiet"]),
+            say((LEFT, LOCKUP["kicker_y"]), "label", fit(view.kicker, "label", across, "kicker"), PAPER["quiet"]),
             *(
                 say((LEFT, LOCKUP["title_y"] + i * LOCKUP["title_line"]), "diagram-title", each)
                 for i, each in enumerate(titles)
@@ -349,4 +338,4 @@ def picture(view: View, parts: list[Piece]) -> str:
         first, last = numbered[0] - 38, numbered[-1] + 38
         axis = [_box(Room(AXIS - 19, 38), first, last - first, f'rx="19" fill="{PAPER["groundDeep"]}"')]
     words = {"title": view.title, "desc": view.desc, "from": view.source}
-    return document((WIDTH, math.ceil(y + 12)), words, [*head.draw(0), *axis, *marks])
+    return document((view.width, math.ceil(y + 12)), words, [*head.draw(0), *axis, *marks])

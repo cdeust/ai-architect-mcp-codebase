@@ -348,6 +348,54 @@ class RegistrationCommands(unittest.TestCase):
         self.assertEqual({line.split()[0] for line in found}, {"claude", "gemini"})
         self.assertEqual([line for line in found if "--scope user " not in line.split(" -- ")[0]], [])
 
+    def test_nothing_sends_a_reader_to_a_package_that_is_not_there(self):
+        """crates.io has no package of this name, so `cargo install` of it fails."""
+        files = [
+            *ROOT.glob("*.md"), *(ROOT / "docs").glob("*.md"), *ROOT.glob("*.json"),
+            *ROOT.glob(".claude-plugin/*.json"), *ROOT.glob("plugins/*/.codex-plugin/*.json"),
+        ]
+        named = [path.name for path in files if "cargo install ai-architect" in path.read_text(encoding="utf-8")]
+        self.assertEqual([name for name in named if name != "CHANGELOG.md"], [])
+        extension = json.loads((ROOT / "gemini-extension.json").read_text(encoding="utf-8"))
+        link = "https://github.com/cdeust/ai-architect-mcp-codebase/blob/main/docs/install.md#install-the-binary"
+        self.assertTrue(extension["description"].endswith(f"first: {link}"), extension["description"])
+        self.assertIn("\n## Install the binary\n", (ROOT / "docs/install.md").read_text(encoding="utf-8"))
+
+
+class ReadmeInstallation(unittest.TestCase):
+    """What README.md repeats of the installation, for a reader who opens no other page."""
+
+    PAGE = (ROOT / "README.md").read_text(encoding="utf-8")
+    # The words of README.md for the platforms of docs/install.md that the launcher installs.
+    SAID = {
+        "macOS (Apple silicon)": {"macOS arm64"},
+        "Linux": {"Linux x86_64", "Linux aarch64"},
+        "Windows (x64, with Git Bash)": {"Windows x86_64"},
+    }
+
+    def needs(self):
+        """The version of GitHub CLI and the platforms that the README asks for."""
+        found = re.findall(r"^You need Claude Code and \[GitHub CLI\]\(\S+\) (\S+) or newer, on (.+)\.$", self.PAGE, re.M)
+        self.assertEqual(len(found), 1, "README.md says once what an installation needs")
+        return found[0]
+
+    def test_the_platforms_are_those_that_the_launcher_installs(self):
+        *others, last = self.SAID
+        self.assertEqual(self.needs()[1], f"{', '.join(others)} or {last}")
+        installed = {row[0].split(" (", 1)[0] for row in platform_rows() if row[2] == "installs"}
+        self.assertEqual(set().union(*self.SAID.values()), installed)
+
+    def test_the_version_of_github_cli_is_the_one_that_the_launcher_asks_for(self):
+        launcher = (ROOT / "bin/ensure-binary.sh").read_text(encoding="utf-8")
+        self.assertEqual(set(re.findall(r"GitHub CLI (\S+)\+ is required", launcher)), {self.needs()[0]})
+
+    def test_the_commands_name_the_marketplace_and_its_plugin(self):
+        market = json.loads((ROOT / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
+        [plugin] = [each["name"] for each in market["plugins"] if each["source"] == "./"]
+        [slug] = re.findall(r'^EXPECTED_REPO="(\S+)"$', (ROOT / "bin/ensure-binary.sh").read_text(encoding="utf-8"), re.M)
+        commands = f"claude plugin marketplace add {slug}\nclaude plugin install {plugin}@{market['name']}"
+        self.assertEqual(re.findall(r"^```bash\n(.*?)\n```$", self.PAGE, re.M | re.S), [commands])
+
 
 class PlatformTable(BootstrapHarness):
     """Issue #449: the supported-platforms table of docs/install.md states what the

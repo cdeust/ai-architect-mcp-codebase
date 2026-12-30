@@ -238,20 +238,27 @@
       "id": "limits",
       "tag": "Limits",
       "title": "Say what the map does not show",
-      "says": "An empty answer can mean that nobody calls a function, or that a caller was not seen. The answer says when a caller may be missing.",
-      "draws": ["The answer says when a caller may be missing."],
+      "says": "An empty answer can mean that nobody calls a function, or that a caller was not seen. The answer names the gaps that the server saw. There can be others.",
+      "draws": ["The answer names the gaps that the server saw.", "There can be others."],
       "colour": "gap",
       "terms": [
+        ["Marked exact", "The server saw no gap. It does not promise that there is none: a call by reflection, by a macro or by a function pointer can be missing from such a list too."],
         ["Open calls", "If an open call has the same name, the count is marked as a minimum."],
         ["Old map", "search_codebase, get_symbol, get_impact and build_codebase_brief say when a file has changed since the map was drawn."],
         ["Not read", "query_graph lists each file that the graph does not cover."]
       ],
-      "plain": ["An empty answer can mean that nobody calls a function, or that a caller was not seen."],
+      "plain": ["An empty answer can mean that nobody calls a function, or that a caller was not seen.", "There can be others.", "It does not promise that there is none: a call by reflection, by a macro or by a function pointer can be missing from such a list too."],
       "holds": [
         {
-          "claim": "The answer says when a caller may be missing.",
+          "claim": "The answer names the gaps that the server saw.",
           "code": { "path": "src/process_impact_handlers/coverage_evidence.rs", "symbol": "GAP_BUCKETS" },
-          "test": { "path": "src/process_impact_handlers/coverage_evidence.rs", "symbol": "fn each_gap_bucket_blocks_exact_on_its_own" }
+          "test": { "path": "src/process_impact_handlers/coverage_evidence.rs", "symbol": "fn each_gap_bucket_blocks_exact_on_its_own" },
+          "also": [{ "code": { "path": "src/clustering/impact_reasons.rs", "symbol": "struct Doubts" }, "test": { "path": "src/clustering/impact_tests.rs", "symbol": "fn get_impact_flags_heuristic_edge_as_lower_bound" } }]
+        },
+        {
+          "claim": "The server saw no gap.",
+          "code": { "path": "src/process_impact_handlers/coverage_evidence.rs", "symbol": "fn require_coverage_evidence" },
+          "test": { "path": "src/process_impact_handlers/coverage_evidence.rs", "symbol": "fn a_clean_coverage_record_leaves_exact_standing" }
         },
         {
           "claim": "If an open call has the same name, the count is marked as a minimum.",

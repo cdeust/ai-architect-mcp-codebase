@@ -57,13 +57,33 @@ absence. An empty coverage report is still not proof of completeness.
 
 ## Epistemic boundary on impact
 
-`get_impact` labels its answer `exact` only when the coverage record has zero
-gaps in every bucket, `cargo_attribution.status` is not `unknown`, and no
-unresolved call site names the target. Otherwise the answer is `lower-bound`, with reasons.
+`get_impact` labels its answer `lower-bound` or `exact`. The label tells what
+the server saw, and nothing about what it could not see.
+
+`lower-bound` means that the server saw a gap, and `epistemic_reasons` names
+it. One of these is enough:
+
+- An edge of the answer was found by deduction: its `confidence` is below 1.0.
+- An unresolved call site names the target.
+- The target is a trait, whose calls reach an implementor at run time.
+- The target is a file to which the graph has no reference.
+- The target has a twin under another `#[cfg]` gate.
+- A graph passed in `sibling_graphs` holds a caller of the target.
+- The graph has no coverage record, that record has a gap in one of its
+  buckets, or `cargo_attribution.status` is `unknown`.
+
+`exact` means that the server saw none of these. It does not promise that
+there is none. A call by reflection, by a macro or by a function pointer can
+leave no trace in the graph, so nothing tells the server that it is missing.
+With release 0.17.0, a Python function called only by `globals()[name]()` has no
+caller and the label `exact`, and so has a Rust function that is called only
+through a macro and a function pointer. Before you delete a function that has no
+caller, search the text of your code for its name and run your tests.
+
 `unresolved_callsites_naming_target` counts unresolved call sites whose callee
 names the target, and `unresolved_callsites_outside_targets` counts those in
-files outside the compiled Cargo targets, so an empty caller list can be told
-apart from a symbol with no callers.
+files outside the compiled Cargo targets. They tell an empty caller list that
+may be short from one in which the server saw no gap.
 
 ## Language-server pass
 

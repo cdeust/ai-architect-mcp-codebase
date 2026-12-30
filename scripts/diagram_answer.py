@@ -69,8 +69,8 @@ def _lists(repo: Repo, data: dict) -> Lists:
             ],
         },
         {
-            "deep": ", ".join(languages.deep),
-            "shallow": ", ".join(languages.shallow),
+            "deep": ", ".join(languages.told(languages.deep)),
+            "shallow": ", ".join(languages.told(languages.shallow)),
             "core": str(len(tools.core)),
             "full": str(len(tools.full)),
             "languages": str(len(languages.deep + languages.shallow)),

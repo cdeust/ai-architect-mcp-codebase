@@ -174,6 +174,11 @@ class ItsToolsAndLanguages(unittest.TestCase):
             self.edited(self.LANGUAGES, "pub enum Language {", "pub enum Language {\n    Zig,")
         )
         self.assertEqual(more.shallow, ("Zig", "Ruby"))
+        # JavaScript is said beside the language whose grammar reads it, and is not counted, as long as the code does so.
+        self.assertEqual(held.beside, {"TypeScript": "JavaScript"})
+        self.assertIn("TypeScript (and JavaScript)", held.told(held.deep))
+        gone = self.edited(self.LANGUAGES, '"js" | "jsx" | "mjs" | "cjs" =>', '"vue" =>')
+        self.assertEqual(server.read_languages(gone).beside, {})
         with self.assertRaisesRegex(Refused, "LANGUAGES_UNREAD"):
             server.read_languages(self.edited(self.LANGUAGES, "pub enum Language {", "pub enum Tongue {"))
 

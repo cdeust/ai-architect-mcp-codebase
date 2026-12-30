@@ -89,6 +89,13 @@ The [MCP Registry](https://registry.modelcontextprotocol.io) lists the server as
 name: the package `ai-architect-mcp` there is an old version, under the
 project's former name.
 
+### The `.mcpb` bundle for Claude Desktop
+
+Each release also has `ai-architect-mcp-codebase.mcpb`, for macOS arm64 and
+Linux. Download it and check it with the same commands, with `name` set to
+`ai-architect-mcp-codebase.mcpb` and without the last one, then open the file
+with Claude Desktop, which installs it as an extension.
+
 ### Windows x86-64
 
 Take the `windows-x86_64` archive and make the same two checks. Put
@@ -193,6 +200,10 @@ claude plugin install ai-architect-mcp-codebase@ai-architect-mcp-codebase-market
 The plugin's `.mcp.json` starts `bin/launch-plugin.sh` with no arguments, so
 the plugin runs the `full` profile unless `AP_PROFILE=core` is set in the
 environment Claude Code launches it from.
+
+The plugin holds no binary: its first start downloads the one of its version,
+and later starts use that copy. The launcher needs `bash` and `curl`; on
+Windows, Git Bash has both. The server that it starts opens no connection.
 
 Fresh marketplace installs require GitHub CLI 2.68 or newer. The bootstrap
 (`bin/ensure-binary.sh`) verifies the release's attached Sigstore bundle
@@ -308,6 +319,9 @@ gemini extensions install https://github.com/cdeust/ai-architect-mcp-codebase
 
 ## Configuring a host by hand
 
+Each host below starts the binary by its name or its path, so
+[install the binary](#install-the-binary) first.
+
 ### Gemini CLI
 
 ```bash
@@ -317,7 +331,8 @@ gemini mcp add --scope user -e AP_PROFILE=core ai-architect ai-architect-mcp-cod
 Without `--scope user`, Gemini CLI registers the server for the current project
 alone.
 
-Or install it as an extension (the repository ships a `gemini-extension.json`):
+Or [install the binary](#install-the-binary), then add the extension of this
+repository (`gemini-extension.json`), which starts it from your `PATH`:
 
 ```bash
 gemini extensions install https://github.com/cdeust/ai-architect-mcp-codebase

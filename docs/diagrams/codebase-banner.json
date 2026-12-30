@@ -1,30 +1,30 @@
 {
   "version": 1,
-  "about": "The first picture of README.md: one question and its answer, in a few words. Each number is read from the test that asks the question, and no text here writes one. Each sentence stands in `holds` with its code and its test, or in `plain` when it explains a word.",
+  "about": "The first picture of README.md: one question and its answer, in a few words. The answer is the file that `example` names, as the server returned it: {function} and {callers} are read there, and no text here writes a number. Each sentence stands in `holds` with its code and its test, or in `plain` when a person reads it.",
   "kicker": "ONE QUESTION, ONE ANSWER",
   "title": "Who uses this function?",
-  "lead": "Your assistant asks before it changes your code.",
-  "facts": {
-    "callers": { "path": "tests/code_context_stdio_354.rs", "within": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "after": "impact[\"callers_total\"], ", "unit": "count" },
-    "production": { "path": "tests/code_context_stdio_354.rs", "within": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "after": "\"production\": ", "unit": "count" },
-    "test": { "path": "tests/code_context_stdio_354.rs", "within": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "after": "\"test\": ", "unit": "count" },
-    "bench": { "path": "tests/code_context_stdio_354.rs", "within": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "after": "\"bench\": ", "unit": "count" },
-    "example": { "path": "tests/code_context_stdio_354.rs", "within": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "after": "\"example\": ", "unit": "count" }
+  "lead": "It is {function}, in the Python library {library}. Your assistant asks before changing it.",
+  "example": {
+    "answer": "docs/diagrams/requests-get-impact.json",
+    "library": "requests",
+    "home": "https://github.com/psf/requests",
+    "version": "2.32.3",
+    "release": "0.17.0"
   },
   "steps": [
-    { "title": "Draw the map", "says": "The map of your code is a folder on your disk.", "colour": "isolated" },
-    { "title": "Get the callers", "says": "In a small Rust project, {callers} functions call it:", "colour": "accentInk", "tally": [["Shipped code", "production"], ["Tests", "test"], ["Benchmarks", "bench"], ["Examples", "example"]] },
-    { "title": "Know the limit", "says": "The answer says when a caller may be missing.", "colour": "gap" }
+    { "title": "Draw the map", "says": "The map of the code is a folder on your disk.", "colour": "isolated" },
+    { "title": "Get the callers", "says": "{callers} functions call it:", "colour": "accentInk", "shows": "callers" },
+    { "title": "Know the limit", "says": "The answer names the gaps that the server saw. There can be others.", "colour": "gap" }
   ],
-  "plain": ["Your assistant asks before it changes your code."],
+  "plain": ["It is {function}, in the Python library {library}.", "Your assistant asks before changing it.", "There can be others."],
   "holds": [
-    { "claim": "The map of your code is a folder on your disk.", "code": { "path": "src/graph_store/mod.rs", "symbol": "GraphStore" }, "test": { "path": "tests/stage3a_integration.rs", "symbol": "fn test_full_pipeline_on_fixture" } },
+    { "claim": "The map of the code is a folder on your disk.", "code": { "path": "src/graph_store/mod.rs", "symbol": "GraphStore" }, "test": { "path": "tests/stage3a_integration.rs", "symbol": "fn test_full_pipeline_on_fixture" } },
+    { "claim": "{callers} functions call it:", "code": { "path": "src/process_impact_handlers/impact.rs", "symbol": "fn do_get_impact" }, "test": { "path": "tests/code_context_stdio_354.rs", "symbol": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "quotes": ["callers_total"] } },
     {
-      "claim": "In a small Rust project, {callers} functions call it:",
-      "code": { "path": "src/process_impact_handlers/impact.rs", "symbol": "callers_by_context" },
-      "test": { "path": "tests/code_context_stdio_354.rs", "symbol": "fn every_test_bench_and_example_caller_is_told_apart_from_production", "quotes": ["a.impact_of(\"src/lib.rs::prod\")", "callers_by_context", "callers_production_total"] },
-      "also": [{ "code": { "path": "src/process_impact_handlers/impact.rs", "symbol": "fn do_get_impact" }, "test": { "path": "tests/code_context_stdio_354.rs", "symbol": "fn every_test_bench_and_example_caller_is_told_apart_from_production" } }]
-    },
-    { "claim": "The answer says when a caller may be missing.", "code": { "path": "src/process_impact_handlers/coverage_evidence.rs", "symbol": "GAP_BUCKETS" }, "test": { "path": "src/process_impact_handlers/coverage_evidence.rs", "symbol": "fn each_gap_bucket_blocks_exact_on_its_own" } }
+      "claim": "The answer names the gaps that the server saw.",
+      "code": { "path": "src/process_impact_handlers/coverage_evidence.rs", "symbol": "GAP_BUCKETS" },
+      "test": { "path": "src/process_impact_handlers/coverage_evidence.rs", "symbol": "fn each_gap_bucket_blocks_exact_on_its_own" },
+      "also": [{ "code": { "path": "src/clustering/impact_reasons.rs", "symbol": "struct Doubts" }, "test": { "path": "src/clustering/impact_tests.rs", "symbol": "fn get_impact_flags_heuristic_edge_as_lower_bound" } }]
+    }
   ]
 }

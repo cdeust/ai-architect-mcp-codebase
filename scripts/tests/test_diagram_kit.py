@@ -118,17 +118,22 @@ MIT_BADGE = "https://img.shields.io/badge/License-MIT-blue.svg"
 
 
 class EveryPictureOfThisRepository(unittest.TestCase):
+    # What a page has of the screen of an iPhone 14, under the bars of its browser.
+    # source: Playwright, packages/playwright-core/src/server/deviceDescriptorsSource.json, "iPhone 14".
+    SCREEN = (390, 664)
+
     def test_it_is_a_passive_portrait_svg_with_a_title_and_a_description(self) -> None:
         self.assertEqual(len(PICTURES), 5)
         for path, svg in PICTURES.items():
             with self.subTest(path):
                 root = ElementTree.fromstring(svg)
                 space = "{http://www.w3.org/2000/svg}"
-                self.assertEqual(
-                    (root.tag, root.get("width"), root.get("aria-labelledby")), (f"{space}svg", "720", "t d")
-                )
-                # The banner opens the page: a reader sees what is under it without scrolling far.
-                self.assertEqual(int(root.get("height")) < 720, path == "assets/banner.svg")
+                opens = path == "assets/banner.svg"
+                width, height = int(root.get("width")), int(root.get("height"))
+                self.assertEqual((root.tag, root.get("aria-labelledby")), (f"{space}svg", "t d"))
+                # The banner opens the page: its text is larger, and one screen of a phone shows the whole of it.
+                self.assertEqual(width, 540 if opens else 720)
+                self.assertEqual(height * self.SCREEN[0] / width <= self.SCREEN[1], opens)
                 self.assertTrue(root.findtext(f"{space}title"))
                 self.assertGreater(len(root.findtext(f"{space}desc")), 200)
                 self.assertNotRegex(svg, r"href|url\(|@import|<script|<foreignObject|<image| on[a-z]+=")
