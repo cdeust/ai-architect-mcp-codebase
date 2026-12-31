@@ -160,7 +160,7 @@ pub struct CoverageReport {
     pub cargo_attribution: Option<CargoAttributionStatus>,
     /// Files no symbol was extracted from (issue #447): no language parser
     /// handles their extension and the IaC pass drew no node from them.
-    /// Extension → file count, over every file the walk yields. A PHP, C# or Lua
+    /// Extension → file count, over every file the walk yields. A PHP, Scala or Lua
     /// file is indexed this way, so a search that finds nothing in it is not
     /// evidence of absence. Like `pruned_dirs`, this is a declared limit of
     /// the indexer, not a per-file gap: it is outside `counts()`, and a

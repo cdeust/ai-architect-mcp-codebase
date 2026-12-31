@@ -144,6 +144,10 @@ fn append_method_properties(props: &mut Vec<(String, String)>, node: &parser::Ex
         cypher_str(&find_property(node, "receiver_type")),
     ));
     props.push((
+        "signature".to_owned(),
+        cypher_str(&find_property(node, "signature")),
+    ));
+    props.push((
         "python_import_target".to_owned(),
         cypher_str(&find_property(node, "python_import_target")),
     ));
@@ -171,6 +175,10 @@ fn append_bases_and_implements(props: &mut Vec<(String, String)>, node: &parser:
     props.push((
         "java_owner".to_owned(),
         cypher_str(&find_property(node, "java_owner")),
+    ));
+    props.push((
+        "signature".to_owned(),
+        cypher_str(&find_property(node, "signature")),
     ));
     props.push((
         "bases".to_string(),

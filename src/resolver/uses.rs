@@ -68,7 +68,7 @@ fn resolve_callable_type_uses(
         );
         let qr = store.execute_query(&query)?;
         for row in &qr.rows {
-            if row.len() < 4 {
+            if row.len() < 4 || row[3] == csharp::LANGUAGE {
                 continue;
             }
             let callable_id = &row[0];
@@ -162,7 +162,7 @@ fn resolve_field_type_uses(
     let mut unresolved = Vec::new();
 
     for row in &qr.rows {
-        if row.len() < 3 {
+        if row.len() < 3 || row[2] == csharp::LANGUAGE {
             continue;
         }
         let field_id = &row[0];

@@ -119,6 +119,7 @@ pub(crate) const COLS_METHOD: ColTypes = &[
     ("python_import_target", LogicalType::String),
     ("ts_import_target", LogicalType::String),
     ("http_contract_key", LogicalType::String),
+    ("signature", LogicalType::String),
 ];
 pub(crate) const COLS_TYPEDECL: ColTypes = &[
     ("id", LogicalType::String),
@@ -134,6 +135,7 @@ pub(crate) const COLS_TYPEDECL: ColTypes = &[
     ("cfg_gate", LogicalType::String),
     ("cfg_active", LogicalType::String),
     ("java_owner", LogicalType::String),
+    ("signature", LogicalType::String),
 ];
 // source: stages/stage-3.md §10.1 — Field/Constant/TypeAlias/Import gain span
 // columns; §10.4 — Import/CallSite gain is_resolved. Each const MUST mirror the
@@ -216,6 +218,11 @@ pub(crate) const RECEIVER_HINT_VIA_RETURN_TYPE: &str = "return-type";
 /// source: parser::spec::rust_return_type writes it, graph_store::import_roots
 /// records the facts, resolver::calls::gates decides.
 pub(crate) const RECEIVER_HINT_VIA_IMPORT_PREFIX: &str = "return-type-import:";
+
+/// The `receiver_hint_via` value of a C# site: `receiver_hint` is a chain of
+/// steps to the value the call is made on, not a type.
+/// source: ADR-0069; parser::spec::walkers::csharp writes it, resolver::csharp reads it.
+pub(crate) const RECEIVER_HINT_VIA_CSHARP: &str = "csharp-chain";
 pub(crate) const COLS_COMMUNITY: ColTypes = &[
     ("id", LogicalType::String),
     ("name", LogicalType::String),

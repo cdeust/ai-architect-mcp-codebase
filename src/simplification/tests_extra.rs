@@ -362,3 +362,33 @@ fn a_cobol_paragraph_that_nothing_names_is_not_flagged_dead() {
     let dead = &result.report.simplification.dead_symbols;
     assert!(dead.is_empty(), "{dead:?}");
 }
+
+/// A private method that no recorded call reaches is not said dead in C#: a property, an operator or a page can use it.
+#[test]
+fn csharp_private_method_is_not_flagged_dead() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let before = "class A {\n    public void Run() { }\n}\n";
+    let after = "class A {\n    public void Run() { }\n    private void Idle() { }\n}\n";
+    let diff = "diff --git a/A.cs b/A.cs\n--- a/A.cs\n+++ b/A.cs\n@@ -2,0 +3,1 @@\n+    private void Idle() { }\n";
+    let build = |tag, text| build_lang_snapshot(tmp.path(), tag, "A.cs", text, Language::CSharp);
+    let ((_, before_graph), (repo, after_graph)) =
+        (build("cs_before", before), build("cs_after", after));
+    let store = |graph| GraphStore::open_or_create(graph).expect("open");
+    let result = verify(
+        &store(&before_graph),
+        &store(&after_graph),
+        &VerifyOptions {
+            before_graph_path: &before_graph,
+            after_graph_path: &after_graph,
+            codebase_path: &repo,
+            diff_text: Some(diff),
+            base_ref: None,
+            head_ref: None,
+            doc_claims: Vec::new(),
+            thresholds: SimplificationThresholds::default(),
+        },
+    )
+    .expect("verify");
+    let dead = &result.report.simplification.dead_symbols;
+    assert!(dead.is_empty(), "{dead:?}");
+}

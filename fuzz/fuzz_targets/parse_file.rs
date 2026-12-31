@@ -39,6 +39,7 @@ const LANGUAGES: &[Language] = &[
     Language::Go,
     Language::Ruby,
     Language::Cobol,
+    Language::CSharp,
 ];
 
 fuzz_target!(|data: &[u8]| {

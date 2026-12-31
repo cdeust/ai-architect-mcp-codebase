@@ -207,6 +207,8 @@ pub fn parse_file(source: &str, file_path: &str, lang: Language) -> Result<Parse
         // inheritance — see `spec::shallow` for what that deliberately omits.
         Language::Ruby => spec::parse_shallow(&spec::RUBY_SPEC, source, file_path),
         Language::Cobol => Ok(cobol::parse(source, file_path).parsed),
+        // Its own walker over several readings of the file (ADR-0069).
+        Language::CSharp => spec::parse_csharp(source, file_path),
     }
 }
 
@@ -217,10 +219,17 @@ pub(crate) fn parse_file_for_index(
     lang: Language,
 ) -> Result<IndexedParse, String> {
     check_parse_size(source)?;
-    match spec::lang_spec(lang) {
-        Some(spec) => spec::parse_for_index(spec, source, file_path),
-        None if lang == Language::Cobol => Ok(cobol::parse(source, file_path)),
-        None => spec::parse_shallow_for_index(&spec::RUBY_SPEC, source, file_path),
+    match (lang, spec::lang_spec(lang)) {
+        (Language::Cobol, _) => Ok(cobol::parse(source, file_path)),
+        // Its own walker, as in `parse_file`.
+        (Language::CSharp, _) => Ok(IndexedParse {
+            parsed: spec::parse_csharp(source, file_path)?,
+            ts_module_imports: None,
+            value_reads: Default::default(),
+            java_unit: None,
+        }),
+        (_, Some(spec)) => spec::parse_for_index(spec, source, file_path),
+        (_, None) => spec::parse_shallow_for_index(&spec::RUBY_SPEC, source, file_path),
     }
 }
 

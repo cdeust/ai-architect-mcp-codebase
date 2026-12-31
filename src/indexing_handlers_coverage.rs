@@ -251,7 +251,7 @@ pub(crate) fn coverage_summary_for_graph(graph_dir: &Path) -> Value {
 }
 
 /// The `no_extraction` block `search_codebase` attaches to an answer with
-/// zero results (issue #447): a symbol that lives in a PHP, C# or Lua file is
+/// zero results (issue #447): a symbol that lives in a PHP, Scala or Lua file is
 /// not in the graph, so "ok, 0 results" alone reads as absence. The block is
 /// the coverage record's tally under the same keys, with a `note` worded for
 /// the empty search when at least one file had no extraction. Without a

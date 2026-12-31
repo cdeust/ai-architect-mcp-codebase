@@ -117,7 +117,7 @@ fn no_extraction_tallies_only_files_nothing_extracted_from() {
         [
             "src/a.php",
             "src/b.php",
-            "lib/c.cs",
+            "lib/c.scala",
             "init.lua",
             "src/main.rs",
             "include/x.h",
@@ -131,7 +131,7 @@ fn no_extraction_tallies_only_files_nothing_extracted_from() {
     );
     let expected: BTreeMap<String, u64> = [
         ("php".to_string(), 2),
-        ("cs".to_string(), 1),
+        ("scala".to_string(), 1),
         ("lua".to_string(), 1),
         // `Makefile` and `trailing.` (an empty extension is not a key).
         (NO_EXTENSION_KEY.to_string(), 2),

@@ -50,7 +50,7 @@ pub(super) fn resolve_extends(
         for row in &store.held_rows(&q, Vec::new())? {
             let child_qn = &row[0];
             let bases_csv = &row[1];
-            if bases_csv.is_empty() {
+            if bases_csv.is_empty() || row[2] == csharp::LANGUAGE {
                 continue;
             }
             let provider = crate::language_provider::provider_for(&row[2]);

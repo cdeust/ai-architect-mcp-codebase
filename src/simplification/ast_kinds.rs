@@ -1,5 +1,5 @@
-//! Tree-sitter AST node-kind predicates across all 11 supported languages
-//! (Rust, Python, TypeScript/JS, Java, Kotlin, Swift, Objective-C, C, C++, Go, Ruby).
+//! Tree-sitter AST node-kind predicates across all 12 supported languages
+//! (Rust, Python, TypeScript/JS, Java, Kotlin, Swift, Objective-C, C, C++, Go, Ruby, C#).
 
 use tree_sitter::Node;
 
@@ -22,6 +22,7 @@ pub(super) fn is_nesting_branch(kind: &str) -> bool {
             | "for_in_statement"
             | "for_range_loop"
             | "enhanced_for_statement"
+            | "foreach_statement"
             | "for"
             | "while_expression"
             | "while_statement"
@@ -69,6 +70,8 @@ pub(super) fn is_flat_branch(kind: &str) -> bool {
             | "default_case"
             | "case_statement"
             | "switch_label"
+            | "switch_section"
+            | "switch_expression_arm"
             | "case_clause"
             | "communication_case"
             | "when_entry"
@@ -144,6 +147,7 @@ pub(super) fn is_nested_callable(kind: &str) -> bool {
             | "func_literal"
             | "function_expression"
             | "do_block"
+            | "anonymous_method_expression"
     )
 }
 
@@ -159,6 +163,10 @@ pub(super) fn is_standalone_function_item(kind: &str) -> bool {
             | "init_declaration"
             | "method"
             | "singleton_method"
+            | "local_function_statement"
+            | "destructor_declaration"
+            | "operator_declaration"
+            | "conversion_operator_declaration"
     )
 }
 

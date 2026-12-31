@@ -138,11 +138,12 @@ pub(super) fn grammar(language: Language) -> &'static ValueGrammar {
         Language::Cpp => &CPP,
         Language::Go => &GO,
         Language::Ruby => &RUBY,
-        Language::Cobol => &NO_GRAMMAR,
+        Language::Cobol | Language::CSharp => &NO_GRAMMAR,
     }
 }
 
-/// COBOL has no grammar: its reader gives the names itself (ADR-0070).
+/// COBOL has no grammar: its reader gives the names itself (ADR-0070). No answer on C# is `exact`, so none asks which of its
+/// names are values (ADR-0069).
 static NO_GRAMMAR: ValueGrammar = ValueGrammar {
     names: &[],
     transparent: &[],

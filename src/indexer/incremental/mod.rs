@@ -189,13 +189,12 @@ fn refresh(
     crate::indexer::require_path_identity(&store)?;
     store.ensure_cfg_active_columns()?;
     store.ensure_rel_tables()?;
-    // No create_schema() here: the graph already exists (this path is reached
-    // only when a prior full index built it with the current schema), and the
-    // DDL pass is ~0.4s of pure fixed cost that would defeat the whole point of
-    // an incremental re-index. A schema mismatch fails this pass instead, and
-    // both callers then fall back to a full rebuild on their own. source: measured — skipping
-    // the redundant CREATE TABLE IF NOT EXISTS pass is the single largest
-    // incremental speedup on small change sets.
+    // No create_schema() here: the graph already exists (this path is reached only when a
+    // prior full index built it with the current schema), and the DDL pass is ~0.4s of pure
+    // fixed cost that would defeat the whole point of an incremental re-index. A schema
+    // mismatch fails this pass instead, and both callers then fall back to a full rebuild on
+    // their own. source: measured — skipping the redundant CREATE TABLE IF NOT EXISTS pass is
+    // the single largest incremental speedup on small change sets.
 
     let policy = options.parse_policy();
     let walk_opts = WalkOptions {

@@ -98,6 +98,12 @@ fn fixtures() -> Vec<Fixture> {
             lang: Language::Ruby,
             ts_lang: || tree_sitter_ruby::LANGUAGE.into(),
         },
+        Fixture {
+            name: "csharp",
+            source: "namespace A;\npublic class Greeter {\n    public string Greet(string name) => \"Hello, \" + name;\n}\n",
+            lang: Language::CSharp,
+            ts_lang: || tree_sitter_c_sharp::LANGUAGE.into(),
+        },
     ]
 }
 

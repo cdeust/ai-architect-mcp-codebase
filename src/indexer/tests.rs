@@ -442,7 +442,7 @@ fn callsite_column_is_persisted_not_zero() {
 /// manifest, so nothing extracted), and leaves out the Dockerfile, the
 /// Kubernetes manifest and the Kustomization the IaC pass extracted. An
 /// incremental refresh
-/// that adds a C# file, deletes a PHP file and renames the Lua file to `.txt`
+/// that adds a Scala file, deletes a PHP file and renames the Lua file to `.txt`
 /// recomputes the tally over the whole tree and writes it to the sidecar.
 #[test]
 fn unsupported_language_files_are_tallied_by_extension_full_and_incremental() {
@@ -496,7 +496,7 @@ fn unsupported_language_files_are_tallied_by_extension_full_and_incremental() {
     coverage::save(&coverage::coverage_path(tmp.path()), &full.coverage).expect("prior sidecar");
     // Growth, shrink and move in one refresh: a tally carried forward from
     // the prior sidecar would keep `lua` and the second `php`.
-    std::fs::write(source.join("lib/C.cs"), "class C {}\n").unwrap();
+    std::fs::write(source.join("lib/C.scala"), "class C {}\n").unwrap();
     std::fs::remove_file(source.join("lib/b.php")).unwrap();
     std::fs::rename(source.join("init.lua"), source.join("init.txt")).unwrap();
     let prior = manifest::load(&manifest_path).expect("load manifest");
@@ -511,7 +511,7 @@ fn unsupported_language_files_are_tallied_by_extension_full_and_incremental() {
     let sidecar = coverage::load(&coverage::coverage_path(tmp.path())).expect("sidecar");
     assert_eq!(
         sidecar.no_extraction,
-        Some(tally(&[("cs", 1), ("php", 1), ("txt", 1), ("yml", 1)])),
+        Some(tally(&[("php", 1), ("scala", 1), ("txt", 1), ("yml", 1)])),
         "recomputed over the current tree; the untouched Dockerfile and manifest stay excluded"
     );
 }

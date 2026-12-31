@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use super::super::cargo_attribution;
 use super::super::cargo_targets;
 use super::super::coverage::{self, FileCoverage};
+use super::super::csharp_projects;
 use super::{ChangeSet, Discovered};
 use std::collections::BTreeMap;
 
@@ -151,6 +152,7 @@ fn overlay_cargo_attributions(
         target_owners: found.target_owners,
         file_cfg: found.file_cfg,
         outside_targets,
+        csharp_projects: csharp_projects::read(codebase, current.iter().map(|d| d.rel.as_str())),
     }
 }
 
@@ -178,6 +180,10 @@ pub(in crate::indexer) fn apply_cargo_facts(
     let mut landed = true;
     if let Err(e) = store.write_crate_evidence(&facts.crate_evidence()) {
         eprintln!("[ap] crate evidence not recorded: {e}");
+        landed = false;
+    }
+    if let Err(e) = store.write_csharp_projects(&facts.csharp_projects) {
+        eprintln!("[ap] C# projects not recorded: {e}");
         landed = false;
     }
     if let Err(e) = super::super::cfg_active::write(store, &facts.file_features, &facts.file_cfg) {

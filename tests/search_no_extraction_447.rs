@@ -1,4 +1,4 @@
-// Issue #447: a symbol that lives in a file no parser handles (PHP, C#, Lua)
+// Issue #447: a symbol that lives in a file no parser handles (PHP, Scala, Lua)
 // is not in the graph, and `search_codebase` answered "ok, 0 results" for it,
 // which reads as absence. An answer with zero results now carries the
 // coverage record's `no_extraction` tally and says how many files it covers.
@@ -103,8 +103,8 @@ fn write_fixture(repo: &Path) {
     )
     .unwrap();
     std::fs::write(
-        repo.join("src/Ledger.cs"),
-        "public class QuarterlyLedgerExporter {\n    public void Export() {}\n}\n",
+        repo.join("src/Ledger.scala"),
+        "class QuarterlyLedgerExporter {\n  def export(): Unit = {}\n}\n",
     )
     .unwrap();
     std::fs::write(
@@ -132,7 +132,7 @@ fn an_empty_search_names_the_files_without_extraction() {
     assert_eq!(block["count"], 3, "{miss}");
     assert_eq!(
         block["by_extension"],
-        json!({"cs": 1, "lua": 1, "php": 1}),
+        json!({"lua": 1, "php": 1, "scala": 1}),
         "{miss}"
     );
     assert_eq!(block["extensions_omitted"], 0, "{miss}");

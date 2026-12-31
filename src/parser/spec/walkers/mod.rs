@@ -25,6 +25,7 @@ mod clike_types;
 mod constants;
 mod cpp;
 mod cpp_members;
+mod csharp;
 mod declarator;
 mod defs;
 mod embedded;
@@ -40,6 +41,7 @@ mod type_uses;
 mod types;
 mod typescript;
 
+pub(crate) use csharp::parse_csharp;
 pub(crate) use defs::walk_defs;
 pub(super) use types::collect_bases;
 

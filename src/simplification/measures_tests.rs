@@ -144,6 +144,7 @@ fn a_branch_counts_once_in_every_language() {
         ),
         (Language::Cpp, "a.cpp", 1, "void f(bool a, Y y) {\n if (a) { while (b()) { run(); } } else { for (auto x : y) { run(); } }\n}\n"),
         (Language::Ruby, "a.rb", 1, "def f(a, y)\n if a\n  while b\n   run\n  end\n else\n  for x in y\n   run\n  end\n end\nend\n"),
+        (Language::CSharp, "A.cs", 2, "class A {\n void F(bool a, Y y) {\n if (a) { while (B()) { Run(); } } else { foreach (var x in y) { Run(); } }\n} }\n"),
     ];
     for (language, file, first, source) in cases {
         let counts = measure_from(first, source, file, language);

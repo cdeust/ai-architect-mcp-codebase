@@ -39,6 +39,7 @@ pub(super) fn node_types_json(language: Language) -> &'static str {
         Language::Ruby => tree_sitter_ruby::NODE_TYPES,
         // Read by hand (ADR-0070): no row of a table names a node of it.
         Language::Cobol => "[]",
+        Language::CSharp => tree_sitter_c_sharp::NODE_TYPES,
         // Every `Language` variant is wired above: with Rust's migration the
         // core set is complete, so the match is exhaustive. A future variant
         // therefore fails LOUDLY at compile time (non-exhaustive-match error) —

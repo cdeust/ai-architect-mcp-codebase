@@ -114,8 +114,8 @@ fn scanned_row(row: &[String]) -> Option<RowInput<'_>> {
     if crate::graph_store::is_rust_macro_site(&row[1], &row[2]) {
         return None;
     }
-    // ADR-0070: `cobol::resolve` decides these.
-    if row[2] == super::cobol::LANGUAGE {
+    // `cobol::resolve` (ADR-0070) and `csharp::resolve` (ADR-0069) decide these.
+    if [super::cobol::LANGUAGE, super::csharp::LANGUAGE].contains(&row[2].as_str()) {
         return None;
     }
     Some(RowInput {
