@@ -25,6 +25,12 @@ fidelity work outranks new languages and new tools.
 - Extend `Uses` / call-edge extraction to the constructs each language lane
   still misses, implemented once at the `LangSpec` level so adopting it for the
   next language is data, not a new code path.
+- Then breadth, in this order: Java in depth, C#, COBOL, PL/SQL. Fidelity still comes
+  first: a language enters with no answer marked `exact`, and gets that label only
+  when a held-out set, judged by a compiler of the language, measures no wrong one.
+  COBOL is read since [ADR-0070](adr/ADR-0070-cobol-is-read-by-hand-and-never-exact.md),
+  and every answer on it is a `lower-bound`. Next for it: the fields and the files,
+  then what CICS, SQL and a job name.
 
 ## 2. Structure: bring the functions under their limit
 

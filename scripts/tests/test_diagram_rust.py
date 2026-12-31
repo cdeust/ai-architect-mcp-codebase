@@ -168,6 +168,7 @@ class ItsToolsAndLanguages(unittest.TestCase):
     def test_the_languages_are_those_of_the_enum(self) -> None:
         held = server.read_languages(REPO)
         self.assertIn("Rust", held.deep)
+        self.assertIn("COBOL", held.deep)
         self.assertEqual(held.shallow, ("Ruby",))
         self.assertEqual(sorted(held.named.values()), sorted(held.deep + held.shallow))
         more = server.read_languages(

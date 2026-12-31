@@ -35,7 +35,8 @@ What the graph cannot hold is in [limits.md](limits.md), and every tool in
    - Too big: A file over 1 MiB is not read as code. It is on the list of what is missed.
 2. **Read each file as code**. tree-sitter, a parser, turns the text of a file into a tree: here a function, there a call. The server reads your code. It does not run it.
    - Too slow: A file that takes more than 5 seconds is given up.
-   - In depth: Rust, Python, TypeScript (and JavaScript), Java, Kotlin, Swift, Objective-C, C, C++, Go
+   - Without tree-sitter: COBOL has a reader of its own.
+   - In depth: Rust, Python, TypeScript (and JavaScript), Java, Kotlin, Swift, Objective-C, C, C++, Go, COBOL
    - Main declarations only: Ruby
 3. **Draw the map**. Each file, function, type and call becomes a point. A line says that a file holds a function, or that a function makes a call.
    - Where: In the folder you choose, on your disk.
@@ -75,6 +76,7 @@ What the graph cannot hold is in [limits.md](limits.md), and every tool in
 | The server reads your code. | [`index_codebase`](../src/indexer/full.rs) | [`test_full_pipeline_on_fixture`](../tests/stage3a_integration.rs) |
 | It does not run it. | [`_reach_reasons`](../scripts/diagram_answer.py) | [`test_a_server_that_starts_another_program_is_refused`](../scripts/tests/test_diagram_views.py) |
 | A file that takes more than 5 seconds is given up. | [`PARSE_TIMEOUT_MICROS`](../src/parser/mod.rs) | [`parse_cancels_when_the_deadline_has_already_passed`](../src/parser/mod.rs) |
+| COBOL has a reader of its own. | [`parse`](../src/parser/cobol/mod.rs) | [`cobol_has_no_grammar`](../src/parser/spec/registry.rs) |
 | Each file, function, type and call becomes a point. | [`NODE_CALL_SITE`](../src/graph_store/schema.rs) | [`test_full_pipeline_on_fixture`](../tests/stage3a_integration.rs) · [`callsite_column_is_persisted_not_zero`](../src/indexer/tests.rs) |
 | A line says that a file holds a function, or that a function makes a call. | [`NODE_FILE`](../src/graph_store/schema.rs) · [`rel_count_class`](../src/graph_store/counts.rs) | [`test_full_pipeline_on_fixture`](../tests/stage3a_integration.rs) · [`a_relation_into_a_call_site_is_a_graph_edge`](../src/graph_store/counts.rs) |
 | In the folder you choose, on your disk. | [`check_output_outside_repo`](../src/runtime_policy.rs) · [`output_dir`](../src/analyze_handlers.rs) | [`state_dir_confines_writes_and_rejects_symlink_escape`](../src/runtime_policy.rs) · [`analyze_persists_and_refreshes_coverage_over_stdio`](../tests/analyze_coverage_stdio.rs) |
@@ -122,7 +124,11 @@ The case of an extension does not matter: `Bill.JAVA` is read as `Bill.java`. A
 Ruby is a shallow tier
 ([ADR-0056](adr/ADR-0056-shallow-spec-language-breadth.md)): functions,
 methods, classes and modules, and calls, with no visibility and no import
-edges (`require` appears as a call). Other files, documentation and
+edges (`require` appears as a call).
+COBOL is read by hand, since no grammar for it can be used
+([ADR-0070](adr/ADR-0070-cobol-is-read-by-hand-and-never-exact.md)): programs,
+entries, sections, paragraphs, `COPY`, `PERFORM`, `GO TO` and `CALL`, in fixed and
+free format. No answer on it is `exact`. Other files, documentation and
 configuration included, are indexed as `File` nodes. The text of documentation
 files (`md`, `markdown`, `mdx`, `txt`, `rst`, `adoc`, up to 256 KiB) is
 searchable through BM25. The language-server pass supports Rust, Python and TypeScript.
