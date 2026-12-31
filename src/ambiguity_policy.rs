@@ -94,6 +94,10 @@ pub enum Evidence {
     /// The same rules, where something unread (the superclass of a library, a type that a build generates) could hold a
     /// better candidate.
     PartialTypes,
+    /// A COBOL label that a statement runs without naming it: a paragraph of the
+    /// section it names, or a label between the two ends of `PERFORM A THRU B`.
+    /// Produced only by `resolver::cobol`. ADR-0070.
+    RunThrough,
 }
 
 /// Heuristic ordinal trust tiers — NOT measured probabilities. These are
@@ -137,6 +141,10 @@ pub fn confidence_for(evidence: Evidence) -> f64 {
         Evidence::StaticTypes => 1.0,
         // source: ADR-0067, a policy value: like `ImportMatch`, a scope rule that one unread declaration can overturn.
         Evidence::PartialTypes => 0.9,
+        // source: ADR-0070, a policy value and not a measurement. Below
+        // `SameFileUnique`: the label is in the range, but a `GO TO` before it
+        // can leave the range or go past it.
+        Evidence::RunThrough => 0.8,
     }
 }
 
@@ -235,6 +243,7 @@ pub fn resolution_label(evidence: Evidence) -> &'static str {
         Evidence::CfgSelected => crate::graph_store::RESOLUTION_CFG_SELECTED,
         Evidence::StaticTypes => "static-types",
         Evidence::PartialTypes => "static-types-partial",
+        Evidence::RunThrough => "run-through",
     }
 }
 
