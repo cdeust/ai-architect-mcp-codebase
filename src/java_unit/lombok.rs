@@ -22,7 +22,7 @@ impl Annotations {
         Some(&found.1)
     }
 
-    fn any(&self, names: &[&str]) -> bool {
+    pub(super) fn any(&self, names: &[&str]) -> bool {
         names.iter().any(|it| self.has(it))
     }
 
@@ -57,6 +57,11 @@ impl Annotations {
         })
     }
 
+    /// Whether every field without `@NonFinal` becomes final.
+    fn makes_final(&self) -> bool {
+        self.has("Value") || self.is_set("FieldDefaults", "makeFinal")
+    }
+
     fn refuses(&self, annotation: &str) -> bool {
         self.get(annotation).is_some_and(|it| it.contains("NONE"))
     }
@@ -73,6 +78,12 @@ pub(super) struct Read {
 }
 
 impl Read {
+    /// Whether the constructor of every field takes it (Constructor: "initialized final fields are skipped").
+    pub(super) fn is_a_parameter(&self, on_type: &Annotations) -> bool {
+        let is_final = self.is_final || on_type.makes_final();
+        !(self.is_static || is_final && self.has_value)
+    }
+
     /// The name without the prefix that `@Accessors` gives, and nothing for a field that has none of those prefixes,
     /// which then gets no accessor.
     pub(super) fn base(&self, on_type: &Annotations) -> Option<String> {
@@ -99,7 +110,8 @@ impl Read {
 /// Adds to the type `id`, which `node` declares, the members that its annotations write.
 pub(super) fn apply(lower: &mut Lower, id: TypeId, node: Node) {
     let uses = |path: &str| path == "lombok" || path.starts_with("lombok.");
-    if !lower.unit.imports.iter().any(|it| uses(&it.path)) {
+    let is_imported = lower.unit.imports.iter().any(|it| uses(&it.path));
+    if !is_imported && !lower.source.contains("@lombok.") {
         return;
     }
     let marks = lower.annotations(node);
@@ -120,6 +132,7 @@ pub(super) fn apply(lower: &mut Lower, id: TypeId, node: Node) {
     object_methods(lower, id, &marks);
     logger(lower, id, &marks);
     super::lombok_builder::apply(lower, id, (&marks, &read), node);
+    super::lombok_calls::mark(lower, id, node, &marks, &read);
 }
 
 impl Lower<'_> {
@@ -209,7 +222,7 @@ fn accessors(lower: &mut Lower, id: TypeId, marks: &Annotations, read: &[Read]) 
     let own = lower.own_type(id);
     let all_get = marks.any(&["Getter", "Data", "Value"]) && !marks.refuses("Getter");
     let all_set = marks.any(&["Setter", "Data"]) && !marks.refuses("Setter");
-    let all_final = marks.has("Value") || marks.is_set("FieldDefaults", "makeFinal");
+    let all_final = marks.makes_final();
     for it in read {
         let level = |name| {
             // What the field does not say, its class does.
@@ -258,7 +271,7 @@ fn is_boolean(it: &Read) -> bool {
 }
 
 /// The name of an accessor. That of a field that is a `boolean` drops the `is` in front.
-fn prefixed(prefix: &str, (name, is_boolean): (&str, bool), fluent: bool) -> String {
+pub(super) fn prefixed(prefix: &str, (name, is_boolean): (&str, bool), fluent: bool) -> String {
     if fluent {
         return name.to_owned();
     }
@@ -286,9 +299,9 @@ fn constructors(lower: &mut Lower, id: TypeId, marks: &Annotations, read: &[Read
         "AllArgsConstructor",
         "RequiredArgsConstructor",
     ];
-    let all_final = marks.has("Value") || marks.is_set("FieldDefaults", "makeFinal");
+    let all_final = marks.makes_final();
     let instance = || read.iter().filter(|it| !it.is_static);
-    let all = || instance().filter(|it| !((it.is_final || all_final) && it.has_value));
+    let all = || read.iter().filter(|it| it.is_a_parameter(marks));
     let needed =
         |it: &&Read| !it.has_value && (it.is_final || all_final || it.marks.has("NonNull"));
     let implicit = !written && !marks.any(&asked);

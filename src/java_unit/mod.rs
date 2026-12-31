@@ -16,6 +16,7 @@ mod expressions;
 mod generated;
 mod lombok;
 mod lombok_builder;
+mod lombok_calls;
 mod lower;
 mod mentions;
 mod statements;
@@ -51,7 +52,8 @@ pub(crate) struct Unit {
     pub(crate) stmts: Vec<Stmt>,
     /// The types that a class literal names inside an annotation.
     pub(crate) named_by_annotations: Vec<TypeRef>,
-    /// The names that a part which was not read may call; empty for a file read in full.
+    /// The names that a part which was not read may call, or that an annotation of Lombok calls; empty for a file read in
+    /// full.
     pub(crate) mentions: Vec<Name>,
 }
 

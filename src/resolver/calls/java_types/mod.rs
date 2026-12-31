@@ -18,6 +18,7 @@ mod creation;
 mod doubts;
 mod exprs;
 mod functions;
+mod generators;
 mod infer;
 mod library;
 mod likely;
@@ -104,6 +105,7 @@ impl JavaTypes {
     pub(super) fn load(store: &GraphStore) -> Result<Self, String> {
         let rows = store.java_units()?;
         if rows.is_empty() {
+            store.replace_java_doubts(&BTreeMap::new())?;
             return Ok(Self::default());
         }
         let files = in_parallel(rows.len(), |index| {

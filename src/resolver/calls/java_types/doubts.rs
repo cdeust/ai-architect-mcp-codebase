@@ -7,9 +7,7 @@ use super::types::{ClassId, MethodId, Ty};
 use super::walk::{Found, Target};
 use super::world::World;
 use crate::graph_store::java_units::Doubt;
-use crate::java_unit::{
-    Expr, Method, Mods, Name, Stmt, TypeDecl, TypeKind, Unit, ANY, CONSTRUCTOR,
-};
+use crate::java_unit::{Expr, Method, Mods, Name, Stmt, TypeKind, Unit, ANY, CONSTRUCTOR};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Every doubt, by the id of the node; the first cause found is kept.
@@ -31,6 +29,7 @@ pub(super) fn all(
     }
     doubts.of_mentions(mentions);
     doubts.of_annotations();
+    doubts.of_generators();
     doubts.all
 }
 
@@ -68,13 +67,13 @@ fn name_of<'a>(world: &World<'a>, id: MethodId) -> (&'a str, bool) {
     }
 }
 
-struct Doubts<'w, 'a> {
-    world: &'w World<'a>,
+pub(super) struct Doubts<'w, 'a> {
+    pub(super) world: &'w World<'a>,
     all: BTreeMap<String, Doubt>,
 }
 
 impl Doubts<'_, '_> {
-    fn add(&mut self, id: MethodId, doubt: Doubt) {
+    pub(super) fn add(&mut self, id: MethodId, doubt: Doubt) {
         if !self.world.is_project(id.class) {
             return;
         }
@@ -90,7 +89,7 @@ impl Doubts<'_, '_> {
                 class,
                 index: index as u32,
             };
-            if method.mods.has(Mods::MARKED) || is_read_by_a_framework(decl, method) {
+            if method.mods.has(Mods::MARKED) {
                 self.add(id, Doubt::Annotated);
             }
             if let Some(count) = guessed.get(&name_of(self.world, id)) {
@@ -170,25 +169,10 @@ impl Doubts<'_, '_> {
                 let Ty::Class(class, _) = self.world.resolve(ty, &at) else {
                     continue;
                 };
-                for (index, method) in self.world.decl(class).methods.iter().enumerate() {
-                    let index = index as u32;
-                    if !method.mods.has(Mods::PRIVATE) {
-                        self.add(MethodId { class, index }, Doubt::Annotated);
-                    }
-                }
+                self.inherited(class);
             }
         }
     }
-}
-
-/// Of an annotated type, what the reader of the annotation calls: a constructor and the setters of an object that it
-/// builds, and every method that a generated implementation of an interface or of an abstract class inherits.
-fn is_read_by_a_framework(decl: &TypeDecl, method: &Method) -> bool {
-    let is_extended = decl.kind == TypeKind::Interface || decl.mods.has(Mods::ABSTRACT);
-    let is_setter = method.name.starts_with("set") && method.params.len() == 1;
-    decl.mods.has(Mods::MARKED)
-        && !method.mods.has(Mods::PRIVATE)
-        && (is_extended || is_setter || &*method.name == CONSTRUCTOR)
 }
 
 /// Whether the first statement is `this(..)` or `super(..)`.

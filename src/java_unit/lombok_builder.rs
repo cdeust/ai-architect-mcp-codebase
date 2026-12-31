@@ -128,6 +128,16 @@ fn singular(marks: &Annotations) -> Option<String> {
     Some(written.to_owned())
 }
 
+impl Lower<'_> {
+    /// Marks the methods of that name that the source declares: the code of Lombok calls them.
+    fn mark_written(&mut self, id: TypeId, name: &str) {
+        let methods = self.unit.types[id as usize].methods.iter_mut();
+        for it in methods.filter(|it| *it.name == *name && !it.mods.has(Mods::GENERATED)) {
+            it.mods = it.mods.with(Mods::MARKED);
+        }
+    }
+}
+
 /// Writes the builder class, and the method that gives one.
 fn write(lower: &mut Lower, id: TypeId, asked: &Asked) {
     let text = |name| asked.marks.text(asked.annotation, name);
@@ -148,7 +158,8 @@ fn write(lower: &mut Lower, id: TypeId, asked: &Asked) {
         found.type_params = asked.params.clone();
         lower.add_generated(id, found);
     }
-    if asked.marks.is_set(asked.annotation, "toBuilder") {
+    let copies = asked.marks.is_set(asked.annotation, "toBuilder");
+    if copies {
         lower.add_generated(id, method("toBuilder", Vec::new(), ty.clone()));
     }
     let own = if is_super { TypeRef::named("B") } else { ty };
@@ -158,6 +169,10 @@ fn write(lower: &mut Lower, id: TypeId, asked: &Asked) {
     }
     for part in &asked.parts {
         for found in setters(part, &own, prefix) {
+            if copies {
+                // `toBuilder()` gives each value to the new builder.
+                lower.mark_written(builder, &found.name);
+            }
             lower.add_generated(builder, found);
         }
     }

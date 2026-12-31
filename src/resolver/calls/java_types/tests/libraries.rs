@@ -260,6 +260,8 @@ class E {
         ("A::age", Doubt::Annotated),
         ("A::map", Doubt::Annotated),
         ("B::B", Doubt::Inserted),
+        // What `map` gives, and code that no source shows makes.
+        ("B::B", Doubt::Annotated),
         ("B::hashCode", Doubt::Annotated),
         ("D::close", Doubt::Inserted),
         ("D::iterator", Doubt::Inserted),

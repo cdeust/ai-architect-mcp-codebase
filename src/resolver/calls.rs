@@ -42,10 +42,6 @@ pub(super) fn resolve_calls(
         "MATCH (cs:CallSite) RETURN cs.id, cs.callee_name, cs.language, cs.receiver_hint, \
          cs.receiver_hint_via, cs.callee_shape",
     )?;
-    let java = qr
-        .rows
-        .iter()
-        .any(|row| row.get(2).is_some_and(|lang| lang == "java"));
     let python = qr.rows.iter().any(|row| {
         row.get(4)
             .is_some_and(|via| via == crate::graph_store::RECEIVER_HINT_VIA_PY_DIRECT_IMPORT)
@@ -54,7 +50,7 @@ pub(super) fn resolve_calls(
         row.get(4)
             .is_some_and(|via| via == crate::graph_store::RECEIVER_HINT_VIA_TS_DIRECT_IMPORT)
     });
-    let facts = CallFacts::load(store, idx, file_imports, (java, python, typescript))?;
+    let facts = CallFacts::load(store, idx, file_imports, (python, typescript))?;
     let mut resolved = 0u64;
     let mut total = 0u64;
     let mut unresolved = Vec::new();
@@ -148,7 +144,7 @@ impl<'a> CallFacts<'a> {
         store: &GraphStore,
         idx: &'a SymbolIndex,
         file_imports: &'a HashMap<String, Vec<String>>,
-        (java, python, typescript): (bool, bool, bool),
+        (python, typescript): (bool, bool),
     ) -> Result<Self, String> {
         // Issue #358: the facts of the latest index pass, not those of the pass
         // that parsed each file.
@@ -180,11 +176,8 @@ impl<'a> CallFacts<'a> {
             } else {
                 Default::default()
             },
-            java_types: if java {
-                java_types::JavaTypes::load(store)?
-            } else {
-                Default::default()
-            },
+            // Also without a call site: what may call a method is no fact of the sites alone.
+            java_types: java_types::JavaTypes::load(store)?,
         })
     }
 

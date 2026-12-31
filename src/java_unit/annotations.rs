@@ -45,6 +45,17 @@ const INERT: [&str; 34] = [
 ];
 
 impl Lower<'_> {
+    /// Whether the annotation `name` only documents. An `Immutable` that no import takes from elsewhere is the one of the
+    /// library Immutables, whose processor writes the class.
+    fn is_inert(&self, simple: &str, name: &str) -> bool {
+        let is_generator = simple == "Immutable" && {
+            let mut imports = self.unit.imports.iter();
+            let documents = |path: &str| path.ends_with(".Immutable") && !path.contains(".Value.");
+            name != simple || !imports.any(|it| documents(&it.path))
+        };
+        INERT.contains(&simple) && !is_generator
+    }
+
     /// Whether the modifiers `list` hold an annotation that something outside of the project may read. Those of Lombok
     /// do what `lombok` knows.
     pub(super) fn is_marked(&self, list: Node) -> bool {
@@ -52,7 +63,7 @@ impl Lower<'_> {
             let is_one = matches!(it.kind(), "annotation" | "marker_annotation");
             let name = self.field_text(it, "name");
             let simple = name.rsplit('.').next().unwrap_or(&name).trim();
-            is_one && !INERT.contains(&simple) && self.lombok_name(&name).is_none()
+            is_one && !self.is_inert(simple, &name) && self.lombok_name(&name).is_none()
         })
     }
 

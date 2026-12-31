@@ -89,6 +89,7 @@ impl Lower<'_> {
     }
 
     fn local(&mut self, node: Node) -> Stmt {
+        self.cleanup(node);
         let ty = node.child_by_field_name("type");
         let ty = ty.map_or(TypeRef::Inferred, |it| self.type_ref(it));
         let mut variables = Vec::new();

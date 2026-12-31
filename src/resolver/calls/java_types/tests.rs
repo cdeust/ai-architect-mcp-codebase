@@ -3,6 +3,7 @@ use super::*;
 use crate::parser::parse_file_for_index;
 use crate::parser::Language;
 
+mod generators;
 mod inference;
 mod libraries;
 mod limits;
