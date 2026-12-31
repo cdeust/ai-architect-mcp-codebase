@@ -66,15 +66,7 @@ pub fn fill_after_bootstrap(
     let dependency_scope = options.dependency_scope;
     // No create_schema(): the imported artifact graph already carries the schema.
     let store = GraphStore::open_or_create(graph_dir)?;
-    store.require_entry_metadata()?;
-    store.require_cfg_gate_metadata()?;
-    store.require_code_context_metadata()?;
-    store.require_body_kind_metadata()?;
-    store.require_java_fact_form()?;
-    store.require_python_import_columns()?;
-    store.require_ts_import_columns()?;
-    store.require_http_contract_columns()?;
-    store.require_crate_evidence_metadata()?;
+    store.require_every_fact()?;
     crate::indexer::require_path_identity(&store)?;
     store.ensure_cfg_active_columns()?;
     store.ensure_rel_tables()?;

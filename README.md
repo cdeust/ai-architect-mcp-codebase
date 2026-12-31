@@ -56,7 +56,7 @@ Codebase works alone. It is also the part of [architect-os](https://github.com/c
 
 ## The main limit
 
-The map comes from the text of your code. A call by reflection, by a macro or by a function pointer can be missing, even from a list marked `exact`. [Every limit](docs/limits.md)
+The map comes from the text of your code. A call whose name the program computes, or that a macro makes, can be missing, even from a list marked `exact`. [Every limit](docs/limits.md)
 
 [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [OpenSSF Best Practices](https://www.bestpractices.dev/projects/13845) · [MIT license](LICENSE)
 

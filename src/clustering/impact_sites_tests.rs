@@ -119,3 +119,27 @@ fn get_impact_lists_no_site_when_none_names_the_target() {
 
     assert!(result.unresolved_callsites.is_empty());
 }
+
+/// `new Foo<>()` names `Foo`, and `x.parse::<u64>()` names `parse`: the type arguments are not the name.
+#[test]
+fn a_callee_with_type_arguments_names_what_stands_before_them() {
+    let (_dir, store) = empty_store();
+    let naming = [
+        "Foo<>",
+        "Foo<A>",
+        "Foo<java.util.Map<K, List<V>>>",
+        "x.Foo::<u64>",
+        "a::Foo::<Box<dyn Fn(A) -> B>>",
+        "Vec::<T>::Foo",
+        "Foo",
+    ];
+    let others = ["Bar<Foo>", "Bar::<a.Foo>", "Foo::<T>::new", "operator<=>"];
+    insert_function(&store, "a.rs::Foo");
+    for (line, callee) in (1u32..).zip(naming.iter().chain(&others)) {
+        insert_open_site(&store, "b.rs", line, callee);
+    }
+    let result = get_impact(&store, "a.rs::Foo").expect("get_impact");
+    let listed = result.unresolved_callsites.iter();
+    let listed: Vec<&str> = listed.map(|site| site.callee_name.as_str()).collect();
+    assert_eq!(listed, naming);
+}

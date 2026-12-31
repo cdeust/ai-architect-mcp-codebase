@@ -13,7 +13,7 @@
 use super::{ClaimOrigin, ResolvedClaim};
 use crate::decisions::prd_claim::{Cited, Claim, Cover, Name, Route, Sight};
 use crate::graph_store::{strings, GraphStore, CFG_GATE_LABELS};
-use crate::language_provider::ALL_EXTENSIONS;
+use crate::language_provider::is_source_extension;
 use crate::search::strip_leading_path_component;
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
@@ -130,7 +130,7 @@ fn claim_file_path(token: &str) -> Option<&str> {
 
 // source: issue #13 — a claim's file may be unverifiable for two distinct
 // reasons, both meaning "the indexer never produced a File node here":
-//   1. The extension isn't in language_provider::ALL_EXTENSIONS at all — the
+//   1. The extension isn't in `language_provider::is_source_extension` at all — the
 //      indexer has no parser for it (e.g. bash `.sh`).
 //   2. The extension IS supported, but no File node exists for this path —
 //      the file was pruned (dependency scope), excluded by a language
@@ -165,7 +165,7 @@ fn uncovered(token: &str, files: &HashSet<String>) -> Result<Option<String>, Str
     let ext = path.and_then(|path| Path::new(path).extension()?.to_str());
     let cited = Cited {
         names_a_file: path.is_some(),
-        has_no_parser: ext.is_some_and(|ext| !ALL_EXTENSIONS.contains(&ext)),
+        has_no_parser: ext.is_some_and(|ext| !is_source_extension(ext)),
         is_indexed: claimed_files(token).any(|path| files.contains(&path)),
     };
     let (path, ext) = (path.unwrap_or_default(), ext.unwrap_or_default());

@@ -163,13 +163,14 @@ pub(crate) use java::JAVA_SPEC;
 pub(crate) use kotlin::KOTLIN_SPEC;
 pub(crate) use objc::OBJC_SPEC;
 pub(crate) use python::PYTHON_SPEC;
-pub(crate) use registry::grammar_for;
+pub(crate) use registry::{grammar_for, lang_spec};
 pub(crate) use ruby::RUBY_SPEC;
 pub(crate) use rust::RUST_SPEC;
 pub(crate) use shallow::parse_shallow;
+pub(super) use shallow::parse_shallow_for_index;
 pub(crate) use swift::SWIFT_SPEC;
 pub(crate) use typescript::TS_SPEC;
-pub(super) use walkers::parse_typescript_for_index;
+pub(super) use walkers::parse_for_index;
 pub(crate) use walkers::parse_with_spec;
 #[cfg(test)]
 pub(crate) use walkers::parse_with_spec_no_twins;

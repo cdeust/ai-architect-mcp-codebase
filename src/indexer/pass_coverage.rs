@@ -57,7 +57,7 @@ pub(super) fn record_cargo_attributions(
 ) -> cargo_attribution::CargoFacts {
     let rust_files: BTreeSet<PathBuf> = source_files
         .iter()
-        .filter(|f| f.extension().and_then(|e| e.to_str()) == Some("rs"))
+        .filter(|f| f.extension().is_some_and(|e| e.eq_ignore_ascii_case("rs")))
         .map(|f| relative_path(codebase_path, f))
         .collect();
     let found = cargo_attribution::attribute(codebase_path, &rust_files);

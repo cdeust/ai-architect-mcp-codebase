@@ -45,8 +45,11 @@ impl Language {
     ///     (minus type annotations, which JS files don't use), so functions /
     ///     classes / JSX all extract cleanly. source: viz "AST regardless of
     ///     file type" requirement, 2026-06-03.
+    ///   - an extension has no case: `A.JAVA` is Java, as a tree that comes from a
+    ///     system without lower case writes it. `.C` is C++ for a Unix compiler and
+    ///     C in such a tree: `header_dialect` reads the file, as it does for a `.h`.
     pub fn from_extension(ext: &str) -> Option<Self> {
-        match ext {
+        match ext.to_ascii_lowercase().as_str() {
             "rs" => Some(Language::Rust),
             "py" => Some(Language::Python),
             "ts" | "tsx" => Some(Language::TypeScript),
@@ -61,6 +64,12 @@ impl Language {
             "js" | "jsx" | "mjs" | "cjs" => Some(Language::TypeScript),
             _ => None,
         }
+    }
+
+    /// Whether the extension of `path` is `ext`, whatever its case.
+    pub(crate) fn has_extension(path: &str, ext: &str) -> bool {
+        let extension = path.rsplit_once('.').map(|(_, extension)| extension);
+        extension.is_some_and(|extension| extension.eq_ignore_ascii_case(ext))
     }
 
     #[allow(dead_code)]

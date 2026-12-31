@@ -64,7 +64,15 @@ the server saw, and nothing about what it could not see.
 it. One of these is enough:
 
 - An edge of the answer was found by deduction: its `confidence` is below 1.0.
-- An unresolved call site names the target.
+- An unresolved call site names the target. Type arguments are not part of the
+  name: `new Foo<>()` names `Foo`, and `x.parse::<u64>()` names `parse`.
+- The target is a function or a method, and a file reads its name as a value
+  without calling it: in a table, as an argument, behind a dot, behind `&` or
+  `::`, under a decorator, or as the string given to `getattr`,
+  `MethodByName` and the like. A call through a variable names no function, so it
+  may reach this one ([ADR-0068](adr/ADR-0068-a-function-read-as-a-value-is-never-exact.md)).
+- The target is a function or a method, and the graph was built before the names
+  read as values were kept. Index it again with `full: true`.
 - The target is a trait, whose calls reach an implementor at run time.
 - The target is a file, and the graph has Markdown or shell files but no
   reference between files at all: it may be older than their indexing.
@@ -74,12 +82,27 @@ it. One of these is enough:
   buckets, or `cargo_attribution.status` is `unknown`.
 
 `exact` means that the server saw none of these. It does not promise that
-there is none. A call by reflection, by a macro or by a function pointer can
-leave no trace in the graph, so nothing tells the server that it is missing.
-With release 0.17.0, a Python function called only by `globals()[name]()` has no
-caller and the label `exact`, and so has a Rust function that is called only
-through a macro and a function pointer. Before you delete a function that has no
-caller, search the text of your code for its name and run your tests.
+there is none. Four kinds of call leave nothing that the server could show:
+
+- The program computes the name. A Python function called only by
+  `globals()[name]()` or `getattr(module, prefix + key)()` has no caller and the
+  label `exact`, and so has a handler that a framework finds by its name.
+- A macro of C or C++ makes the call, and the name stands only in the definition
+  of that macro, or a macro of any language builds the name.
+- A framework calls what an annotation marks: a Java `@Bean`, a `#[test]` of Rust,
+  a decorated method of TypeScript.
+- A function is handed over under a name that another file gives it: a default
+  import of TypeScript, `export { save as keep }`, or a Python module that
+  imports `save as keep` for others. An alias is followed only in the file that
+  writes it, and in Rust not behind the name of a module (`api::keep`).
+
+A class whose name is read as a value and constructed later through a variable is
+not told either. Before you delete a function that has no caller, search the text
+of your code for its name and run your tests.
+
+The name read as a value is compared without its type, as for an open call. So
+the reason can be there for a homonym: a property `text` of another class, or a
+local table with the same key.
 
 `unresolved_callsites_naming_target` counts unresolved call sites whose callee
 names the target, and `unresolved_callsites_outside_targets` counts those in
@@ -90,9 +113,11 @@ A call site is compared by its name alone, so the number that ends some
 qualified names (`Shop.java::Shop::pay#3`, `till.py::pay@12`) plays no part in
 it. Overloads therefore share their open call sites, and so do two types that
 have a method of the same name. The label is then `lower-bound` for each of
-them, even for one that nothing else calls. Only for a method of a Rust type are
-the calls that name another type left out;
-`unresolved_callsites_excluded_other_owner` counts them.
+them, even for one that nothing else calls. One case leaves calls out: when the
+target is a method of a Rust struct or enum that the repository defines, a call
+whose spelling names another type is not counted. A call whose type the server
+cannot tell (an alias, a receiver that dereferences, an unknown one) stays
+counted. `unresolved_callsites_excluded_other_owner` counts those left out.
 
 ## Language-server pass
 

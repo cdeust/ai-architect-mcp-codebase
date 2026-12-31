@@ -439,13 +439,13 @@ fn every_shallow_language_is_reachable_through_parse_file() {
 #[test]
 fn ruby_files_are_detected_and_resolvable_end_to_end() {
     // The wiring that is easy to forget and silently useless if missed: the
-    // extension must map to the language, and `ALL_EXTENSIONS` must know it or
+    // extension must map to the language, and `is_source_extension` must know it or
     // `extract_file_prefix` cannot recover the originating file from a Ruby
     // node id, breaking resolution for every Ruby symbol.
     assert_eq!(Language::from_extension("rb"), Some(Language::Ruby));
     assert!(
-        crate::language_provider::ALL_EXTENSIONS.contains(&"rb"),
-        "ALL_EXTENSIONS must include rb, or Ruby node ids resolve to no file"
+        crate::language_provider::is_source_extension("rb"),
+        "rb must be a source extension, or Ruby node ids resolve to no file"
     );
     assert_eq!(
         crate::language_provider::extract_file_prefix("billing.rb::Billing::Invoice"),

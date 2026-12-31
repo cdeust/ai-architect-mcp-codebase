@@ -32,6 +32,7 @@ pub(crate) use columns::{
 };
 pub(crate) use macro_reset::{is_rust_macro_site, rust_macro_site_predicate};
 mod symbol_name;
+pub use symbol_name::last_segment;
 pub(crate) use symbol_name::symbol_name;
 mod membership;
 mod membership_batch;
@@ -41,6 +42,7 @@ mod recovery;
 mod result_rows;
 mod ts_import_facts;
 mod unordered_page;
+mod value_reads;
 pub(crate) use read_queries::READ_QUERY_TIMEOUT_MS;
 use result_rows::drain_result;
 pub use result_rows::{PageRow, RowPage, RowWindow};
@@ -277,6 +279,20 @@ impl GraphStore {
             conn,
             _db: db,
         })
+    }
+
+    /// Refuses a graph that lacks a fact which a refresh leaves as it finds it: only a full index can write it.
+    pub(crate) fn require_every_fact(&self) -> Result<(), String> {
+        self.require_entry_metadata()?;
+        self.require_cfg_gate_metadata()?;
+        self.require_code_context_metadata()?;
+        self.require_body_kind_metadata()?;
+        self.require_java_fact_form()?;
+        self.require_python_import_columns()?;
+        self.require_ts_import_columns()?;
+        self.require_value_reads()?;
+        self.require_http_contract_columns()?;
+        self.require_crate_evidence_metadata()
     }
 
     /// Creates the full 3a schema (node tables + relationship tables).

@@ -8,8 +8,8 @@ use super::super::{end_line_of, kind_in, line_of, type_uses, WalkCtx};
 use super::calls::ts_walk_calls;
 use super::{export_vis, has_async, ts_type_annotation};
 use crate::parser::{
-    node_field_text, node_text, qual, ExtractedNode, ExtractedRef, LABEL_FIELD, LABEL_METHOD,
-    LABEL_STRUCT,
+    node_field_text, node_text, qual, ExtractedNode, ExtractedRef, Language, LABEL_FIELD,
+    LABEL_METHOD, LABEL_STRUCT,
 };
 
 /// A class's collected heritage: base-class names (`extends`) and
@@ -246,7 +246,7 @@ fn emit_method(spec: &LangSpec, tf: &TsFamilySpec, ctx: &mut WalkCtx, node: Node
     // Return type + constructed types (issue #92).
     type_uses::append_type_use_props(spec, ctx, node, body, &mut properties);
     if class_qn.rsplit_once("::").is_some_and(|(file, class)| {
-        file.ends_with(".ts")
+        Language::has_extension(file, "ts")
             && ctx
                 .ts_receivers
                 .proves_imported_target(ctx.source, node, class, &name)

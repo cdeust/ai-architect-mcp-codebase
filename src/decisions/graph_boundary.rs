@@ -20,7 +20,7 @@ decision! {
         is_dispatched,
         /// A dependent was found by a rule that can be wrong.
         has_a_guessed_edge,
-        /// A call names it, and the call was not resolved.
+        /// A call that was not resolved names it, or names nothing and may reach it (ADR-0068).
         is_called_openly,
         /// It is a file, and the graph was built without the links between files.
         is_an_unread_file,

@@ -242,12 +242,12 @@
       "draws": ["The answer names the gaps that the server saw.", "There can be others."],
       "colour": "gap",
       "terms": [
-        ["Marked exact", "The server saw no gap. It does not promise that there is none: a call by reflection, by a macro or by a function pointer can be missing from such a list too."],
+        ["Marked exact", "The server saw no gap. It does not promise that there is none: a call whose name the program computes, or that a macro makes, can be missing from such a list too."],
         ["Open calls", "If an open call has the same name, the count is marked as a minimum."],
         ["Old map", "search_codebase, get_symbol, get_impact and build_codebase_brief say when a file has changed since the map was drawn."],
         ["Not read", "query_graph lists each file that the graph does not cover."]
       ],
-      "plain": ["An empty answer can mean that nobody calls a function, or that a caller was not seen.", "There can be others.", "It does not promise that there is none: a call by reflection, by a macro or by a function pointer can be missing from such a list too."],
+      "plain": ["An empty answer can mean that nobody calls a function, or that a caller was not seen.", "There can be others.", "It does not promise that there is none: a call whose name the program computes, or that a macro makes, can be missing from such a list too."],
       "holds": [
         {
           "claim": "The answer names the gaps that the server saw.",

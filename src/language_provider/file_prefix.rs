@@ -15,18 +15,20 @@ pub const ALL_EXTENSIONS: &[&str] = &[
 ];
 
 /// Extract the file-path prefix from a node id or qualified name of the form
-/// `<file_path>.<ext>::<rest>`. Tries every known extension; returns the file
-/// path (including extension) when one matches, else None. Replaces the
-/// resolver's hardcoded four-extension scan so all languages resolve.
+/// `<file_path>.<ext>::<rest>`: what stands before the first `::` that follows
+/// a known extension, in any case (`A.JAVA::A::run` is of `A.JAVA`), else None.
 pub fn extract_file_prefix(id: &str) -> Option<String> {
-    for ext in ALL_EXTENSIONS {
-        let marker = format!(".{ext}::");
-        if let Some(i) = id.find(&marker) {
-            // keep up to and including the extension, drop the `::` separator.
-            return Some(id[..i + marker.len() - 2].to_string());
-        }
-    }
-    None
+    let paths = id.match_indices("::").map(|(end, _)| &id[..end]);
+    let mut paths = paths.filter(|path| {
+        let extension = path.rsplit_once('.').map(|(_, extension)| extension);
+        extension.is_some_and(is_source_extension)
+    });
+    paths.next().map(str::to_string)
+}
+
+/// Whether a parser reads the files of this extension, in any case.
+pub fn is_source_extension(ext: &str) -> bool {
+    ALL_EXTENSIONS.iter().any(|it| it.eq_ignore_ascii_case(ext))
 }
 
 /// Total form of [`extract_file_prefix`]: the originating file path of a node
@@ -58,6 +60,19 @@ mod tests {
                 Some(format!("dir/a.{ext}")),
                 "{ext}"
             );
+            let upper = ext.to_uppercase();
+            assert_eq!(
+                extract_file_prefix(&format!("dir/A.{upper}::ns::f")),
+                Some(format!("dir/A.{upper}")),
+                "{upper}"
+            );
         }
+    }
+
+    /// The path that a `.tsx` file imports can end in `.ts` itself: it is no file of the node.
+    #[test]
+    fn the_file_of_an_import_is_the_one_that_holds_it() {
+        let import = "web/page.tsx::..::src::tax.ts::rate";
+        assert_eq!(extract_file_prefix(import).as_deref(), Some("web/page.tsx"));
     }
 }

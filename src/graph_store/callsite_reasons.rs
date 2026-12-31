@@ -241,7 +241,7 @@ impl GraphStore {
         self.write_marker(MARKER_ID, CALLSITE_REASON_FORM)
     }
 
-    fn write_marker(&self, id: &str, form: u32) -> Result<(), String> {
+    pub(super) fn write_marker(&self, id: &str, form: u32) -> Result<(), String> {
         self.execute_query(&format!(
             "MERGE (m:{MARKER_TABLE} {{id: {}}}) SET m.value = {}",
             cypher_str(id),
@@ -262,7 +262,7 @@ impl GraphStore {
     }
 
     /// A marker row read as a form number.
-    fn marker_form(&self, id: &str) -> Result<Option<u32>, String> {
+    pub(super) fn marker_form(&self, id: &str) -> Result<Option<u32>, String> {
         Ok(self.marker_value(id)?.and_then(|form| form.parse().ok()))
     }
 

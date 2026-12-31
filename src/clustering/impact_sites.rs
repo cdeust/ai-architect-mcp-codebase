@@ -37,6 +37,8 @@ impl UnresolvedSite {
 pub(super) struct SiteGroup {
     pub(super) reason: String,
     pub(super) callee_name: String,
+    /// The callee without the type arguments that end it: `new Foo` for `new Foo<>`, `x.parse` for `x.parse::<u64>`.
+    pub(super) named: String,
     pub(super) language: String,
     pub(super) receiver_hint: String,
     /// `(id, line)` of each site.
@@ -56,29 +58,34 @@ impl OpenSites {
             return Ok(Self::default());
         }
         let query = format!(
-            "MATCH (cs:{NODE_CALL_SITE}) WHERE {OPEN_SITE} AND {CALLEE_BARE_NAME} IN $bares \
-             RETURN cs.unresolved_reason, cs.callee_name, cs.language, cs.receiver_hint, cs.id, cs.line"
+            "MATCH (cs:{NODE_CALL_SITE}) WHERE {OPEN_SITE} AND {} IN $bares \
+             RETURN cs.unresolved_reason, cs.callee_name, {}, cs.language, cs.receiver_hint, cs.id, cs.line",
+            bare_callee(),
+            named_callee()
         );
         let found = store.held_rows(&query, vec![("bares", strings(&bares))])?;
         Ok(Self::grouped(found))
     }
 
     fn grouped(rows: Vec<Vec<String>>) -> Self {
-        let mut groups: HashMap<[String; 4], Vec<(String, i64)>> = HashMap::new();
+        let mut groups: HashMap<[String; 5], Vec<(String, i64)>> = HashMap::new();
         for row in rows {
-            let Ok([reason, callee, language, hint, id, line]) = <[String; 6]>::try_from(row)
+            let Ok([reason, callee, named, language, hint, id, line]) =
+                <[String; 7]>::try_from(row)
             else {
                 continue;
             };
-            let sites = groups.entry([reason, callee, language, hint]).or_default();
+            let group = [reason, callee, named, language, hint];
+            let sites = groups.entry(group).or_default();
             sites.push((id, line.parse().unwrap_or(0)));
         }
         let mut by_name: HashMap<String, Vec<SiteGroup>> = HashMap::new();
-        for ([reason, callee_name, language, receiver_hint], sites) in groups {
-            let bare = crate::bridge::last_segment(&callee_name).to_string();
+        for ([reason, callee_name, named, language, receiver_hint], sites) in groups {
+            let bare = crate::bridge::last_segment(&named).to_string();
             by_name.entry(bare).or_default().push(SiteGroup {
                 reason,
                 callee_name,
+                named,
                 language,
                 receiver_hint,
                 sites,
@@ -92,16 +99,25 @@ impl OpenSites {
     }
 }
 
-/// The last segment of a callee's spelling, in the engine: what follows the last `.` or `::`, as
-/// `bridge::last_segment` reads it. A bare call (`response_of`), a receiver call (`s.response_of`) and a call
-/// qualified by a type or path (`Type::response_of`) all end in it.
-const CALLEE_BARE_NAME: &str = "regexp_replace(cs.callee_name, '(?s)^.*([.]|::)', '')";
+/// The spelling of a callee, in the engine, without the type arguments that end it, up to three levels of them. An `=`
+/// at the first level is the operator `<=>`, not an argument.
+fn named_callee() -> String {
+    let nested = "<(->|[^<>]|<(->|[^<>])*>)*>";
+    format!("regexp_replace(cs.callee_name, '(?s)(::)?<(->|[^<>=]|{nested})*>$', '')")
+}
+
+/// The last segment of that spelling: what follows the last `.` or `::`, as `bridge::last_segment` reads it. A bare
+/// call (`response_of`), a receiver call (`s.response_of`) and a call qualified by a type or path
+/// (`Type::response_of`) all end in it.
+fn bare_callee() -> String {
+    format!("regexp_replace({}, '(?s)^.*([.]|::)', '')", named_callee())
+}
 
 /// The Cypher filter, on `cs`, of the unresolved sites that name `bare`: the rule of [`OpenSites::load`] for the
 /// query `get_impact`'s `next_steps` hands out, so both select the same sites.
 pub(super) fn names_a_callee(bare: &str) -> String {
     let bare = cypher_str(bare);
-    format!("{OPEN_SITE} AND {CALLEE_BARE_NAME} = {bare}")
+    format!("{OPEN_SITE} AND {} = {bare}", bare_callee())
 }
 
 /// The sites of `groups` by file, line and id: one order on every call, so `get_impact` can page them.

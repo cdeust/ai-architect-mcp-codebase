@@ -9,13 +9,16 @@ fn index(root: &Path, name: &str, source: &str) -> PathBuf {
     index_file(root, name, ("lib.rs", source))
 }
 
-/// A repository of one file, given as its name and its text.
+/// A repository of one file, given as its name and its text. Its coverage is saved beside the graph, as
+/// `index_codebase` does for a user: without that record every answer is a lower bound already.
 fn index_file(root: &Path, name: &str, (file, source): (&str, &str)) -> PathBuf {
     let sources = root.join(name).join("src");
     std::fs::create_dir_all(&sources).unwrap();
     std::fs::write(sources.join(file), source).unwrap();
     let graph = root.join(name).join("graph");
-    crate::indexer::index_codebase(&sources, &graph).expect("index");
+    let indexed = crate::indexer::index_codebase(&sources, &graph).expect("index");
+    let coverage = crate::indexer::coverage::coverage_path(&root.join(name));
+    crate::indexer::coverage::save(&coverage, &indexed.coverage).expect("coverage");
     let store = graph_store::GraphStore::open_or_create(&graph).expect("open");
     crate::resolver::resolve_graph(&store).expect("resolve");
     graph
@@ -70,13 +73,15 @@ fn a_sibling_that_calls_a_numbered_symbol_makes_the_impact_a_lower_bound() {
     let shop = "class Shop {\n  void sell() { Till.pay(); }\n}\n";
     let graph = index_file(tmp.path(), "own", ("Till.java", library));
     let sibling = index_file(tmp.path(), "shop", ("Shop.java", shop));
-    let answer = do_get_impact(&json!({
-        "graph_path": graph,
-        "qualified_name": "Till.java::Till::pay#1",
-        "sibling_graphs": [sibling],
-    }))
-    .expect("impact");
+    let pay = json!({ "graph_path": graph, "qualified_name": "Till.java::Till::pay#1" });
+    let alone = do_get_impact(&pay).expect("impact");
+    assert_eq!(alone["epistemic"], "exact", "{alone}");
+
+    let mut asked = pay;
+    asked["sibling_graphs"] = json!([sibling]);
+    let answer = do_get_impact(&asked).expect("impact");
     assert_eq!(answer["foreign_callers_total"], 1, "{answer}");
+    assert_eq!(answer["epistemic"], "lower-bound", "{answer}");
     let crossed = |it: &&str| it.starts_with("1 cross-repo caller(s)");
     assert!(reasons(&answer).iter().any(crossed), "{answer}");
 }

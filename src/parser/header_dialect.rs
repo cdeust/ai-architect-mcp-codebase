@@ -33,16 +33,23 @@ pub fn header_language(filter: Option<Language>, source: &str) -> Language {
     }
 }
 
-/// True when the extension is the one shared by C, C++ and Objective-C.
-pub fn is_shared_header(ext: &str) -> bool {
-    ext == "h"
+/// True when more than one language uses the extension: `.h`, in any case, and `.C`, which is C++ for a Unix compiler
+/// and C in a tree that has no lower case.
+/// source: https://gcc.gnu.org/onlinedocs/gcc/Overall-Options.html (the suffixes of C and C++).
+pub fn is_shared(ext: &str) -> bool {
+    ext.eq_ignore_ascii_case("h") || ext == UPPER_C
 }
 
-/// True when a language filter makes the walk keep `.h` files: the three
-/// languages whose trees use them.
-pub fn filter_keeps_headers(filter: Language) -> bool {
-    matches!(filter, Language::C | Language::Cpp | Language::ObjC)
+/// True when a language filter makes the walk keep the files of a shared extension: the languages whose trees use it.
+pub fn filter_keeps_shared(filter: Language, ext: &str) -> bool {
+    match filter {
+        Language::C | Language::Cpp => true,
+        Language::ObjC => ext != UPPER_C,
+        _ => false,
+    }
 }
+
+const UPPER_C: &str = "C";
 
 /// True when the header holds a C++-only construct outside the regions the
 /// module doc excludes.

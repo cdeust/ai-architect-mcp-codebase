@@ -44,6 +44,7 @@ pub(crate) const COLS_FILE: ColTypes = &[
     ("module_path", LogicalType::String),
     ("python_initializer", LogicalType::String),
     ("ts_module_imports", LogicalType::String),
+    ("value_reads", LogicalType::String),
 ];
 // source: Spike B' BUG #5 + #9 — every symbol-bearing label gets a
 // `language` String column; Struct/Enum/Trait additionally gain `bases`.

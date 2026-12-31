@@ -5,7 +5,7 @@ use tree_sitter::Node;
 
 use super::super::super::lang_spec::LangSpec;
 use super::super::{kind_in, WalkCtx};
-use crate::parser::{ExtractedNode, ExtractedRef, LABEL_CALL_SITE};
+use crate::parser::{ExtractedNode, ExtractedRef, Language, LABEL_CALL_SITE};
 
 /// Scans `root` for `call_expression` nodes (stack DFS), emitting per accepted
 /// call a `CallSite` node plus TWO refs: `Defines`(caller → call-site QN) and
@@ -32,11 +32,11 @@ pub(super) fn ts_walk_calls(spec: &LangSpec, ctx: &mut WalkCtx, root: Node, call
                     || caller_qn
                         .split("::")
                         .next()
-                        .is_some_and(|file| file.ends_with(".ts"))
+                        .is_some_and(|file| Language::has_extension(file, "ts"))
                 {
                     entry.properties.extend(hint);
                 }
-                if ctx.file_path.ends_with(".ts") {
+                if Language::has_extension(ctx.file_path, "ts") {
                     if let Some(key) =
                         ctx.http_contracts
                             .angular(ctx.source, n, &mut ctx.ts_receivers)

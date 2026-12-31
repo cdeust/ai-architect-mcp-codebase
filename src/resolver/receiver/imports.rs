@@ -62,7 +62,7 @@ impl ModuleImports {
             "MATCH (n:Enum) RETURN n.qualified_name",
         ] {
             for row in store.held_rows(query, Vec::new())?.iter().flatten() {
-                if extract_file_prefix_or_self(row).ends_with(".rs") {
+                if crate::parser::Language::has_extension(&extract_file_prefix_or_self(row), "rs") {
                     imports.add_module(evidence, row);
                 }
             }

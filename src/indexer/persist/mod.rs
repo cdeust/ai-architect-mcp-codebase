@@ -194,8 +194,8 @@ pub(super) fn index_single_file(
         SourceText::Oversized(size) => return ParseOutcome::Skipped(source_text::oversized(size)),
         SourceText::Unreadable(why) => return ParseOutcome::Skipped(why),
     };
-    // A `.h` is C, C++ or Objective-C: the filter or the header itself decides (#399).
-    let lang = if header_dialect::is_shared_header(ext) {
+    // A `.h` is C, C++ or Objective-C, and a `.C` is C or C++: the filter or the text itself decides (#399).
+    let lang = if header_dialect::is_shared(ext) {
         header_dialect::header_language(scope.language_filter, &source)
     } else {
         lang
@@ -221,7 +221,9 @@ pub(super) fn index_single_file(
     let parser::IndexedParse {
         parsed,
         ts_module_imports,
+        value_reads,
     } = indexed;
+    batch.push_value_reads(rel_path, value_reads);
     if let Some(imports) = ts_module_imports {
         batch.push_ts_module_imports(rel_path, imports);
     }

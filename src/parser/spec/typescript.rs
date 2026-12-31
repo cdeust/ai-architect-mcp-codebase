@@ -48,11 +48,9 @@ const TS_CALL_FUNCTION_FIELD: &str = "function";
 /// `typescript` otherwise. Reproduces the hand-written `parse_typescript_file`
 /// grammar choice. source: tree-sitter-typescript 0.23.2.
 fn ts_grammar_for(file_path: &str) -> TsLanguage {
-    let use_tsx = file_path
-        .rsplit('.')
-        .next()
-        .map(|ext| matches!(ext, "tsx" | "jsx" | "js" | "mjs" | "cjs"))
-        .unwrap_or(false);
+    let use_tsx = ["tsx", "jsx", "js", "mjs", "cjs"]
+        .iter()
+        .any(|ext| Language::has_extension(file_path, ext));
     if use_tsx {
         tree_sitter_typescript::LANGUAGE_TSX.into()
     } else {

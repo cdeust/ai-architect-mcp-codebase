@@ -4,7 +4,7 @@
 // entry point under the §4.1 file cap. Pure move: no behavior change.
 
 use crate::graph_store::{GraphStore, PropEdgeList};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 // Flush the accumulated symbol batch once it holds this many node rows.
 // source: measured April 2026 (Fermi scalability audit) — bulk-inserting
@@ -16,6 +16,15 @@ use std::collections::HashMap;
 // the per-call overhead; the existing BULK_BATCH_SIZE (500) still chunks each
 // bulk call internally.
 pub(super) const SYMBOL_FLUSH_THRESHOLD: usize = 5_000;
+
+/// Flush once the names read as values hold this many bytes: a file has up to 1 MiB of them, and 5,000 files wait for
+/// the threshold above.
+/// source: chosen, not tuned: a few times the 1 to 2 MB that the rows hold at their own threshold.
+const VALUE_READ_FLUSH_BYTES: usize = 8 * 1024 * 1024;
+
+/// What a name costs in its set beside its text: the string, its allocation and its place in a node of the tree.
+/// source: `size_of::<String>()` is 24 on a 64-bit machine; the rest is rounded up.
+const BYTES_BESIDE_A_NAME: usize = 64;
 
 /// Accumulates parsed nodes and edges across many files so they can be
 /// bulk-inserted in large batches instead of one small bulk call per file.
@@ -30,6 +39,8 @@ pub(super) struct SymbolBatch {
     nodes: HashMap<String, Vec<Vec<(String, String)>>>,
     edges: HashMap<String, PropEdgeList>,
     ts_module_imports: Vec<(String, Vec<String>)>,
+    value_reads: Vec<(String, BTreeSet<String>)>,
+    value_read_bytes: usize,
     pub(super) node_row_count: usize,
 }
 
@@ -43,8 +54,16 @@ impl SymbolBatch {
         self.ts_module_imports.push((rel.to_owned(), imports));
     }
 
+    pub(super) fn push_value_reads(&mut self, rel: &str, names: BTreeSet<String>) {
+        let bytes = names.iter().map(|name| name.len() + BYTES_BESIDE_A_NAME);
+        self.value_read_bytes += bytes.sum::<usize>();
+        self.value_reads.push((rel.to_owned(), names));
+    }
+
     pub(super) fn reaches_flush_threshold(&self) -> bool {
-        self.node_row_count + self.ts_module_imports.len() >= SYMBOL_FLUSH_THRESHOLD
+        let facts = self.ts_module_imports.len() + self.value_reads.len();
+        self.node_row_count + facts >= SYMBOL_FLUSH_THRESHOLD
+            || self.value_read_bytes >= VALUE_READ_FLUSH_BYTES
     }
 
     pub(super) fn push_edge(
@@ -72,7 +91,34 @@ impl SymbolBatch {
         }
         store.write_ts_module_imports(&self.ts_module_imports)?;
         self.ts_module_imports.clear();
+        store.write_value_reads(&self.value_reads)?;
+        self.value_reads.clear();
+        self.value_read_bytes = 0;
         self.node_row_count = 0;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A file can hold a mebibyte of names, so what waits is bounded by its size and not by the number of files.
+    #[test]
+    fn the_names_read_as_values_flush_by_their_size() {
+        let names = |count: usize| (0..count).map(|i| format!("name_{i}")).collect();
+        let mut batch = SymbolBatch::default();
+        for file in 0..100 {
+            batch.push_value_reads(&format!("small{file}.rs"), names(100));
+        }
+        assert!(!batch.reaches_flush_threshold());
+        batch.push_value_reads("large.rs", names(110_000));
+        assert!(batch.reaches_flush_threshold());
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = GraphStore::open_or_create(&dir.path().join("graph")).expect("graph");
+        store.create_schema().expect("schema");
+        batch.flush(&store).expect("flush");
+        assert!(!batch.reaches_flush_threshold());
     }
 }

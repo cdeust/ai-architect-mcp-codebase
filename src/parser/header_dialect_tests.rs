@@ -177,12 +177,18 @@ fn a_language_filter_decides_for_every_header() {
 
 #[test]
 fn only_c_family_filters_keep_headers() {
-    assert!(filter_keeps_headers(Language::C));
-    assert!(filter_keeps_headers(Language::Cpp));
-    assert!(filter_keeps_headers(Language::ObjC));
-    assert!(!filter_keeps_headers(Language::Rust));
-    assert!(is_shared_header("h"));
-    assert!(!is_shared_header("hpp"));
+    for ext in ["h", "H"] {
+        assert!(is_shared(ext));
+        assert!(filter_keeps_shared(Language::C, ext));
+        assert!(filter_keeps_shared(Language::Cpp, ext));
+        assert!(filter_keeps_shared(Language::ObjC, ext));
+        assert!(!filter_keeps_shared(Language::Rust, ext));
+    }
+    assert!(is_shared("C"));
+    assert!(filter_keeps_shared(Language::Cpp, "C"));
+    assert!(!filter_keeps_shared(Language::ObjC, "C"));
+    assert!(!is_shared("c"));
+    assert!(!is_shared("hpp"));
 }
 
 /// The module doc's reason for not deciding by error count: the C grammar

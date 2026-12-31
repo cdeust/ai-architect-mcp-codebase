@@ -43,7 +43,7 @@ pub(crate) use defs::walk_defs;
 pub(super) use types::collect_bases;
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use tree_sitter::{Node, Parser, Tree};
 
@@ -51,6 +51,7 @@ use super::lang_spec::LangSpec;
 use super::py_receiver::PyReceiverScopes;
 use super::rust_file::RustFile;
 use super::ts_receiver::ReceiverScopes;
+use crate::parser::value_reads::value_reads;
 use crate::parser::{
     collect_error_ranges, count_parse_errors, parse_tree_too_deep, parse_with_timeout,
     ExtractedNode, ExtractedRef, IndexedParse, Language, ParseResult, MAX_TREE_DEPTH,
@@ -162,12 +163,13 @@ pub(crate) fn parse_with_spec(
     parse_with_spec_mode(spec, source, file_path, ParseMode::Standard).map(|result| result.parsed)
 }
 
-/// The same TypeScript tree also supplies the indexer's module evidence.
-pub(in crate::parser) fn parse_typescript_for_index(
+/// The same tree also supplies what the indexer keeps out of the public `ParseResult`.
+pub(in crate::parser) fn parse_for_index(
+    spec: &LangSpec,
     source: &str,
     file_path: &str,
 ) -> Result<IndexedParse, String> {
-    parse_with_spec_mode(&super::TS_SPEC, source, file_path, ParseMode::Index)
+    parse_with_spec_mode(spec, source, file_path, ParseMode::Index)
 }
 
 /// `parse_with_spec` with the #353 twin identity switched off: the walk that
@@ -244,6 +246,7 @@ fn indexed_parse(
     language: Language,
     mode: ParseMode,
 ) -> IndexedParse {
+    let is_index = matches!(mode, ParseMode::Index);
     IndexedParse {
         parsed: ParseResult {
             nodes: ctx.nodes,
@@ -251,13 +254,18 @@ fn indexed_parse(
             parse_errors: count_parse_errors(root),
             error_ranges: collect_error_ranges(root),
         },
-        ts_module_imports: if matches!(mode, ParseMode::Index)
+        ts_module_imports: if is_index
             && language == Language::TypeScript
-            && ctx.file_path.ends_with(".ts")
+            && Language::has_extension(ctx.file_path, "ts")
         {
             crate::parser::ts_module_init::sibling_imports(ctx.source, root)
         } else {
             None
+        },
+        value_reads: if is_index {
+            value_reads(language, ctx.source, root)
+        } else {
+            BTreeSet::new()
         },
     }
 }
