@@ -219,7 +219,7 @@ named reason code on error.
 
 ## Dependencies
 
-Twenty direct dependencies, each with its justification as a comment in
+Twenty-one direct dependencies, each with its justification as a comment in
 [`Cargo.toml`](../Cargo.toml). Licenses were read from each crate's own
 manifest at the locked version.
 
@@ -230,7 +230,7 @@ manifest at the locked version.
 | `sha2` | Transcript digest in the clarification workflow | MIT or Apache-2.0 |
 | `lbug` (LadybugDB) | Embedded property graph with Cypher | MIT |
 | `tree-sitter` | Parser runtime | MIT |
-| `tree-sitter-rust`, `-python`, `-typescript`, `-java`, `-kotlin-ng`, `-swift`, `-objc`, `-c`, `-cpp`, `-go`, `-ruby` | Language grammars (11) | MIT |
+| `tree-sitter-rust`, `-python`, `-typescript`, `-java`, `-kotlin-ng`, `-swift`, `-objc`, `-c`, `-cpp`, `-go`, `-ruby`, `-c-sharp` | Language grammars (12) | MIT |
 | `tantivy` | BM25 text search | MIT |
 | `zstd` | Compression of the team-shared graph snapshot | BSD-3-Clause |
 | `tar` | Archive of the graph directory for the snapshot | MIT or Apache-2.0 |
