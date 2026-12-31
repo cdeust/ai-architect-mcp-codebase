@@ -1,0 +1,9 @@
+name = "cobol-small"
+language = "cobol"
+path = "./src"
+description = "Small COBOL application, hand-authored: the loans of a library. Fixed and free format, two copybooks, a nested program, several programs in one file, sections, PERFORM THRU, GO TO, CALL of a literal and of an item, ENTRY, CICS, SQL and a job."
+
+# What COBOL has and the server does not read yet, the records and their fields (q1, q11), stays in the mean and scores 0.
+[not_in_language]
+q2 = "The programs have no interface: COBOL has one only in its object-oriented part, which this corpus does not use."
+q6 = "Same as q2: nothing implements an interface."

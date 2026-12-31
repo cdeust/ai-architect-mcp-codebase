@@ -1,0 +1,27 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. REPORTER.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  WS-LINE                PIC X(40).
+       01  WS-EDITED              PIC Z(6)9.99.
+       LINKAGE SECTION.
+       01  LK-TOTAL               PIC S9(7)V99 COMP-3.
+       PROCEDURE DIVISION USING LK-TOTAL.
+       MAIN-LINE SECTION.
+       START-IT.
+           PERFORM HEADING-LINES.
+           PERFORM WRITE-IT OF TOTAL-LINES.
+           GOBACK.
+       HEADING-LINES SECTION.
+       BUILD-IT.
+           MOVE 'LATE LOANS' TO WS-LINE.
+           PERFORM WRITE-IT.
+           GO TO LEAVE-IT.
+       WRITE-IT.
+           DISPLAY WS-LINE.
+       LEAVE-IT.
+           EXIT.
+       TOTAL-LINES SECTION.
+       WRITE-IT.
+           MOVE LK-TOTAL TO WS-EDITED.
+           DISPLAY 'TOTAL ' WS-EDITED.

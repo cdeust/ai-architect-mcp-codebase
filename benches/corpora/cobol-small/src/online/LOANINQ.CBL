@@ -1,0 +1,31 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. LOANINQ.
+      *    THE TRANSACTION THAT SHOWS ONE LOAN.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+           COPY LOANREC REPLACING ==:TAG:== BY ==WS==.
+       01  WS-CICS-STATUS         PIC XX VALUE SPACES.
+           EXEC SQL INCLUDE SQLCA END-EXEC.
+       PROCEDURE DIVISION.
+       A000-START.
+           EXEC CICS HANDLE CONDITION
+                NOTFND(Z100-NOT-FOUND)
+           END-EXEC.
+           EXEC CICS RECEIVE INTO(WS-LOAN-ID) END-EXEC.
+           PERFORM B000-SELECT.
+           EXEC CICS LINK PROGRAM('FEECALC')
+                COMMAREA(WS-DAYS-LATE)
+           END-EXEC.
+           EXEC CICS RETURN END-EXEC.
+       B000-SELECT.
+           EXEC SQL
+                SELECT DAYS_LATE INTO :WS-DAYS-LATE
+                  FROM LOANS WHERE LOAN_ID = :WS-LOAN-ID
+           END-EXEC.
+           IF SQLCODE NOT = ZERO
+               GO TO INQUIRY-FAILED
+           END-IF.
+       Z100-NOT-FOUND.
+           EXEC CICS RETURN END-EXEC.
+           COPY ERRPARA REPLACING ==:TAG:== BY ==INQUIRY==
+                                  ==:STATUS:== BY ==WS-CICS-STATUS==.

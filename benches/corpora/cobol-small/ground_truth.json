@@ -1,0 +1,503 @@
+{
+  "corpus": "cobol-small",
+  "language": "cobol",
+  "version": "1",
+  "_comment": "Hand labels, written from the sources before the server read them. The sources are written for this corpus and compile with GnuCOBOL, but for the CICS and SQL program. An id is `<file>::<PROGRAM>::<SECTION>::<PARAGRAPH>`, in capitals.",
+  "labels": [
+    {
+      "query_id": "q3",
+      "input": {
+        "query": "LOANINQ",
+        "label_filter": "Function"
+      },
+      "expected": {
+        "qualified_name": "online/LOANINQ.CBL::LOANINQ"
+      }
+    },
+    {
+      "query_id": "q3",
+      "input": {
+        "query": "REPORTER",
+        "label_filter": "Function"
+      },
+      "expected": {
+        "qualified_name": "batch/REPORTER.cbl::REPORTER"
+      }
+    },
+    {
+      "query_id": "q3",
+      "input": {
+        "query": "DAYCOUNT",
+        "label_filter": "Function"
+      },
+      "expected": {
+        "qualified_name": "batch/feecalc.cob::DAYCOUNT"
+      }
+    },
+    {
+      "query_id": "q3",
+      "input": {
+        "query": "2100-PRICE",
+        "label_filter": "Function"
+      },
+      "expected": {
+        "qualified_name": "batch/OVERDUE.cbl::OVERDUE::2100-PRICE"
+      }
+    },
+    {
+      "query_id": "q3",
+      "input": {
+        "query": "FEERESET",
+        "label_filter": "Function"
+      },
+      "expected": {
+        "qualified_name": "batch/feecalc.cob::FEECALC::FEERESET"
+      }
+    },
+    {
+      "query_id": "q4",
+      "input": {
+        "qualified_name": "batch/OVERDUE.cbl::OVERDUE::1000-OPEN"
+      },
+      "expected": {
+        "callers": [
+          "batch/OVERDUE.cbl::OVERDUE::0000-MAIN"
+        ]
+      }
+    },
+    {
+      "query_id": "q4",
+      "_note": "No statement names it: PERFORM 2000-READ THRU 2000-READ-EXIT runs it on the way.",
+      "input": {
+        "qualified_name": "batch/OVERDUE.cbl::OVERDUE::2100-PRICE"
+      },
+      "expected": {
+        "callers": [
+          "batch/OVERDUE.cbl::OVERDUE::0000-MAIN"
+        ]
+      }
+    },
+    {
+      "query_id": "q4",
+      "input": {
+        "qualified_name": "batch/OVERDUE.cbl::OVERDUE::2000-READ-EXIT"
+      },
+      "expected": {
+        "callers": [
+          "batch/OVERDUE.cbl::OVERDUE::0000-MAIN",
+          "batch/OVERDUE.cbl::OVERDUE::2000-READ",
+          "batch/OVERDUE.cbl::OVERDUE::2100-PRICE"
+        ]
+      }
+    },
+    {
+      "query_id": "q4",
+      "input": {
+        "qualified_name": "batch/OVERDUE.cbl::OVERDUE::ROUNDUP"
+      },
+      "expected": {
+        "callers": [
+          "batch/OVERDUE.cbl::OVERDUE::2100-PRICE"
+        ]
+      }
+    },
+    {
+      "query_id": "q4",
+      "_note": "LOANINQ runs it as well, by EXEC CICS LINK, which is not a call that the graph records (ADR-0070). It is not in the label: the answer says that callers can be missing.",
+      "input": {
+        "qualified_name": "batch/feecalc.cob::FEECALC"
+      },
+      "expected": {
+        "callers": [
+          "batch/OVERDUE.cbl::OVERDUE::2100-PRICE"
+        ]
+      }
+    },
+    {
+      "query_id": "q4",
+      "input": {
+        "qualified_name": "batch/feecalc.cob::FEECALC::FEERESET"
+      },
+      "expected": {
+        "callers": [
+          "batch/OVERDUE.cbl::OVERDUE::1000-OPEN"
+        ]
+      }
+    },
+    {
+      "query_id": "q4",
+      "input": {
+        "qualified_name": "batch/feecalc.cob::DAYCOUNT"
+      },
+      "expected": {
+        "callers": [
+          "batch/feecalc.cob::FEECALC::START-IT"
+        ]
+      }
+    },
+    {
+      "query_id": "q4",
+      "input": {
+        "qualified_name": "batch/feecalc.cob::DAYCOUNT::AT-LEAST-ONE"
+      },
+      "expected": {
+        "callers": [
+          "batch/feecalc.cob::DAYCOUNT::START-IT"
+        ]
+      }
+    },
+    {
+      "query_id": "q4",
+      "input": {
+        "qualified_name": "batch/REPORTER.cbl::REPORTER::TOTAL-LINES::WRITE-IT"
+      },
+      "expected": {
+        "callers": [
+          "batch/REPORTER.cbl::REPORTER::MAIN-LINE::START-IT"
+        ]
+      }
+    },
+    {
+      "query_id": "q4",
+      "_note": "Two paragraphs have this name. BUILD-IT means the one of its section, and START-IT performs the whole section.",
+      "input": {
+        "qualified_name": "batch/REPORTER.cbl::REPORTER::HEADING-LINES::WRITE-IT"
+      },
+      "expected": {
+        "callers": [
+          "batch/REPORTER.cbl::REPORTER::HEADING-LINES::BUILD-IT",
+          "batch/REPORTER.cbl::REPORTER::MAIN-LINE::START-IT"
+        ]
+      }
+    },
+    {
+      "query_id": "q4",
+      "_note": "LOAN-FAILED in one program and INQUIRY-FAILED in the other.",
+      "input": {
+        "qualified_name": "copybook/ERRPARA.CPY::(TAG)-FAILED"
+      },
+      "expected": {
+        "callers": [
+          "batch/OVERDUE.cbl::OVERDUE::1000-OPEN",
+          "online/LOANINQ.CBL::LOANINQ::B000-SELECT"
+        ]
+      }
+    },
+    {
+      "query_id": "q4",
+      "_note": "EXEC CICS HANDLE CONDITION names it.",
+      "input": {
+        "qualified_name": "online/LOANINQ.CBL::LOANINQ::Z100-NOT-FOUND"
+      },
+      "expected": {
+        "callers": [
+          "online/LOANINQ.CBL::LOANINQ::A000-START"
+        ]
+      }
+    },
+    {
+      "query_id": "q5",
+      "input": {
+        "qualified_name": "batch/OVERDUE.cbl::OVERDUE::0000-MAIN"
+      },
+      "expected": {
+        "callees": [
+          "batch/OVERDUE.cbl::OVERDUE::1000-OPEN",
+          "batch/OVERDUE.cbl::OVERDUE::2000-READ",
+          "batch/OVERDUE.cbl::OVERDUE::2100-PRICE",
+          "batch/OVERDUE.cbl::OVERDUE::2000-READ-EXIT",
+          "batch/OVERDUE.cbl::OVERDUE::9000-CLOSE"
+        ]
+      }
+    },
+    {
+      "query_id": "q5",
+      "input": {
+        "qualified_name": "batch/OVERDUE.cbl::OVERDUE::2100-PRICE"
+      },
+      "expected": {
+        "callees": [
+          "batch/OVERDUE.cbl::OVERDUE::2000-READ-EXIT",
+          "batch/feecalc.cob::FEECALC",
+          "batch/OVERDUE.cbl::OVERDUE::ROUNDUP"
+        ]
+      }
+    },
+    {
+      "query_id": "q5",
+      "input": {
+        "qualified_name": "batch/feecalc.cob::FEECALC::START-IT"
+      },
+      "expected": {
+        "callees": [
+          "batch/feecalc.cob::DAYCOUNT",
+          "batch/feecalc.cob::FEECALC::PRICE-IT"
+        ]
+      }
+    },
+    {
+      "query_id": "q5",
+      "input": {
+        "qualified_name": "online/LOANINQ.CBL::LOANINQ::A000-START"
+      },
+      "expected": {
+        "callees": [
+          "online/LOANINQ.CBL::LOANINQ::Z100-NOT-FOUND",
+          "online/LOANINQ.CBL::LOANINQ::B000-SELECT"
+        ]
+      }
+    },
+    {
+      "query_id": "q5",
+      "input": {
+        "qualified_name": "copybook/ERRPARA.CPY::(TAG)-FAILED"
+      },
+      "expected": {
+        "callees": [
+          "copybook/ERRPARA.CPY::(TAG)-STOPS"
+        ]
+      }
+    },
+    {
+      "query_id": "q7",
+      "input": {
+        "qualified_name": "copybook/LOANREC.cpy"
+      },
+      "expected": {
+        "affected": [
+          "batch/OVERDUE.cbl",
+          "online/LOANINQ.CBL"
+        ]
+      }
+    },
+    {
+      "query_id": "q7",
+      "input": {
+        "qualified_name": "copybook/ERRPARA.CPY"
+      },
+      "expected": {
+        "affected": [
+          "batch/OVERDUE.cbl",
+          "online/LOANINQ.CBL"
+        ]
+      }
+    },
+    {
+      "query_id": "q8",
+      "input": {
+        "query": "MATCH (f:File)-[:Defines_File_Function]->(n:Function) WHERE f.path = 'batch/feecalc.cob' RETURN n.qualified_name"
+      },
+      "expected": {
+        "symbols": [
+          "batch/feecalc.cob::FEECALC",
+          "batch/feecalc.cob::FEECALC::START-IT",
+          "batch/feecalc.cob::FEECALC::PRICE-IT",
+          "batch/feecalc.cob::FEECALC::RESET-IT",
+          "batch/feecalc.cob::FEECALC::FEERESET",
+          "batch/feecalc.cob::DAYCOUNT",
+          "batch/feecalc.cob::DAYCOUNT::START-IT",
+          "batch/feecalc.cob::DAYCOUNT::AT-LEAST-ONE"
+        ]
+      }
+    },
+    {
+      "query_id": "q9",
+      "input": {
+        "query": "MATCH (f:File)-[:Defines_File_Import]->(n:Import) WHERE f.path = 'online/LOANINQ.CBL' RETURN n.path"
+      },
+      "expected": {
+        "imports": [
+          "LOANREC",
+          "SQLCA",
+          "ERRPARA"
+        ]
+      }
+    },
+    {
+      "query_id": "q10",
+      "input": {
+        "qualified_name": "batch/OVERDUE.cbl::OVERDUE"
+      },
+      "expected": {
+        "qualified_name": "batch/OVERDUE.cbl::OVERDUE"
+      }
+    },
+    {
+      "query_id": "q10",
+      "input": {
+        "qualified_name": "batch/feecalc.cob::DAYCOUNT"
+      },
+      "expected": {
+        "qualified_name": "batch/feecalc.cob::DAYCOUNT"
+      }
+    },
+    {
+      "query_id": "q10",
+      "input": {
+        "qualified_name": "online/LOANINQ.CBL::LOANINQ::B000-SELECT"
+      },
+      "expected": {
+        "qualified_name": "online/LOANINQ.CBL::LOANINQ::B000-SELECT"
+      }
+    },
+    {
+      "query_id": "q14",
+      "_note": "IBM brings SQLCA: no file of the repository holds it.",
+      "input": {
+        "query": "MATCH (n:Import) WHERE n.is_resolved = false RETURN n.path"
+      },
+      "expected": {
+        "unresolved": [
+          "SQLCA"
+        ]
+      }
+    },
+    {
+      "query_id": "q14",
+      "_note": "CALL WS-REPORT-PROGRAM names an item. Its value is REPORTER, but a program can change it: the site stays open.",
+      "input": {
+        "query": "MATCH (s:CallSite) WHERE s.is_resolved = false RETURN s.callee_name"
+      },
+      "expected": {
+        "unresolved": [
+          "WS-REPORT-PROGRAM"
+        ]
+      }
+    },
+    {
+      "query_id": "q12",
+      "_note": "One concern a file: the batch, the fee, the report and the transaction. ROUNDUP, a nested program of one call, and the paragraphs of the copybook, which two programs hold, are left out.",
+      "input": {},
+      "expected": {
+        "partition": [
+          {
+            "qn": "batch/OVERDUE.cbl::OVERDUE",
+            "cluster": 1
+          },
+          {
+            "qn": "batch/OVERDUE.cbl::OVERDUE::0000-MAIN",
+            "cluster": 1
+          },
+          {
+            "qn": "batch/OVERDUE.cbl::OVERDUE::1000-OPEN",
+            "cluster": 1
+          },
+          {
+            "qn": "batch/OVERDUE.cbl::OVERDUE::2000-READ",
+            "cluster": 1
+          },
+          {
+            "qn": "batch/OVERDUE.cbl::OVERDUE::2100-PRICE",
+            "cluster": 1
+          },
+          {
+            "qn": "batch/OVERDUE.cbl::OVERDUE::2000-READ-EXIT",
+            "cluster": 1
+          },
+          {
+            "qn": "batch/OVERDUE.cbl::OVERDUE::9000-CLOSE",
+            "cluster": 1
+          },
+          {
+            "qn": "batch/feecalc.cob::FEECALC",
+            "cluster": 2
+          },
+          {
+            "qn": "batch/feecalc.cob::FEECALC::START-IT",
+            "cluster": 2
+          },
+          {
+            "qn": "batch/feecalc.cob::FEECALC::PRICE-IT",
+            "cluster": 2
+          },
+          {
+            "qn": "batch/feecalc.cob::DAYCOUNT",
+            "cluster": 2
+          },
+          {
+            "qn": "batch/feecalc.cob::DAYCOUNT::START-IT",
+            "cluster": 2
+          },
+          {
+            "qn": "batch/feecalc.cob::DAYCOUNT::AT-LEAST-ONE",
+            "cluster": 2
+          },
+          {
+            "qn": "batch/REPORTER.cbl::REPORTER",
+            "cluster": 3
+          },
+          {
+            "qn": "batch/REPORTER.cbl::REPORTER::MAIN-LINE",
+            "cluster": 3
+          },
+          {
+            "qn": "batch/REPORTER.cbl::REPORTER::MAIN-LINE::START-IT",
+            "cluster": 3
+          },
+          {
+            "qn": "batch/REPORTER.cbl::REPORTER::HEADING-LINES",
+            "cluster": 3
+          },
+          {
+            "qn": "batch/REPORTER.cbl::REPORTER::HEADING-LINES::BUILD-IT",
+            "cluster": 3
+          },
+          {
+            "qn": "batch/REPORTER.cbl::REPORTER::HEADING-LINES::WRITE-IT",
+            "cluster": 3
+          },
+          {
+            "qn": "batch/REPORTER.cbl::REPORTER::HEADING-LINES::LEAVE-IT",
+            "cluster": 3
+          },
+          {
+            "qn": "batch/REPORTER.cbl::REPORTER::TOTAL-LINES",
+            "cluster": 3
+          },
+          {
+            "qn": "batch/REPORTER.cbl::REPORTER::TOTAL-LINES::WRITE-IT",
+            "cluster": 3
+          },
+          {
+            "qn": "online/LOANINQ.CBL::LOANINQ",
+            "cluster": 4
+          },
+          {
+            "qn": "online/LOANINQ.CBL::LOANINQ::A000-START",
+            "cluster": 4
+          },
+          {
+            "qn": "online/LOANINQ.CBL::LOANINQ::B000-SELECT",
+            "cluster": 4
+          },
+          {
+            "qn": "online/LOANINQ.CBL::LOANINQ::Z100-NOT-FOUND",
+            "cluster": 4
+          }
+        ]
+      }
+    },
+    {
+      "query_id": "q13",
+      "input": {
+        "prd_path": "prds/prd_01_valid.md",
+        "affected_symbols_path": "prds/prd_01_valid.affected_symbols.json"
+      },
+      "expected": {
+        "truly_present": []
+      }
+    },
+    {
+      "query_id": "q13",
+      "input": {
+        "prd_path": "prds/prd_02_hallucinated.md",
+        "affected_symbols_path": "prds/prd_02_hallucinated.affected_symbols.json"
+      },
+      "expected": {
+        "truly_present": [
+          "symbol_hallucination"
+        ]
+      }
+    }
+  ]
+}

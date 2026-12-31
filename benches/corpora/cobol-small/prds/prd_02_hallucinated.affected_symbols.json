@@ -1,0 +1,10 @@
+{
+  "affected_symbols": [
+    {
+      "qualified_name": "batch/OVERDUE.cbl::OVERDUE::2200-DISCOUNT",
+      "change_kind": "rename",
+      "rationale": "A paragraph that does not exist."
+    }
+  ],
+  "scope_claims": []
+}
