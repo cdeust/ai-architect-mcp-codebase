@@ -290,6 +290,7 @@
       "modules": {
         "indexer": "walks the repository and stores what the parser finds",
         "parser": "finds the functions, types, calls and imports of a file, one rule book per language",
+        "java_unit": "keeps of a Java file what a compiler reads to bind its calls",
         "language_provider": "how each language names its modules and its entry points",
         "macro_expansion": "the calls that a known macro stands for",
         "compiler_http": "reads the web routes that a compiler has listed",
