@@ -40,6 +40,13 @@ const STEPS: &[Step] = &[
         ("p/Base.java", "package p;\nclass Base extends Root {}\n"),
         ("p/Root.java", "package p;\nclass Root {\n  void hook() {}\n}\n"),
     ],
+    // Lombok writes `hook()` under the settings of a file that comes and goes, beside no edit of a source.
+    &[(
+        "p/Base.java",
+        "package p;\nimport lombok.Getter;\n@Getter class Base extends Root { int hook; }\n",
+    )],
+    &[("p/lombok.config", "lombok.accessors.fluent = true\n")],
+    &[("p/lombok.config", "")],
     // A library that nothing shows, an annotation, a loop over a method of the project.
     &[
         ("p/Base.java", "package p;\nclass Base extends org.lib.Root {}\n"),

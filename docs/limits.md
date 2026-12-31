@@ -191,8 +191,9 @@ call site:
   a grammar, a server page, a source with a syntax error.
 
 A member that Lombok writes has no source, so a call of it stays open, with the
-reason `java_generated_member`. The file `lombok.config` is not read: a call of
-a member that it renames stays open too. A method of an anonymous class has no node. Two
+reason `java_generated_member`. A `lombok.config` that may rename
+accessors makes a call likely at most, where such an accessor could hide the
+method found; a configuration file above the analyzed directory is not seen. A method of an anonymous class has no node. Two
 copies of one class, of which a build replaces one, are not told apart by their
 build files.
 

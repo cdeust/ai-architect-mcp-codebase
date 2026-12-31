@@ -27,6 +27,8 @@ pub(super) struct Ancestry {
     pub(super) all: Vec<(ClassId, Arc<[Ty]>)>,
     /// The supertypes that no source shows: they may declare any member.
     pub(super) outside: Vec<Ty>,
+    /// One of the superclasses is among them. It may have the methods of an interface of the project.
+    pub(super) is_cut: bool,
 }
 
 /// What is computed once for each class.

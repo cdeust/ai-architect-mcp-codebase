@@ -398,3 +398,84 @@ class A {
         ],
     );
 }
+
+/// Lombok then writes `A.size()`, which hides that of the supertype: no answer may be sure of the other one.
+#[test]
+fn an_accessor_that_a_configuration_renames_hides_an_inherited_method() {
+    let sources = |config| {
+        [
+            ("p/lombok.config", config),
+            (
+                "p/q/A.java",
+                "package p.q;
+import lombok.*;
+@Getter class A extends Base implements Sized { int size; int width; int own() { return 1; } }
+class Sub extends A {}
+class Base { int size() { return 1; } }
+interface Sized { default int width() { return 1; } }
+class C { void t(A a, Sub b, Base c) { a.size(); a.width(); b.size(); a.own(); c.size(); } }",
+            ),
+        ]
+    };
+    let doubted = [
+        "7 size -> A.Base.size:5?",
+        "7 width -> A.Sized.width:6?",
+        "7 size -> A.Base.size:5?",
+        "7 own -> A.A.own:3",
+        "7 size -> A.Base.size:5",
+    ];
+    let named = |it: &str| {
+        it.replace("A.Base", "Base")
+            .replace("A.Sized", "Sized")
+            .replace("A.A.", "A.")
+    };
+    let doubted = doubted.map(named).to_vec();
+    assert_eq!(bound(&sources("LOMBOK.accessors.Fluent = true")), doubted);
+    let sure: Vec<String> = doubted.iter().map(|it| it.replace('?', "")).collect();
+    assert_eq!(
+        bound(&sources("lombok.addLombokGeneratedAnnotation = true")),
+        sure
+    );
+}
+
+#[test]
+fn a_class_inherits_the_doubt_of_an_unread_part() {
+    let found = bound(&[(
+        "p/A.java",
+        "package p;
+import lombok.experimental.*;
+class Base { int size() { return 1; } }
+class Middle extends Base { @Delegate Other other; }
+class A extends Middle {}
+class Other { int size() { return 2; } }
+class C { void t(A a) { a.size(); } }",
+    )]);
+    assert_eq!(found, ["7 size -> Base.size:3?"]);
+}
+
+/// The class of the library may have a `width()`, and a class wins over an interface (JLS §8.4.8).
+#[test]
+fn an_unread_superclass_may_have_the_method_of_an_interface() {
+    let found = bound(&[(
+        "p/A.java",
+        "package p;
+import org.lib.*;
+interface Sized { default int width() { return 1; } default int depth() { return 1; } }
+class A extends Lib implements Sized { public int depth() { return 2; } }
+class B extends A {}
+class C implements LibFace, Sized {}
+class D { void t(A a, B b, C c, Sized d) { a.width(); a.depth(); b.width(); b.depth(); c.width(); d.width(); f(B::width); }
+  void f(java.util.function.Function<B, Integer> it) {} }",
+    )]);
+    let expected = [
+        "7 width -> Sized.width:3?",
+        "7 depth -> A.depth:4",
+        "7 width -> Sized.width:3?",
+        "7 depth -> A.depth:4",
+        "7 width -> Sized.width:3",
+        "7 width -> Sized.width:3",
+        "7 f -> D.f:8",
+        "7 width -> Sized.width:3?",
+    ];
+    assert_eq!(found, expected);
+}

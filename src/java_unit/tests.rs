@@ -105,13 +105,14 @@ fn a_type_with_an_error_inside_is_marked() {
 
 #[test]
 fn a_file_that_no_parser_reads_gives_the_names_in_it() {
-    use super::{embeds_java, unread, ANY};
+    use super::{is_kept, unread, ANY};
     let unit = unread(Some("void f(): { builder.addMethod(1, \"x2\"); 3d }"));
     let names: Vec<&str> = unit.mentions.iter().map(AsRef::as_ref).collect();
     let expected = "addMethod builder close f hasNext iterator next void x2";
     assert_eq!(names.join(" "), expected);
     assert_eq!(unread(None).mentions, vec![ANY.into()]);
-    assert!(embeds_java("jj") && embeds_java("jsp") && !embeds_java("md"));
+    assert!(is_kept("a/P.jj") && is_kept("x.jsp") && is_kept("a/lombok.config"));
+    assert!(!is_kept("a/jj") && !is_kept("a.md") && !is_kept("a/web.config"));
 }
 
 /// `members.txt` lists what Lombok 1.18.36 wrote for this source, read with `javap -p` on 31 December 2026. It leaves out

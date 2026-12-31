@@ -228,7 +228,7 @@ impl<'w, 'a> Walk<'w, 'a> {
         // JLS §15.12.3: a type has no instance method to call. This source does not compile as it is.
         let is_static = self.world.method(one.id).mods.has(Mods::STATIC);
         let compiles = fit != Fit::No && (!on.is_type || is_static);
-        let sure = on.sure && choice.sure && compiles;
+        let sure = on.sure && choice.sure && compiles && !one.may_be_hidden;
         self.bind(site, self.target(one.id), sure || away && on.sure);
         let poly = open.result.has_infer();
         let ty = if passed.want.is_some() {

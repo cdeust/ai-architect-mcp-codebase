@@ -26,7 +26,7 @@ mod type_refs;
 mod tests;
 
 pub(crate) use lower::{lower, GraphIds};
-pub(crate) use mentions::{embeds_java, unread, ANY};
+pub(crate) use mentions::{configured_by, is_kept, renames_accessors, unread, ANY};
 pub(crate) use stored::{pack, unpack};
 
 pub(crate) type Name = Box<str>;
@@ -93,6 +93,10 @@ impl Mods {
     pub(crate) const FINAL: Mods = Mods(1 << 9);
     /// It carries an annotation that something outside of the project may read.
     pub(crate) const MARKED: Mods = Mods(1 << 10);
+    /// A type whose accessors Lombok writes.
+    pub(crate) const LOMBOK: Mods = Mods(1 << 11);
+    /// A type whose generated members may have other names than its annotations say.
+    pub(crate) const RENAMED: Mods = Mods(1 << 12);
 
     pub(crate) fn has(self, other: Mods) -> bool {
         self.0 & other.0 != 0

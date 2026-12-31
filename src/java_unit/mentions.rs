@@ -18,8 +18,38 @@ pub(crate) const ANY: &str = "*";
 /// The methods that a statement calls without their names (JLS §14.14.2, §14.20.3).
 const UNNAMED: [&str; 4] = ["iterator", "hasNext", "next", "close"];
 
-pub(crate) fn embeds_java(extension: &str) -> bool {
-    EMBEDDERS.contains(&extension)
+/// The file that gives the annotations of Lombok other defaults, for its directory and those below.
+/// source: projectlombok.org/features/configuration
+const LOMBOK_CONFIG: &str = "lombok.config";
+
+/// The parts of its keys, in small letters, after which Lombok writes an accessor under another name, or none; `import`
+/// brings the keys of a file that is not read.
+const RENAMING: [&str; 6] = [
+    "fluent",
+    "prefix",
+    "capitalization",
+    "javabeansspeccapitalization",
+    "noisprefix",
+    "import",
+];
+
+/// Whether the graph keeps the names in a file that is no Java source.
+pub(crate) fn is_kept(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let extension = name.rsplit_once('.').map(|it| it.1);
+    name == LOMBOK_CONFIG || extension.is_some_and(|it| EMBEDDERS.contains(&it))
+}
+
+/// The directory of a `lombok.config`, with its last `/`.
+pub(crate) fn configured_by(path: &str) -> Option<&str> {
+    let directory = path.strip_suffix(LOMBOK_CONFIG)?;
+    (directory.is_empty() || directory.ends_with('/')).then_some(directory)
+}
+
+/// Whether a `lombok.config` with these names may give an accessor another name than its annotations say.
+pub(crate) fn renames_accessors(names: &[Name]) -> bool {
+    let renames = |it: &Name| **it == *ANY || RENAMING.contains(&&*it.to_lowercase());
+    names.iter().any(renames)
 }
 
 /// The facts of a file that no parser reads: its names alone, or every name when it cannot be read.

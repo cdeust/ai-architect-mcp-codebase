@@ -26,6 +26,8 @@ pub(super) struct Candidate {
     pub(super) result: Ty,
     pub(super) bounds: Vec<Vec<Ty>>,
     pub(super) varargs: bool,
+    /// A nearer class, which was not read in full, may override or hide it (JLS §8.4.8).
+    pub(super) may_be_hidden: bool,
 }
 
 #[derive(Debug, Default)]
@@ -234,8 +236,10 @@ impl World<'_> {
         let mut found = Candidates::default();
         for it in list {
             let more = self.methods(it, asked);
+            let may_be_hidden = found.open;
             found.open |= more.open;
-            for it in more.list {
+            for mut it in more.list {
+                it.may_be_hidden |= may_be_hidden;
                 if !found.list.iter().any(|other| self.overrides(other, &it)) {
                     found.list.push(it);
                 }
@@ -244,16 +248,30 @@ impl World<'_> {
         found
     }
 
+    /// Whether a class may have a method of this name that no source shows. Lombok writes none beside one of the same name.
+    fn may_hide(&self, class: ClassId, name: &str) -> bool {
+        let decl = self.decl(class);
+        let is_written =
+            |it: &crate::java_unit::Method| *it.name == *name && !it.mods.has(Mods::GENERATED);
+        decl.mods.has(Mods::BROKEN)
+            || decl.mods.has(Mods::RENAMED) && !decl.methods.iter().any(is_written)
+    }
+
     fn class_methods(&self, class: ClassId, args: &Arc<[Ty]>, asked: Asked) -> Candidates {
         let ancestry = self.ancestry(class);
         let of_class_alone = asked.name == CONSTRUCTOR;
         let mut found = Candidates {
             list: Vec::new(),
-            open: !of_class_alone && !ancestry.outside.is_empty()
-                || self.decl(class).mods.has(Mods::BROKEN),
+            open: if of_class_alone {
+                self.decl(class).mods.has(Mods::BROKEN)
+            } else {
+                let mut all = ancestry.all.iter();
+                !ancestry.outside.is_empty() || all.any(|it| self.may_hide(it.0, asked.name))
+            },
         };
         let mut seen: Option<Arc<[Ty]>> = None;
         let is_raw = self.is_raw(class, args);
+        let mut is_hidden = false;
         for (id, its) in &ancestry.all {
             if of_class_alone && *id != class {
                 break;
@@ -271,10 +289,12 @@ impl World<'_> {
                     it.result = self.erased(&it.result);
                     it.bounds.clear();
                 }
+                it.may_be_hidden = is_hidden || ancestry.is_cut && self.is_interface(*id);
                 if !found.list.iter().any(|other| self.overrides(other, &it)) {
                     found.list.push(it);
                 }
             }
+            is_hidden |= self.may_hide(*id, asked.name);
         }
         found
     }
@@ -298,6 +318,7 @@ impl World<'_> {
             result: through(&signature.result),
             bounds: bounds.map(|it| it.iter().map(through).collect()).collect(),
             varargs: self.decl(id).methods[index].mods.has(Mods::VARARGS),
+            may_be_hidden: false,
         })
     }
 

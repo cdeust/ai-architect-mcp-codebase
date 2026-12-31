@@ -57,6 +57,13 @@ fn resolved(sources: &[(&str, &str)]) -> (JavaTypes, Vec<Site>, HashMap<String, 
     let mut files = Vec::new();
     let (mut sites, mut nodes) = (Vec::new(), HashMap::new());
     for (path, text) in sources {
+        if crate::java_unit::is_kept(path) {
+            files.push(File {
+                path: path.to_string(),
+                unit: crate::java_unit::unread(Some(text)),
+            });
+            continue;
+        }
         let indexed = parse_file_for_index(text, path, Language::Java).expect("the case parses");
         for it in indexed.parsed.nodes {
             if it.label == "CallSite" {
@@ -90,8 +97,10 @@ fn check(source: &str, expected: &[&str]) {
 }
 
 /// The methods that `javac` 21 calls in these sources, as `javap -c -l -p` shows them line by line. Each list was compared
-/// with that output on 31 December 2026. The bytecode has besides them what the compiler writes itself, such as the
-/// `finally` block at each way out or the accessors of a record pattern. A class of a method body has no node.
+/// with that output on 31 December 2026: the descriptor of each call against the line of the declaration that has it, and
+/// no two overloads share a line. The lists differ from the bytecode in this: a default constructor is the line of its
+/// class; what the compiler writes itself is left out, such as the `finally` block at each way out or the accessors of a
+/// record pattern; a class of a method body has no node; a call through `this` in such a class names the superclass.
 #[test]
 fn a_case_is_bound_as_the_compiler_binds_it() {
     let cases = [

@@ -21,6 +21,7 @@ impl World<'_> {
         const NONE: Ancestry = Ancestry {
             all: Vec::new(),
             outside: Vec::new(),
+            is_cut: false,
         };
         static EMPTY: Ancestry = NONE;
         if let Some(found) = self.facts[class.0 as usize].ancestry.get() {
@@ -124,18 +125,26 @@ fn merge(world: &World, class: ClassId, direct: &[Ty]) -> Ancestry {
     let mut found = Ancestry {
         all: vec![(class, own)],
         outside: Vec::new(),
+        is_cut: false,
     };
+    let decl = world.decl(class);
+    // An interface extends no class.
+    let of_class = matches!(decl.kind, TypeKind::Class | TypeKind::Anonymous);
+    let superclasses = if of_class { decl.extends.len() } else { 0 };
     let mut interfaces = Vec::new();
-    for it in direct {
+    for (index, it) in direct.iter().enumerate() {
         let Ty::Class(id, args) = it else {
             found.outside.push(it.clone());
+            found.is_cut |= index < superclasses;
             continue;
         };
         let above = world.facts[id.0 as usize].ancestry.get();
         let Some(above) = above else {
             found.outside.push(Ty::Unknown);
+            found.is_cut |= index < superclasses;
             continue;
         };
+        found.is_cut |= above.is_cut;
         let raw = args.is_empty() && !world.decl(*id).params.is_empty();
         for (ancestor, its) in &above.all {
             let its: Arc<[Ty]> = if raw {

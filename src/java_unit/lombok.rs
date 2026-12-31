@@ -108,6 +108,11 @@ pub(super) fn apply(lower: &mut Lower, id: TypeId, node: Node) {
         let mods = &mut lower.unit.types[id as usize].mods;
         *mods = mods.with(Mods::BROKEN);
     }
+    let writes = |it: &Annotations| it.any(&["Getter", "Setter", "Data", "Value", "With"]);
+    if writes(&marks) || read.iter().any(|it| writes(&it.marks)) {
+        let mods = &mut lower.unit.types[id as usize].mods;
+        *mods = mods.with(Mods::LOMBOK);
+    }
     if lower.unit.types[id as usize].kind != TypeKind::Record {
         accessors(lower, id, &marks, &read);
         constructors(lower, id, &marks, &read);

@@ -129,11 +129,9 @@ impl<'a> Walk<'_, 'a> {
         };
         let one = &found.all.list[choice.index];
         let away = self.is_away(&found.all, self.unread(&found.on.ty).as_ref());
-        self.bind(
-            it.site,
-            self.target(one.id),
-            (choice.sure || away) && found.on.sure,
-        );
+        let sure = choice.sure && !one.may_be_hidden;
+        let proved = (sure || away) && found.on.sure;
+        self.bind(it.site, self.target(one.id), proved);
         if is_new {
             return self.new_type(&found);
         }
@@ -147,7 +145,7 @@ impl<'a> Walk<'_, 'a> {
         let ty = self.world.opened(open.relation.concluded(&open.result));
         Value {
             ty: self.localized(ty),
-            sure: choice.sure && found.on.sure,
+            sure: sure && found.on.sure,
             poly: false,
         }
     }

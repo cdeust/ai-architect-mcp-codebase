@@ -72,10 +72,31 @@ pub(super) struct JavaTypes {
 
 /// The names that the parts which were not read may call. The files with nothing but such names leave the list.
 fn mentions_of(files: &mut Vec<File>) -> HashSet<Name> {
+    mark_renamed(files);
     let names = files.iter_mut().flat_map(|it| take(&mut it.unit.mentions));
     let names = names.collect();
     files.retain(|it| it.path.ends_with(".java"));
     names
+}
+
+/// Marks each type below a `lombok.config` whose accessors may have other names. The file then leaves the list: it names
+/// settings, and calls nothing.
+fn mark_renamed(files: &mut Vec<File>) {
+    let mut directories: Vec<String> = Vec::new();
+    files.retain(|it| {
+        let directory = crate::java_unit::configured_by(&it.path);
+        let renames = crate::java_unit::renames_accessors(&it.unit.mentions);
+        directories.extend(directory.filter(|_| renames).map(str::to_owned));
+        directory.is_none()
+    });
+    let is_below = |it: &&mut File| directories.iter().any(|on| it.path.starts_with(on));
+    for file in files.iter_mut().filter(is_below) {
+        // A generated type is a builder, whose methods have the names of the same fields.
+        let written = Mods::LOMBOK.with(Mods::GENERATED);
+        for decl in &mut file.unit.types {
+            decl.mods = decl.mods.when(decl.mods.has(written), Mods::RENAMED);
+        }
+    }
 }
 
 impl JavaTypes {

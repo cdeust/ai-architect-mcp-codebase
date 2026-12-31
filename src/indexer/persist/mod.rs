@@ -166,14 +166,10 @@ impl FileScope {
     }
 }
 
-/// Keeps the names in a file that holds Java and that no parser reads (ADR-0067). No gap is recorded: the absence of a
+/// Keeps the names in a file that no parser reads and that says something of the Java around it (ADR-0067). No gap is recorded: the absence of a
 /// parser is a declared limit, and the names say which answers it touches.
-fn index_unread_java(
-    batch: &mut SymbolBatch,
-    abs_path: &Path,
-    (rel_path, ext): (&str, &str),
-) -> ParseOutcome {
-    if !crate::java_unit::embeds_java(ext) {
+fn index_unread_java(batch: &mut SymbolBatch, abs_path: &Path, rel_path: &str) -> ParseOutcome {
+    if !crate::java_unit::is_kept(rel_path) {
         return ParseOutcome::Indexed;
     }
     let text = match source_text::read_mended(abs_path) {
@@ -207,7 +203,7 @@ pub(super) fn index_single_file(
     let ext = abs_path.extension().and_then(|e| e.to_str()).unwrap_or("");
     let lang = match Language::from_extension(ext) {
         Some(l) => l,
-        None => return index_unread_java(batch, abs_path, (rel_path, ext)),
+        None => return index_unread_java(batch, abs_path, rel_path),
     };
     // source: H2 fix — per-file parse cap, 1 MB is sufficient for all real code.
     let read = if lang == Language::Java {
