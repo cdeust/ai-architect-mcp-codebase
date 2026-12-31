@@ -17,6 +17,7 @@ mod calls;
 mod cfg_select;
 mod cfg_twins;
 pub(crate) mod cfg_verdict;
+mod cobol;
 mod edge_buffer;
 mod extends;
 mod implements;
@@ -226,7 +227,16 @@ fn build_symbol_index(store: &GraphStore) -> Result<SymbolIndex, String> {
         } else {
             "qualified_name"
         };
-        let cypher = format!("MATCH (n:{label}) RETURN n.id, n.name, n.{qn_col}");
+        // ADR-0070: a COBOL label is of its program, and no other language names a COBOL program by a call.
+        let held = match *label {
+            // A row without a language stays: comparing it gives neither true nor false.
+            "Function" => {
+                let cobol = crate::graph_store::cypher_str(cobol::LANGUAGE);
+                format!("WHERE n.language IS NULL OR n.language <> {cobol}")
+            }
+            _ => String::new(),
+        };
+        let cypher = format!("MATCH (n:{label}) {held} RETURN n.id, n.name, n.{qn_col}");
         for row in &store.held_rows(&cypher, Vec::new())? {
             let entry = SymbolEntry {
                 id: row[0].clone(),

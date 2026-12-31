@@ -30,6 +30,8 @@ mod cfg_twin_survivor_353;
 mod cfg_twins_353;
 mod cfg_twins_lsp_366;
 mod cfg_twins_stdio_353;
+mod cobol_boundary;
+mod cobol_resolution;
 mod code_context_graph_354;
 mod code_context_stdio_354;
 mod codebase_brief_stdio;

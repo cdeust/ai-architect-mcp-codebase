@@ -105,6 +105,7 @@ pub(super) fn static_call_methods() -> Vec<&'static str> {
         Evidence::CfgSelected,
         Evidence::StaticTypes,
         Evidence::PartialTypes,
+        Evidence::RunThrough,
     ]
     .into_iter()
     .map(resolution_label)
