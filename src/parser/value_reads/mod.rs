@@ -5,22 +5,30 @@
 //! in a table (`{"x": handler}`), as an argument (`register(handler)`), in an assignment, behind a dot
 //! (`self.on_close`), or as a string given to a function that looks a member up by its name. This module collects these
 //! names, one set for each file. `get_impact` does not say `exact` of a function whose name is in one of them.
+//! An alias that an import gives is the name that it stands for.
 //!
 //! A name bound inside the function that reads it (a parameter, a local variable) is not collected there: it is another
-//! thing. What stays out: the text of a macro definition, a name that the program computes, and a name that only a
-//! macro which nobody expands turns into a call. `docs/limits.md` tells it to the reader.
+//! thing. A macro of Rust that the file defines may be expanded anywhere, so what its text names is read, called or
+//! not. What stays out: the text of a macro of C, a name that the program computes or that a macro builds, and a name
+//! that another file gives to an export. `docs/limits.md` tells it to the reader.
 //!
 //! The walk is the same for every language; `grammars` has one row of data for each.
 
+mod c_family;
 mod grammars;
+mod lookups;
+mod names;
+mod renames;
 mod rust_tokens;
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use tree_sitter::Node;
 
 use super::Language;
 use grammars::{ValueGrammar, Where};
+use names::Name;
+pub(crate) use names::SWIFT_ONLY;
 
 /// What a node is to the names in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,6 +49,12 @@ pub(super) enum Role {
     Taken,
     /// A string there is the name of a member (`a["b"]`).
     Named,
+    /// Read before the names that its siblings bind, wherever it stands (the value of `let a = a`).
+    Before,
+    /// Read in the scope around the one that it stands in (the default of a parameter of Python).
+    Outside,
+    /// Says that a name of the scope is one of the scopes around it (`global a`).
+    Free,
     /// The name of an element of markup, which is a function unless it starts in lower case (`<Page>`, `<div>`).
     Tag,
 }
@@ -52,50 +66,35 @@ pub(crate) fn value_reads(language: Language, source: &str, root: Node) -> BTree
         grammar: grammars::grammar(language),
         scopes: Vec::new(),
         found: BTreeSet::new(),
+        renames: HashMap::new(),
+        in_macro: false,
     };
     walk.visit(root, Role::Read);
+    walk.add_imported_names();
     let spelled = walk.found.into_iter().flat_map(Name::spelled);
     // One line for each name where the graph keeps them.
     let is_name = |name: &String| !name.is_empty() && !name.contains(char::is_whitespace);
     spelled.filter(is_name).collect()
 }
 
-/// A name that is read, by how it is written.
-#[derive(PartialEq, Eq, PartialOrd, Ord)]
-enum Name {
-    /// Alone: a function, or what the scope binds.
-    Bare(String),
-    /// Alone, where a method can be named without its object.
-    BareOrMember(String),
-    /// Behind the dot of a value or of a module.
-    Member(String),
-    /// After the segment of a path.
-    Path(String, String),
-}
-
-impl Name {
-    fn spelled(self) -> Vec<String> {
-        match self {
-            Name::Bare(name) => vec![name],
-            Name::BareOrMember(name) => vec![format!(".{name}"), name],
-            Name::Member(name) => vec![format!(".{name}")],
-            Name::Path(owner, name) => vec![format!("{owner}::{name}")],
-        }
-    }
-
-    fn is_bound_in(&self, scope: &Scope) -> bool {
-        match self {
-            Name::Bare(name) | Name::BareOrMember(name) => scope.bound.contains(name),
-            Name::Member(_) | Name::Path(..) => false,
-        }
-    }
+/// Whether `child` stands after `token`, but for type arguments (`A::<String>of`), a brace and comments.
+fn comes_after(child: Node, token: &str) -> bool {
+    let mut before = std::iter::successors(child.prev_sibling(), Node::prev_sibling);
+    let before = before.find(|c| !matches!(c.kind(), "type_arguments" | "{") && !c.is_extra());
+    before.is_some_and(|c| c.kind() == token)
 }
 
 /// What a function binds and reads. A class body binds nothing that a function in it sees by its bare name.
 #[derive(Default)]
 struct Scope {
     is_class: bool,
+    /// Its functions name the methods of a class without an object.
+    is_of_a_class: bool,
+    /// The function sees no variable of the scopes around it.
+    is_closed: bool,
     bound: HashSet<String>,
+    free: HashSet<String>,
+    /// Kept until the scope closes, where a name is bound in all of the scope that binds it.
     read: BTreeSet<Name>,
 }
 
@@ -104,6 +103,10 @@ struct Walk<'a> {
     grammar: &'static ValueGrammar,
     scopes: Vec<Scope>,
     found: BTreeSet<Name>,
+    /// The name of each alias that an import gives.
+    renames: HashMap<String, String>,
+    /// The walk stands in the definition of a macro of Rust.
+    in_macro: bool,
 }
 
 impl<'a> Walk<'a> {
@@ -115,8 +118,11 @@ impl<'a> Walk<'a> {
     /// for every walk of the parser.
     fn visit(&mut self, node: Node, role: Role) {
         let kind = node.kind();
-        if role == Role::Skip || self.grammar.skipped.contains(&kind) {
+        if role == Role::Skip {
             return;
+        }
+        if self.grammar.skipped.contains(&kind) {
+            return self.renamed_in(node);
         }
         if self.grammar.decorators.contains(&kind) {
             self.decorated(node);
@@ -133,23 +139,50 @@ impl<'a> Walk<'a> {
         if self.grammar.references.contains(&kind) {
             self.constructor(node);
         }
+        if kind == rust_tokens::MACRO_DEFINITION {
+            self.in_macro = true;
+            self.children(node, role);
+            self.in_macro = false;
+            return;
+        }
         let is_class = self.grammar.classes.contains(&kind);
         let is_scope = is_class || self.grammar.scopes.contains(&kind);
         if is_scope {
             self.scopes.push(Scope {
                 is_class,
+                is_of_a_class: is_class || self.is_defined_outside(node),
+                is_closed: self.grammar.closed_scopes.contains(&kind),
                 ..Scope::default()
             });
         }
         self.looked_up_by_name(node);
-        let mut cursor = node.walk();
-        for (index, child) in node.children(&mut cursor).enumerate() {
-            if child.is_named() {
-                self.visit(child, self.role_of(node, (index, child), role));
-            }
-        }
+        self.children(node, role);
         if is_scope {
             self.close_scope();
+        }
+    }
+
+    fn children(&mut self, node: Node, role: Role) {
+        let mut cursor = node.walk();
+        let named = node.children(&mut cursor).enumerate();
+        let named = named.filter(|(_, child)| child.is_named());
+        let children: Vec<(Node, Role)> = named
+            .map(|(index, child)| (child, self.role_of(node, (index, child), role)))
+            .collect();
+        let (before, after): (Vec<_>, Vec<_>) = children
+            .into_iter()
+            .partition(|(_, role)| *role == Role::Before);
+        for (child, _) in before {
+            self.visit(child, Role::Read);
+        }
+        for (child, role) in after {
+            if role == Role::Outside {
+                let inner = self.scopes.pop();
+                self.visit(child, Role::Read);
+                self.scopes.extend(inner);
+            } else {
+                self.visit(child, role);
+            }
         }
     }
 
@@ -161,7 +194,12 @@ impl<'a> Walk<'a> {
             Where::Field(name) => field == Some(name),
             Where::Leaf => child.child_count() == 0,
             Where::First => parent.named_child(0).is_some_and(|c| c.id() == child.id()),
-            Where::After(token) => child.prev_sibling().is_some_and(|c| c.kind() == token),
+            Where::After(token) => comes_after(child, token),
+            Where::Leading(name) => {
+                let kind = parent.kind();
+                let mut earlier = std::iter::successors(parent.prev_sibling(), Node::prev_sibling);
+                field == Some(name) && earlier.all(|sibling| sibling.kind() != kind)
+            }
         };
         let mut rows = self.grammar.roles.iter().copied().flatten();
         let row = rows.find(|(kind, place, _)| *kind == parent.kind() && is_there(place));
@@ -198,6 +236,11 @@ impl<'a> Walk<'a> {
                     scope.bound.insert(text.to_string());
                 }
             }
+            Role::Free => {
+                if let Some(scope) = self.scopes.last_mut() {
+                    scope.free.insert(text.to_string());
+                }
+            }
             Role::Read | Role::Named if is_name && self.grammar.reads_bare_names => self.bare(text),
             Role::Member | Role::Taken if !is_string => self.member(node),
             Role::Tag if is_name && !text.starts_with(char::is_lowercase) => self.bare(text),
@@ -216,17 +259,33 @@ impl<'a> Walk<'a> {
 
     /// A name alone. In the body of a class, or where a method is called without its object, it can be a method too.
     fn bare(&mut self, name: &str) {
-        let in_class = self.scopes.last().is_some_and(|scope| scope.is_class);
+        let in_class = match self.grammar.class_names_its_methods {
+            true => self.scopes.iter().any(|scope| scope.is_of_a_class),
+            false => self.scopes.last().is_some_and(|scope| scope.is_class),
+        };
         self.record(match self.grammar.bare_is_member || in_class {
             true => Name::BareOrMember(name.to_string()),
             false => Name::Bare(name.to_string()),
         });
     }
 
+    /// `void K::run() { .. }`: a function of a class whose body stands elsewhere.
+    fn is_defined_outside(&self, node: Node) -> bool {
+        let declarator = node.child_by_field_name("declarator");
+        self.grammar.class_names_its_methods
+            && declarator.is_some_and(|d| {
+                let name = self.text(d).split('(').next();
+                name.is_some_and(|name| name.contains("::"))
+            })
+    }
+
     /// A name that is itself a value: `:save` in Ruby, `@selector(save:)` in Objective-C.
     fn symbol(&mut self, node: Node) {
         let text = self.text(node);
-        let name = text.strip_prefix("@selector(").unwrap_or(text);
+        if let Some(selector) = text.strip_prefix("@selector(") {
+            return self.looked_up(selector.trim_end_matches(')'));
+        }
+        let name = text;
         let is_part = |c: char| c == '_' || c.is_alphanumeric();
         let name = name.trim_start_matches(|c| !is_part(c));
         let end = name.find(|c| !is_part(c) && !matches!(c, '?' | '!' | '='));
@@ -235,9 +294,14 @@ impl<'a> Walk<'a> {
 
     /// `Box<A>::new`: a constructor has the name of its type.
     fn constructor(&mut self, reference: Node) {
-        let Some(path) = self.text(reference).strip_suffix("::new") else {
+        let last = reference.child(reference.child_count().saturating_sub(1));
+        let (Some(last), Some(of)) = (last, reference.named_child(0)) else {
             return;
         };
+        if last.kind() != "new" {
+            return;
+        }
+        let path = self.text(of);
         let path = path.split('<').next().unwrap_or(path);
         let name = path.rsplit('.').next().unwrap_or(path);
         self.record(Name::Member(name.to_string()));
@@ -277,50 +341,6 @@ impl<'a> Walk<'a> {
         owner.chars().all(is_name).then_some(owner)
     }
 
-    /// `getattr(o, "m")`: the strings given to a function that finds a member by its name.
-    fn looked_up_by_name(&mut self, call: Node) {
-        if self.grammar.finders.is_empty() {
-            return;
-        }
-        let rows = self.grammar.roles.iter().copied().flatten();
-        let mut callee = rows.filter_map(|(kind, place, role)| match place {
-            Where::Field(field) if *kind == call.kind() && *role == Role::Callee => {
-                call.child_by_field_name(field)
-            }
-            Where::First if *kind == call.kind() && *role == Role::Callee => call.named_child(0),
-            _ => None,
-        });
-        let Some(callee) = callee.next() else {
-            return;
-        };
-        let spelled = self.text(callee);
-        let name = spelled.rsplit(|c: char| c != '_' && !c.is_alphanumeric());
-        if !name
-            .take(1)
-            .any(|name| self.grammar.finders.contains(&name))
-        {
-            return;
-        }
-        let mut cursor = call.walk();
-        for part in call.children(&mut cursor).filter(|c| *c != callee) {
-            // The arguments, then an argument, then the parts of its string.
-            self.strings_below(part, 3);
-        }
-    }
-
-    fn strings_below(&mut self, node: Node, levels: usize) {
-        if self.grammar.strings.contains(&node.kind()) {
-            return self.both(self.text(node));
-        }
-        if levels == 0 {
-            return;
-        }
-        let mut cursor = node.walk();
-        for child in node.named_children(&mut cursor) {
-            self.strings_below(child, levels - 1);
-        }
-    }
-
     /// A name given as a string or a symbol, that of a function or of a method.
     fn both(&mut self, name: &str) {
         self.record(Name::Bare(name.to_string()));
@@ -332,10 +352,29 @@ impl<'a> Walk<'a> {
         {
             return;
         }
+        if self.grammar.binds_in_order {
+            if !self.is_bound_here(&name) {
+                self.found.insert(name);
+            }
+            return;
+        }
         match self.scopes.last_mut() {
             Some(scope) => scope.read.insert(name),
             None => self.found.insert(name),
         };
+    }
+
+    /// Whether a variable of the name is already bound where the walk stands.
+    fn is_bound_here(&self, name: &Name) -> bool {
+        for scope in self.scopes.iter().rev() {
+            if name.is_bound_in(scope) {
+                return true;
+            }
+            if scope.is_closed {
+                return false;
+            }
+        }
+        false
     }
 
     /// Hands what a scope reads to the one around it, without the names that it binds itself.
@@ -345,7 +384,9 @@ impl<'a> Walk<'a> {
         };
         let read = std::mem::take(&mut scope.read);
         for name in read {
-            if scope.is_class || !name.is_bound_in(&scope) {
+            if name.is_free_in(&scope) {
+                self.found.insert(name);
+            } else if scope.is_class || !name.is_bound_in(&scope) {
                 self.record(name);
             }
         }

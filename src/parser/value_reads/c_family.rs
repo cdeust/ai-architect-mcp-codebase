@@ -1,0 +1,103 @@
+//! The rows of `grammars` for C, C++ and Objective-C.
+
+use super::grammars::{Names::At, Row, ValueGrammar, Where, NOTHING};
+use super::Role::{Before, Bind, Callee, Member, Name, Read, Skip};
+use Where::{Any, Field, First, Leaf};
+
+/// What C, C++ and Objective-C have in common.
+const C_ROLES: &[Row] = &[
+    ("call_expression", Field("function"), Callee),
+    ("function_definition", Field("declarator"), Name),
+    ("function_declarator", Field("parameters"), Read),
+    // `void f(void);` in a body declares the function of the file, and no variable.
+    ("function_declarator", Leaf, Skip),
+    ("array_declarator", Field("size"), Read),
+    ("init_declarator", Field("value"), Read),
+    ("init_declarator", Field("declarator"), Bind),
+    ("declaration", Field("declarator"), Bind),
+    ("parameter_declaration", Field("declarator"), Bind),
+    ("assignment_expression", Field("left"), Name),
+    ("enumerator", Field("name"), Skip),
+    ("preproc_def", Field("name"), Skip),
+    ("preproc_function_def", Any, Skip),
+    ("preproc_ifdef", Field("name"), Skip),
+    ("preproc_if", Field("condition"), Skip),
+    ("preproc_elif", Field("condition"), Skip),
+    ("initializer_pair", Field("designator"), Skip),
+    ("sizeof_expression", Any, Skip),
+];
+
+pub(super) static C: ValueGrammar = ValueGrammar {
+    strings: &["string_content"],
+    finders: &[("dlsym", At(1)), ("GetProcAddress", At(1))],
+    scopes: &["function_definition", "compound_statement", "for_statement"],
+    // source: ISO/IEC 9899:2018, 6.2.1: the scope of a name begins just after its declarator.
+    binds_in_order: true,
+    roles: &[C_ROLES],
+    ..NOTHING
+};
+
+pub(super) static CPP: ValueGrammar = ValueGrammar {
+    strings: &["string_content"],
+    finders: &[("dlsym", At(1)), ("GetProcAddress", At(1))],
+    binds_in_order: true,
+    classes: &["class_specifier", "struct_specifier", "union_specifier"],
+    class_names_its_methods: true,
+    skipped: &["template_argument_list", "using_declaration"],
+    transparent: &["parenthesized_expression", "template_function"],
+    scopes: &[
+        "function_definition",
+        "lambda_expression",
+        "compound_statement",
+        "for_statement",
+        "for_range_loop",
+        "if_statement",
+        "while_statement",
+        "switch_statement",
+        "catch_clause",
+    ],
+    roles: &[
+        &[
+            ("qualified_identifier", Field("scope"), Skip),
+            ("qualified_identifier", Field("name"), Member),
+            ("optional_parameter_declaration", Field("declarator"), Bind),
+            ("for_range_loop", Field("declarator"), Bind),
+            ("for_range_loop", Field("right"), Before),
+            ("field_initializer", First, Skip),
+        ],
+        C_ROLES,
+    ],
+    ..NOTHING
+};
+
+pub(super) static OBJC: ValueGrammar = ValueGrammar {
+    symbols: &["selector_expression"],
+    strings: &["string_content"],
+    finders: &[
+        ("NSSelectorFromString", At(0)),
+        ("sel_registerName", At(0)),
+        ("dlsym", At(1)),
+    ],
+    scopes: &[
+        "method_definition",
+        "function_definition",
+        "block_literal",
+        "compound_statement",
+        "for_statement",
+        "catch_clause",
+    ],
+    binds_in_order: true,
+    roles: &[
+        &[
+            ("message_expression", Field("method"), Skip),
+            // `self.name` sends `name`.
+            ("field_expression", Field("argument"), Read),
+            ("field_expression", Field("field"), Member),
+            ("class_implementation", First, Skip),
+            ("method_definition", Leaf, Skip),
+            ("method_parameter", Any, Bind),
+        ],
+        C_ROLES,
+    ],
+    ..NOTHING
+};

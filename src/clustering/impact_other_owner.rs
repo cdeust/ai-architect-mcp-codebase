@@ -25,7 +25,9 @@ use super::impact_facts::name_set;
 use super::impact_sites::SiteGroup;
 use crate::call_evidence::callee_names_type;
 use crate::graph_store::callsite_reasons::REASON_EXTERNAL_CALLEE;
-use crate::graph_store::{GraphStore, NODE_ENUM, NODE_METHOD, NODE_STRUCT};
+use crate::graph_store::{
+    GraphStore, NODE_DIRECTORY, NODE_ENUM, NODE_FILE, NODE_METHOD, NODE_MODULE, NODE_STRUCT,
+};
 use crate::parser::generic_args::strip_generics;
 
 /// The `language` of a Rust call site and method.
@@ -73,6 +75,8 @@ pub(super) struct RepoTypes {
     /// The structs and enums, by name and by qualified name.
     names: HashSet<String>,
     qualified_names: HashSet<String>,
+    /// The names that a path can give to a module: of a `mod`, a file or a folder.
+    modules: HashSet<String>,
     /// The names a `type` alias or a `use .. as name` binds to another type; `None` when an older graph does not say,
     /// and then every name may be one (the site stays).
     aliases: Option<HashSet<String>>,
@@ -97,6 +101,7 @@ impl RepoTypes {
         Ok(RepoTypes {
             names: of_types("name")?,
             qualified_names: of_types("qualified_name")?,
+            modules: module_names(store)?,
             aliases: alias
                 .zip(import)
                 .map(|(a, b)| a.into_iter().chain(b).collect()),
@@ -107,9 +112,11 @@ impl RepoTypes {
         })
     }
 
-    /// True when `name` can only be a type: of the repository, or closed in the standard library.
+    /// True when `name` can only be a type: of the repository, or closed in the standard library. A type and a module can
+    /// have one name in two modules, and then the path alone does not say which is meant.
     pub(super) fn is_a_type(&self, name: &str) -> bool {
-        !self.is_aliased(name) && (self.names.contains(name) || CLOSED_STD_TYPES.contains(&name))
+        let is_open = self.is_aliased(name) || self.modules.contains(name);
+        !is_open && (self.names.contains(name) || CLOSED_STD_TYPES.contains(&name))
     }
 
     fn is_aliased(&self, name: &str) -> bool {
@@ -209,6 +216,16 @@ impl<'a> OtherOwnerFilter<'a> {
     fn is_self_or_owner(&self, name: &str) -> bool {
         matches!(name, "Self" | "self") || name == self.owner
     }
+}
+
+/// Every name that a path of Rust can give to a module of the repository. A crate spells `_` for the `-` of its folder.
+fn module_names(store: &GraphStore) -> Result<HashSet<String>, String> {
+    let mut names = HashSet::new();
+    for label in [NODE_MODULE, NODE_FILE, NODE_DIRECTORY] {
+        let found = name_set(store, (label, "name"), "")?.into_iter().flatten();
+        names.extend(found.map(|name| name.trim_end_matches(".rs").replace('-', "_")));
+    }
+    Ok(names)
 }
 
 /// The type a receiver hint names, or `None` for a hint that is not a plain

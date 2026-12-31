@@ -11,7 +11,7 @@ use super::impact_facts::{bare_name, ImpactFacts};
 use super::impact_sites::SiteGroup;
 use crate::graph_store::{GraphStore, NODE_FUNCTION, NODE_METHOD};
 use crate::language_provider::extract_file_prefix_or_self;
-use crate::parser::Language;
+use crate::parser::{Language, SWIFT_ONLY};
 
 /// How many files a reason writes out. source: the lists of `epistemic_reasons` stay a line long; the count is whole.
 const FILES_IN_A_REASON: usize = 5;
@@ -55,10 +55,15 @@ pub(super) fn handed_over_reason(
                 .to_string(),
         ));
     };
-    let family = extension_family(&extract_file_prefix_or_self(id));
+    let file = extract_file_prefix_or_self(id);
+    let family = extension_family(&file);
+    let is_swift = language_of(&file) == Some(Language::Swift);
     let reads = by_name.get(&bare_name(target)).into_iter().flatten();
     let mut files: BTreeSet<&str> = BTreeSet::new();
-    for (file, name) in reads.filter(|(file, _)| extension_family(file) == family) {
+    let reads = reads.filter(|(file, name)| {
+        extension_family(file) == family && (is_swift || !name.starts_with(SWIFT_ONLY))
+    });
+    for (file, name) in reads {
         if can_be(facts, target, label == NODE_METHOD, name)? {
             files.insert(file);
         }
@@ -88,7 +93,7 @@ fn can_be(
     match name.rsplit_once("::") {
         // A method is reached through its object or its type, never by its name alone. Behind a dot stands an object or a
         // module, so a function can be named there as well.
-        None => Ok(!is_method || name.starts_with('.')),
+        None => Ok(!is_method || name.starts_with(['.', '@'])),
         Some((owner, _)) if !is_method => Ok(!facts.repo_types()?.is_a_type(owner)),
         Some(_) => {
             // The rule that says which type the path of a call names.
@@ -105,12 +110,15 @@ fn can_be(
 
 /// The languages whose files can name a function of each other, by one of them.
 fn extension_family(file: &str) -> Option<Language> {
-    let extension = file.rsplit('.').next().unwrap_or("");
-    Some(match Language::from_extension(extension)? {
+    Some(match language_of(file)? {
         Language::C | Language::Cpp | Language::ObjC | Language::Swift => Language::C,
         Language::Java | Language::Kotlin => Language::Java,
         alone => alone,
     })
+}
+
+fn language_of(file: &str) -> Option<Language> {
+    Language::from_extension(file.rsplit('.').next().unwrap_or(""))
 }
 
 /// The bare names of the targets that a call can reach.

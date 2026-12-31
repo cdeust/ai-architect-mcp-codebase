@@ -82,15 +82,19 @@ it. One of these is enough:
   buckets, or `cargo_attribution.status` is `unknown`.
 
 `exact` means that the server saw none of these. It does not promise that
-there is none. Three kinds of call leave nothing that the server could show:
+there is none. Four kinds of call leave nothing that the server could show:
 
 - The program computes the name. A Python function called only by
   `globals()[name]()` or `getattr(module, prefix + key)()` has no caller and the
   label `exact`, and so has a handler that a framework finds by its name.
-- A macro makes the call, and the name stands only in the definition of that
-  macro, or the macro builds it.
+- A macro of C or C++ makes the call, and the name stands only in the definition
+  of that macro, or a macro of any language builds the name.
 - A framework calls what an annotation marks: a Java `@Bean`, a `#[test]` of Rust,
   a decorated method of TypeScript.
+- A function is handed over under a name that another file gives it: a default
+  import of TypeScript, `export { save as keep }`, or a Python module that
+  imports `save as keep` for others. An alias is followed only in the file that
+  writes it.
 
 A class whose name is read as a value and constructed later through a variable is
 not told either. Before you delete a function that has no caller, search the text

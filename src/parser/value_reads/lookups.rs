@@ -1,0 +1,80 @@
+//! The functions that find a member by its name (`getattr`, `getMethod`, `NSSelectorFromString`).
+
+use tree_sitter::Node;
+
+use super::grammars::{Names, Where};
+use super::{Name, Role, Walk};
+
+/// The list of what a call is given: a field of it, or, in Kotlin and Swift, a child or a child of its suffix.
+fn arguments(call: Node) -> Option<Node> {
+    let list = |node: Node<'_>| (node.kind() == "value_arguments").then_some(node.id());
+    call.child_by_field_name("arguments").or_else(|| {
+        let count = call.named_child_count() as u32;
+        let children = (0..count).filter_map(|i| call.named_child(i));
+        let mut lists = children.flat_map(|c| [Some(c), c.named_child(0)]);
+        lists.find_map(|c| c.filter(|c| list(*c).is_some()))
+    })
+}
+
+impl Walk<'_> {
+    /// `getattr(o, "m")`: the string given to a function that finds a member by its name, where it takes the name.
+    pub(super) fn looked_up_by_name(&mut self, call: Node) {
+        if self.grammar.finders.is_empty() {
+            return;
+        }
+        let rows = self.grammar.roles.iter().copied().flatten();
+        let mut callee = rows.filter_map(|(kind, place, role)| match place {
+            Where::Field(field) if *kind == call.kind() && *role == Role::Callee => {
+                call.child_by_field_name(field)
+            }
+            Where::First if *kind == call.kind() && *role == Role::Callee => call.named_child(0),
+            _ => None,
+        });
+        let Some(callee) = callee.next() else {
+            return;
+        };
+        let spelled = self.text(callee);
+        let name = spelled.rsplit(|c: char| c != '_' && !c.is_alphanumeric());
+        let name = name.take(1).next();
+        let mut finders = self.grammar.finders.iter();
+        let Some((_, names)) = finders.find(|(finder, _)| Some(*finder) == name) else {
+            return;
+        };
+        let Some(list) = arguments(call) else {
+            return;
+        };
+        let mut cursor = list.walk();
+        let given = list.named_children(&mut cursor).filter(|c| !c.is_extra());
+        for (index, argument) in given.enumerate() {
+            if matches!(names, Names::Every) || matches!(names, Names::At(at) if *at == index) {
+                // The argument, then its string, then the parts of that.
+                self.strings_below(argument, 2);
+            }
+        }
+    }
+
+    fn strings_below(&mut self, node: Node, levels: usize) {
+        if self.grammar.strings.contains(&node.kind()) {
+            return self.looked_up(self.text(node));
+        }
+        if levels == 0 {
+            return;
+        }
+        let mut cursor = node.walk();
+        for child in node.named_children(&mut cursor) {
+            self.strings_below(child, levels - 1);
+        }
+    }
+
+    /// What a finder is given: a name, a path of them (`attrgetter("a.b")`), or a selector of Objective-C, which is the
+    /// whole name of a method there and holds, for Swift, the name before its first colon.
+    pub(super) fn looked_up(&mut self, text: &str) {
+        let text: String = text.split_whitespace().collect();
+        if let Some((first, _)) = text.split_once(':') {
+            self.record(Name::SwiftMember(first.to_string()));
+        }
+        for name in text.split('.') {
+            self.both(name);
+        }
+    }
+}

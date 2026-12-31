@@ -97,6 +97,7 @@ pub mod ast_capture;
 pub(crate) mod header_dialect;
 mod language;
 pub use language::Language;
+pub(crate) use value_reads::SWIFT_ONLY;
 
 // ---------------------------------------------------------------------------
 // Output labels — match graph_store NODE_* constants by value, not by import.

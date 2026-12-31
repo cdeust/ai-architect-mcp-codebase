@@ -32,11 +32,16 @@ fn every_kind_and_field_is_of_its_grammar() {
             rules.decorators,
             rules.skipped,
             rules.scopes,
+            rules.closed_scopes,
             rules.classes,
             rules.transparent,
             rules.function_values,
         ];
-        let kinds = lists.into_iter().flatten().copied();
+        let renames = rules
+            .renames
+            .iter()
+            .flat_map(|(kind, clause)| [*kind, *clause]);
+        let kinds = lists.into_iter().flatten().copied().chain(renames);
         let roles = || rules.roles.iter().copied().flatten();
         for kind in kinds.chain(roles().map(|(kind, _, _)| *kind)) {
             if !has(kind) {
@@ -45,8 +50,12 @@ fn every_kind_and_field_is_of_its_grammar() {
         }
         for (kind, place, _) in roles() {
             let is_known = match place {
-                Where::Field(name) => parsed_with.field_id_for_name(name).is_some(),
-                Where::After(token) => parsed_with.id_for_node_kind(token, false) != 0,
+                Where::Field(name) | Where::Leading(name) => {
+                    parsed_with.field_id_for_name(name).is_some()
+                }
+                Where::After(token) => {
+                    has(token) || parsed_with.id_for_node_kind(token, false) != 0
+                }
                 Where::Any | Where::First | Where::Leaf => true,
             };
             if !is_known {
@@ -160,7 +169,10 @@ fn c_and_cpp_read_addresses_tables_and_designated_fields() {
     );
     let cpp = "void K::f(F cb, int n = dn) { auto l = &K::meth; std::bind(&K::m2, this); go([&](int q){ return q; });\n\
                for (auto& r : rs) { use(r); } auto [a1, b1] = pr; X x{ini}; ns::g(ns::h); tmpl<targ>(); this->fld; use(cb, l, n); }\n";
-    assert_eq!(reads(Language::Cpp, cpp), ".h .m2 .meth dn ini pr rs");
+    assert_eq!(
+        reads(Language::Cpp, cpp),
+        ".dn .h .ini .m2 .meth .pr .rs dn ini pr rs"
+    );
 }
 
 #[test]
@@ -170,7 +182,7 @@ fn objc_and_swift_read_selectors_and_members() {
                 NSSelectorFromString(@\"lit\"); }\n@end\n";
     assert_eq!(
         reads(Language::ObjC, objc),
-        ".doIt .lit .other cb doIt fn lit o self t v"
+        ".doIt:with: .lit .other @swift.doIt cb doIt:with: fn lit o self t v"
     );
     let swift = "func f(_ cb: @escaping () -> Void, n: Int = dn) { run(given, cb); let g = h; g(); o.assigned = v\n\
                  xs.map(K.member); xs.map { q in q }; if let z = y { z() }; sel(#selector(K.doIt)); fn(name: arg) }\n";
@@ -189,4 +201,68 @@ fn ruby_reads_symbols_and_bare_words() {
         reads(Language::Ruby, source),
         ".db .dk .h .lit .o .sent .sym .sym2 .word .xs db dk h lit o sent sym sym2 word xs"
     );
+}
+
+/// Only the argument that is the name is looked up: the third one of `getattr` is what it gives for want of a member.
+#[test]
+fn a_finder_reads_the_argument_that_is_a_name() {
+    let python =
+        "getattr(o, 'found', 'fallback')\nmethodcaller('sent', 'given')\nattrgetter('a.b', 'c')\n\
+                  getattr(o, 'x' if y else 'z')\ngetattr(o, # why\n  'after')\n";
+    assert_eq!(
+        reads(Language::Python, python),
+        ".a .after .b .c .found .sent .x .z a after b c found o sent x y z"
+    );
+    let java = "class A { void f() { l.findVirtual(T.class, \"lit\", type(\"no\")); c.getMethod(\"m\", g(\"n\")); } }\n";
+    assert_eq!(reads(Language::Java, java), ".lit .m lit m");
+    let kotlin = "fun f() { c.getMethod(\"m\", g(\"n\")) }\n";
+    assert_eq!(reads(Language::Kotlin, kotlin), ".m m");
+    let swift = "func f() { go(Selector(\"a:b:\"), \"no\") }\n";
+    assert_eq!(reads(Language::Swift, swift), ".a:b: @swift.a a:b:");
+}
+
+/// The arguments of the type stand between `::` and the name, and are no name themselves.
+#[test]
+fn java_reads_a_method_reference_with_type_arguments() {
+    let source =
+        "class A { void f() { run(A::<String>typed); run(B<C>::<D, E>both); run(F::<G>new); } }\n";
+    assert_eq!(reads(Language::Java, source), ".F .both .typed");
+}
+
+/// The names around a binding that come before it, or that it does not reach, are those of functions.
+#[test]
+fn a_binding_hides_what_the_language_says_and_no_more() {
+    let rust = "fn f() { let a = a; let Some(b) = v else { return b }; while let Some(c) = c { c; } c;\n\
+                for d in d { d; } move |e: T| e; match x { g if g > 1 => g, _ => g }; let h = 1; || h; }\n";
+    assert_eq!(reads(Language::Rust, rust), "a b c d g v x");
+    let go =
+        "package a\nfunc f() {\n\tif a := a; a { use(a) } else { use(a) }\n\tuse(a)\n\tvar b = b\n\
+              \tfor i, c := range c { use(i, c, b) }\n\tselect { case d := <-d: use(d) }\n}\n";
+    assert_eq!(reads(Language::Go, go), "a b c d");
+    let python = "def f(a=a, b: int = b):\n    lambda c=c: c\n    [d for e in e for d in e if d]\n\
+                  \x20   def g():\n        nonlocal h\n        h = h\n    return a, b\n";
+    assert_eq!(reads(Language::Python, python), "a b c e h");
+    let c = "void f(void) { F a = a; { int b; b; } b; for (int i = 0; i;) i; i; }\n";
+    assert_eq!(reads(Language::C, c), "b i");
+}
+
+/// An alias that is only imported, or only called, hands nothing over.
+#[test]
+fn an_alias_of_an_import_is_the_name_it_stands_for() {
+    let rust = "use a::{b::one as x, two as y, three as z};\nfn f() { let g = x; y(); }\n";
+    assert_eq!(reads(Language::Rust, rust), ".one one x");
+    let python = "from m import one as x, two as y, three as z\nrun(x)\ny()\ndef f(z): use(z)\n";
+    assert_eq!(reads(Language::Python, python), ".one one x");
+    let typescript = "import d, { one as x, two as y, three as z } from 'm';\nrun(x); y();\n";
+    assert_eq!(reads(Language::TypeScript, typescript), ".one one x");
+    let kotlin = "import m.one as x\nimport m.two as y\nfun f() { run(::x); y() }\n";
+    assert_eq!(reads(Language::Kotlin, kotlin), ".one .x one");
+}
+
+/// What a macro of the file calls has no call site in the graph; what it only builds or defines is no name.
+#[test]
+fn the_definition_of_a_macro_of_rust_reads_what_it_names_and_calls() {
+    let source = "macro_rules! m { ($x:expr) => { handed(one, $x); two!(); A::three(); o.four(); fn five() {} }; }\n\
+                  fn f() { m!(six(1)); }\n";
+    assert_eq!(reads(Language::Rust, source), ".four A::three handed o one");
 }

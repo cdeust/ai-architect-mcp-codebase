@@ -3,7 +3,10 @@
 //! source: `node-types.json` of each grammar crate at the version of `Cargo.lock`; the test
 //! `every_kind_and_field_is_of_its_grammar` compares them.
 
-use super::Role::{self, Bind, Callee, Member, Name, Named, Read, Skip, Tag, Taken};
+use super::c_family::{C, CPP, OBJC};
+use super::Role::{
+    self, Before, Bind, Callee, Free, Member, Name, Named, Outside, Read, Skip, Tag, Taken,
+};
 use crate::parser::Language;
 
 /// Where a child stands in its parent.
@@ -15,12 +18,22 @@ pub(super) enum Where {
     First,
     /// Any child that has none itself.
     Leaf,
-    /// Right after this token.
+    /// Right after this token, or after the type arguments that follow it.
     After(&'static str),
+    /// This field of the first of the siblings that are of the same kind.
+    Leading(&'static str),
 }
-use Where::{After, Any, Field, First, Leaf};
+use Where::{After, Any, Field, First, Leading};
 
-type Row = (&'static str, Where, Role);
+/// Which arguments of a finder are names.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Names {
+    At(usize),
+    Every,
+}
+use Names::{At, Every};
+
+pub(super) type Row = (&'static str, Where, Role);
 type Kinds = &'static [&'static str];
 
 pub(super) struct ValueGrammar {
@@ -40,8 +53,8 @@ pub(super) struct ValueGrammar {
     pub references: Kinds,
     /// The text of a string, without its quotes.
     pub strings: Kinds,
-    /// The functions that find a member by the string they are given.
-    pub finders: Kinds,
+    /// The functions that find a member by its name, and where they take it.
+    pub finders: &'static [(&'static str, Names)],
     /// What gives the definition after it to a function, unless that function has one of the inert names.
     pub decorators: Kinds,
     pub inert_decorators: Kinds,
@@ -49,9 +62,17 @@ pub(super) struct ValueGrammar {
     pub marks: Option<&'static str>,
     /// Nothing below is a value.
     pub skipped: Kinds,
+    /// The imports among them that can give another name, and the part of them that does.
+    pub renames: &'static [(&'static str, &'static str)],
     /// What binds names of its own.
     pub scopes: Kinds,
+    /// Whether a name is bound from its declaration on. Else it is in all of the scope that binds it.
+    pub binds_in_order: bool,
+    /// The scopes that see no variable of the ones around them.
+    pub closed_scopes: Kinds,
     pub classes: Kinds,
+    /// Whether a function of a class names the methods of it by their bare name.
+    pub class_names_its_methods: bool,
     /// What stands around a callee and changes nothing to it.
     pub transparent: Kinds,
     /// The values that make a declared name the name of a function.
@@ -61,7 +82,7 @@ pub(super) struct ValueGrammar {
     pub roles: &'static [&'static [Row]],
 }
 
-const NOTHING: ValueGrammar = ValueGrammar {
+pub(super) const NOTHING: ValueGrammar = ValueGrammar {
     names: &["identifier"],
     reads_bare_names: true,
     bare_is_member: false,
@@ -75,8 +96,12 @@ const NOTHING: ValueGrammar = ValueGrammar {
     inert_decorators: &[],
     marks: None,
     skipped: &[],
+    renames: &[],
     scopes: &[],
+    binds_in_order: false,
+    closed_scopes: &[],
     classes: &[],
+    class_names_its_methods: false,
     transparent: &["parenthesized_expression"],
     function_values: &[],
     roles: &[],
@@ -100,6 +125,7 @@ pub(super) fn grammar(language: Language) -> &'static ValueGrammar {
 }
 
 static RUST: ValueGrammar = ValueGrammar {
+    renames: &[("use_declaration", "use_as_clause")],
     skipped: &[
         "use_declaration",
         "type_arguments",
@@ -110,7 +136,18 @@ static RUST: ValueGrammar = ValueGrammar {
         "label",
         "extern_crate_declaration",
     ],
-    scopes: &["function_item", "closure_expression", "block", "match_arm"],
+    scopes: &[
+        "function_item",
+        "closure_expression",
+        "block",
+        "match_arm",
+        "if_expression",
+        "while_expression",
+        "for_expression",
+    ],
+    // source: The Rust Reference, "Scopes": a `let` binding from its end on, and an item sees no local variable.
+    binds_in_order: true,
+    closed_scopes: &["function_item"],
     transparent: &["parenthesized_expression", "generic_function"],
     roles: &[&[
         ("call_expression", Field("function"), Callee),
@@ -133,8 +170,13 @@ static RUST: ValueGrammar = ValueGrammar {
         ("closure_parameters", Any, Bind),
         ("let_declaration", Field("pattern"), Bind),
         ("let_declaration", Field("type"), Skip),
+        ("let_declaration", Field("value"), Before),
+        ("let_declaration", Field("alternative"), Before),
         ("let_condition", Field("pattern"), Bind),
+        ("let_condition", Field("value"), Before),
+        ("if_expression", Field("alternative"), Before),
         ("for_expression", Field("pattern"), Bind),
+        ("for_expression", Field("value"), Before),
         ("match_arm", Field("pattern"), Bind),
         ("match_pattern", Field("condition"), Read),
         ("tuple_struct_pattern", Field("type"), Skip),
@@ -146,8 +188,13 @@ static RUST: ValueGrammar = ValueGrammar {
 };
 
 static PYTHON: ValueGrammar = ValueGrammar {
+    renames: &[("import_from_statement", "aliased_import")],
     strings: &["string_content"],
-    finders: &["getattr", "methodcaller", "attrgetter"],
+    finders: &[
+        ("getattr", At(1)),
+        ("methodcaller", At(0)),
+        ("attrgetter", Every),
+    ],
     decorators: &["decorator"],
     // They change how the function is reached by its name, and hand it to nobody.
     // source: Python 3 documentation, "Built-in Functions", `abc`, `contextlib`, `functools` and `typing`.
@@ -175,10 +222,15 @@ static PYTHON: ValueGrammar = ValueGrammar {
         "import_from_statement",
         "future_import_statement",
         "type",
-        "global_statement",
-        "nonlocal_statement",
     ],
-    scopes: &["function_definition", "lambda"],
+    scopes: &[
+        "function_definition",
+        "lambda",
+        "list_comprehension",
+        "set_comprehension",
+        "dictionary_comprehension",
+        "generator_expression",
+    ],
     classes: &["class_definition"],
     roles: &[&[
         ("call", Field("function"), Callee),
@@ -188,8 +240,13 @@ static PYTHON: ValueGrammar = ValueGrammar {
         ("keyword_argument", Field("name"), Skip),
         ("function_definition", Field("name"), Skip),
         ("class_definition", Field("name"), Skip),
-        ("default_parameter", Field("value"), Read),
-        ("typed_default_parameter", Field("value"), Read),
+        // source: The Python Language Reference, "Function definitions": evaluated when the definition is executed, and
+        // "Displays": the first iterable of a comprehension is evaluated in the scope around it.
+        ("default_parameter", Field("value"), Outside),
+        ("typed_default_parameter", Field("value"), Outside),
+        ("for_in_clause", Leading("right"), Outside),
+        ("global_statement", Any, Free),
+        ("nonlocal_statement", Any, Free),
         ("function_definition", Field("parameters"), Bind),
         ("lambda", Field("parameters"), Bind),
         ("assignment", Field("left"), Bind),
@@ -204,6 +261,7 @@ static PYTHON: ValueGrammar = ValueGrammar {
 };
 
 static TYPESCRIPT: ValueGrammar = ValueGrammar {
+    renames: &[("import_statement", "import_specifier")],
     names: &["identifier", "shorthand_property_identifier"],
     taken_when_bound: &["shorthand_property_identifier_pattern"],
     // `x.constructor` is the class of `x`.
@@ -221,6 +279,7 @@ static TYPESCRIPT: ValueGrammar = ValueGrammar {
         "catch_clause",
         "for_statement",
         "for_in_statement",
+        "switch_body",
     ],
     transparent: &["parenthesized_expression", "non_null_expression"],
     function_values: &[
@@ -268,11 +327,11 @@ static JAVA: ValueGrammar = ValueGrammar {
     references: &["method_reference"],
     strings: &["string_fragment"],
     finders: &[
-        "getMethod",
-        "getDeclaredMethod",
-        "findVirtual",
-        "findStatic",
-        "findSpecial",
+        ("getMethod", At(0)),
+        ("getDeclaredMethod", At(0)),
+        ("findVirtual", At(1)),
+        ("findStatic", At(1)),
+        ("findSpecial", At(1)),
     ],
     roles: &[&[
         ("method_invocation", Field("name"), Callee),
@@ -282,9 +341,11 @@ static JAVA: ValueGrammar = ValueGrammar {
 };
 
 static KOTLIN: ValueGrammar = ValueGrammar {
+    skipped: &["import"],
+    renames: &[("import", "import")],
     reads_bare_names: false,
     strings: &["string_content"],
-    finders: &["getMethod", "getDeclaredMethod"],
+    finders: &[("getMethod", At(0)), ("getDeclaredMethod", At(0))],
     roles: &[&[
         ("call_expression", First, Callee),
         ("callable_reference", After("::"), Member),
@@ -297,14 +358,20 @@ static SWIFT: ValueGrammar = ValueGrammar {
     names: &["simple_identifier"],
     bare_is_member: true,
     strings: &["line_str_text"],
-    finders: &["NSSelectorFromString", "Selector"],
+    finders: &[("NSSelectorFromString", At(0)), ("Selector", At(0))],
     skipped: &["import_declaration", "user_type", "value_argument_label"],
     scopes: &[
         "function_declaration",
         "init_declaration",
         "lambda_literal",
         "statements",
+        "if_statement",
+        "while_statement",
+        "for_statement",
+        "switch_entry",
+        "catch_block",
     ],
+    binds_in_order: true,
     transparent: &["tuple_expression", "navigation_expression"],
     roles: &[&[
         ("call_expression", First, Callee),
@@ -316,92 +383,21 @@ static SWIFT: ValueGrammar = ValueGrammar {
         ("parameter", Field("external_name"), Skip),
         ("lambda_parameter", Field("name"), Bind),
         ("property_declaration", Field("name"), Bind),
+        ("property_declaration", Field("value"), Before),
         ("pattern", Any, Bind),
         ("for_statement", Field("item"), Bind),
+        ("for_statement", Field("collection"), Before),
+        // The names of a condition are not those of its `else`.
         ("if_statement", Field("bound_identifier"), Bind),
+        ("if_statement", Field("condition"), Before),
+        ("if_statement", After("else"), Before),
         ("guard_statement", Field("bound_identifier"), Bind),
+        ("guard_statement", Field("condition"), Before),
+        ("guard_statement", After("else"), Before),
         ("while_statement", Field("bound_identifier"), Bind),
+        ("while_statement", Field("condition"), Before),
         ("directly_assignable_expression", First, Name),
     ]],
-    ..NOTHING
-};
-
-/// What C, C++ and Objective-C have in common.
-const C_ROLES: &[Row] = &[
-    ("call_expression", Field("function"), Callee),
-    ("function_definition", Field("declarator"), Name),
-    ("function_declarator", Field("parameters"), Read),
-    ("array_declarator", Field("size"), Read),
-    ("init_declarator", Field("value"), Read),
-    ("init_declarator", Field("declarator"), Bind),
-    ("declaration", Field("declarator"), Bind),
-    ("parameter_declaration", Field("declarator"), Bind),
-    ("assignment_expression", Field("left"), Name),
-    ("enumerator", Field("name"), Skip),
-    ("preproc_def", Field("name"), Skip),
-    ("preproc_function_def", Any, Skip),
-    ("preproc_ifdef", Field("name"), Skip),
-    ("preproc_if", Field("condition"), Skip),
-    ("preproc_elif", Field("condition"), Skip),
-    ("initializer_pair", Field("designator"), Skip),
-    ("sizeof_expression", Any, Skip),
-];
-
-static C: ValueGrammar = ValueGrammar {
-    strings: &["string_content"],
-    finders: &["dlsym", "GetProcAddress"],
-    scopes: &["function_definition", "compound_statement", "for_statement"],
-    roles: &[C_ROLES],
-    ..NOTHING
-};
-
-static CPP: ValueGrammar = ValueGrammar {
-    strings: &["string_content"],
-    finders: &["dlsym", "GetProcAddress"],
-    skipped: &["template_argument_list", "using_declaration"],
-    transparent: &["parenthesized_expression", "template_function"],
-    scopes: &[
-        "function_definition",
-        "lambda_expression",
-        "compound_statement",
-        "for_statement",
-        "for_range_loop",
-    ],
-    roles: &[
-        &[
-            ("qualified_identifier", Field("scope"), Skip),
-            ("qualified_identifier", Field("name"), Member),
-            ("optional_parameter_declaration", Field("declarator"), Bind),
-            ("for_range_loop", Field("declarator"), Bind),
-            ("field_initializer", First, Skip),
-        ],
-        C_ROLES,
-    ],
-    ..NOTHING
-};
-
-static OBJC: ValueGrammar = ValueGrammar {
-    symbols: &["selector_expression"],
-    strings: &["string_content"],
-    finders: &["NSSelectorFromString", "sel_registerName", "dlsym"],
-    scopes: &[
-        "method_definition",
-        "function_definition",
-        "block_literal",
-        "compound_statement",
-    ],
-    roles: &[
-        &[
-            ("message_expression", Field("method"), Skip),
-            // `self.name` sends `name`.
-            ("field_expression", Field("argument"), Read),
-            ("field_expression", Field("field"), Member),
-            ("class_implementation", First, Skip),
-            ("method_definition", Leaf, Skip),
-            ("method_parameter", Any, Bind),
-        ],
-        C_ROLES,
-    ],
     ..NOTHING
 };
 
@@ -410,7 +406,7 @@ static GO: ValueGrammar = ValueGrammar {
         "interpreted_string_literal_content",
         "raw_string_literal_content",
     ],
-    finders: &["MethodByName"],
+    finders: &[("MethodByName", At(0))],
     skipped: &["import_declaration", "package_clause"],
     scopes: &[
         "function_declaration",
@@ -419,10 +415,14 @@ static GO: ValueGrammar = ValueGrammar {
         "block",
         "if_statement",
         "for_statement",
+        "expression_switch_statement",
+        "type_switch_statement",
         "expression_case",
         "type_case",
         "communication_case",
     ],
+    // source: The Go Programming Language Specification, "Declarations and scope": from the end of the declaration on.
+    binds_in_order: true,
     roles: &[&[
         ("call_expression", Field("function"), Callee),
         ("selector_expression", Field("operand"), Read),
@@ -432,11 +432,17 @@ static GO: ValueGrammar = ValueGrammar {
         ("parameter_declaration", Field("name"), Bind),
         ("variadic_parameter_declaration", Field("name"), Bind),
         ("short_var_declaration", Field("left"), Bind),
+        ("short_var_declaration", Field("right"), Before),
         ("range_clause", Field("left"), Bind),
+        ("range_clause", Field("right"), Before),
         ("receive_statement", Field("left"), Bind),
+        ("receive_statement", Field("right"), Before),
         ("type_switch_statement", Field("alias"), Bind),
+        ("type_switch_statement", Field("value"), Before),
         ("var_spec", Field("name"), Bind),
+        ("var_spec", Field("value"), Before),
         ("const_spec", Field("name"), Bind),
+        ("const_spec", Field("value"), Before),
         ("assignment_statement", Field("left"), Name),
     ]],
     ..NOTHING
@@ -448,14 +454,17 @@ static RUBY: ValueGrammar = ValueGrammar {
     symbols: &["simple_symbol"],
     strings: &["string_content"],
     finders: &[
-        "send",
-        "public_send",
-        "__send__",
-        "method",
-        "instance_method",
+        ("send", At(0)),
+        ("public_send", At(0)),
+        ("__send__", At(0)),
+        ("method", At(0)),
+        ("instance_method", At(0)),
     ],
     skipped: &["undef"],
-    scopes: &["method", "singleton_method"],
+    scopes: &["method", "singleton_method", "block", "do_block", "lambda"],
+    // source: Ruby documentation, "Assignment": a local variable exists from the assignment on, as the parser reads it.
+    binds_in_order: true,
+    closed_scopes: &["method", "singleton_method"],
     transparent: &["parenthesized_statements"],
     roles: &[&[
         ("call", Field("receiver"), Read),

@@ -5,6 +5,7 @@ use tree_sitter::Node;
 use super::{Name, Walk};
 
 pub(super) const TOKEN_TREE: &str = "token_tree";
+pub(super) const MACRO_DEFINITION: &str = "macro_definition";
 
 impl Walk<'_> {
     /// `criterion_group!(benches, bench_parse)`, `#[arg(value_parser = parse_size)]`, `#[serde(default = "limit")]`: a
@@ -18,7 +19,13 @@ impl Walk<'_> {
             let after = children.get(index + 1);
             match child.kind() {
                 TOKEN_TREE => self.tokens(*child),
-                "identifier" if is_a_value(before, after) => {
+                "identifier"
+                    if is_a_value(before, after) || self.is_called_by_a_macro(before, after) =>
+                {
+                    if before.is_some_and(|b| b.kind() == ".") {
+                        self.record(Name::Member(self.text(*child).to_string()));
+                        continue;
+                    }
                     let owner = before
                         .filter(|b| b.kind() == "::")
                         .and(index.checked_sub(2));
@@ -35,6 +42,14 @@ impl Walk<'_> {
                 _ => {}
             }
         }
+    }
+}
+
+impl Walk<'_> {
+    /// `f(..)` in the definition of a macro: the graph holds no call there.
+    fn is_called_by_a_macro(&self, before: Option<Node>, after: Option<&Node>) -> bool {
+        let is_defined = before.is_some_and(|b| b.kind() == "fn");
+        self.in_macro && !is_defined && after.is_some_and(|a| a.kind() == TOKEN_TREE)
     }
 }
 

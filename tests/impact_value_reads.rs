@@ -101,6 +101,122 @@ const CASES: &[Case] = &[
     },
 ];
 
+/// The same, where a variable of the name stands near: before it is bound, after its block, in the other branch or in
+/// the default of a parameter, the name is still that of the function.
+const NEAR_A_BINDING: &[Case] = &[
+    Case {
+        file: "a.rs",
+        source: "mod api { pub fn probe_path() {} }\nmod other { pub struct api; }\n\
+                 fn probe_shadow() {}\nfn probe_after() {}\nfn probe_else() {}\nfn probe_item() {}\nfn idle() {}\n\
+                 fn run(v: Option<fn()>) {\n  let probe_shadow = probe_shadow;\n  let a = probe_shadow;\n  a();\n\
+                 \x20 if let Some(probe_after) = v { let _ = probe_after; }\n  let b = probe_after;\n  b();\n\
+                 \x20 let c = if let Some(probe_else) = v { probe_else } else { probe_else };\n  c();\n\
+                 \x20 let probe_item = 1;\n  fn inner() { let d = probe_item; d(); }\n  drop(probe_item);\n\
+                 \x20 let e = api::probe_path;\n  e();\n\
+                 \x20 let idle = 1;\n  { drop(idle); }\n  for idle in 0..2 { drop(idle); }\n}\n",
+    },
+    Case {
+        file: "a.go",
+        source: "package a\n\nfunc probeShadow() {}\nfunc probeLater() {}\nfunc probeSwitch() {}\nfunc idle() {}\n\n\
+                 func run(v any, xs []int) {\n\tprobeShadow := probeShadow\n\ta := probeShadow\n\ta()\n\
+                 \tb := probeLater\n\tb()\n\tprobeLater := 1\n\tuse(probeLater)\n\
+                 \tswitch probeSwitch := v.(type) {\n\tcase int:\n\t\tuse(probeSwitch)\n\t}\n\tc := probeSwitch\n\tc()\n\
+                 \tidle := 2\n\tfor _, x := range xs {\n\t\tuse(idle, x)\n\t}\n}\n",
+    },
+    Case {
+        file: "a.py",
+        source: "class K:\n    def probe_named(self): pass\n    def idle_fallback(self): pass\n\n\
+                 def probe_loop(): pass\ndef probe_source(): pass\ndef probe_default(): pass\ndef probe_global(): pass\n\
+                 def idle(): pass\n\n\
+                 def run(xs, probe_default=probe_default):\n    global probe_global\n    probe_global = wrap(probe_global)\n\
+                 \x20   junk = [probe_loop for probe_loop in xs]\n    use(probe_loop, junk)\n\
+                 \x20   use([1 for probe_source in table(probe_source)])\n\
+                 \x20   getattr(K(), 'probe_named', 'idle_fallback')()\n\
+                 \x20   idle = 1\n    use([idle for x in xs], {idle: 2 for idle in xs})\n",
+    },
+    Case {
+        file: "A.java",
+        source: "class A {\n  static <T> void probeTyped() {}\n  static void probePlain() {}\n  static void idleMethod() {}\n\
+                 \x20 void start(int idleMethod) {\n    Runnable r = A::<String>probeTyped;\n    r.run();\n\
+                 \x20   Runnable s = A::probePlain;\n    s.run();\n    use(idleMethod);\n  }\n}\n",
+    },
+    Case {
+        file: "a.m",
+        source: "@implementation K\n- (void)probe:(id)a with:(id)b { }\n- (void)probeText:(id)a with:(id)b { }\n\
+                 - (void)idle { }\n- (void)idle:(id)a { }\n\
+                 - (void)start { [self go:@selector(probe: with:)]; [self go:NSSelectorFromString(@\"probeText:with:\")];\n\
+                 \x20 [self go:@selector(idle:with:)]; }\n@end\n",
+    },
+    Case {
+        file: "a.c",
+        source: "typedef void (*F)(void);\nvoid probe_declared(void) {}\nvoid probe_early(void) {}\nvoid idle(void) {}\n\
+                 void run(void) { extern void probe_declared(void); F a = probe_declared; a(); F b = probe_early; b();\n\
+                 \x20 int probe_early = 1; use(probe_early); int idle = 2; { use(idle); } }\n",
+    },
+    Case {
+        file: "a.cpp",
+        source: "void probe_if() {}\nvoid probe_catch() {}\nvoid idle() {}\n\
+                 void run(int n) { if (int probe_if = n) { use(probe_if); } auto a = probe_if; a();\n\
+                 \x20 try { n = 1; } catch (E probe_catch) { use(probe_catch); } auto b = probe_catch; b();\n\
+                 \x20 int idle = 1; if (n) { use(idle); } }\n",
+    },
+    Case {
+        file: "a.swift",
+        source: "func probeElse() {}\nfunc probeAfter() {}\nfunc probeShadow() {}\nfunc idle() {}\n\
+                 func run(v: Int?, xs: [Int]) {\n  if let probeElse = v { use(probeElse) } else { use(probeElse) }\n\
+                 \x20 for probeAfter in xs { use(probeAfter) }\n  use(probeAfter)\n\
+                 \x20 let probeShadow = probeShadow\n  use(probeShadow)\n\
+                 \x20 let idle = 1\n  if v == nil { use(idle) }\n  guard let idle = v else { return }\n  use(idle)\n}\n",
+    },
+    Case {
+        file: "a.rb",
+        source: "def probe_block\n  1\nend\ndef probe_early\n  1\nend\ndef idle\n  1\nend\n\
+                 def run(xs)\n  xs.each { |probe_block| use(probe_block) }\n  use(probe_block)\n\
+                 \x20 use(probe_early)\n  probe_early = 1\n  use(probe_early)\n\
+                 \x20 idle = 1\n  xs.each { |x| use(idle, x) }\nend\n",
+    },
+    Case {
+        file: "b.cpp",
+        source: "struct K {\n  static void probe_static() {}\n  static void probe_outside() {}\n  static void idle_method() {}\n\
+                 \x20 static void run() { auto f = probe_static; f(); }\n  void go();\n};\n\
+                 void K::go() { auto f = probe_outside; f(); int idle_method = 1; use(idle_method); }\n\
+                 void other() { use(idle_method); }\n",
+    },
+    Case {
+        file: "b.rs",
+        source: "use crate::x::probe_renamed as given;\nuse crate::x::other as unread;\n\
+                 fn probe_renamed() {}\nfn idle() {}\nfn probe_in_macro() {}\nfn probe_called_in_macro() {}\n\
+                 macro_rules! each { () => { register(probe_in_macro); probe_called_in_macro(); }; }\n\
+                 fn run() { let f = given; f(); each!(); }\n",
+    },
+    Case {
+        file: "b.py",
+        source: "from b import probe_renamed as given, other as unread\ndef probe_renamed(): pass\ndef probe_two(): pass\ndef idle(): pass\n\
+                 def run():\n    from b import probe_two as two\n    register(given, two)\n",
+    },
+    Case {
+        file: "b.ts",
+        source: "import { probeRenamed as given, probeTwo as two, other as unread } from './b';\n\
+                 export function probeRenamed() {}\nexport function probeTwo() {}\nexport function idle() {}\nregister(given, { two });\n",
+    },
+    Case {
+        file: "b.kt",
+        source: "import a.probeRenamed as given\nimport a.probeTwo as two\nimport a.other as unread\n\
+                 fun probeRenamed() {}\nfun probeTwo() {}\nfun idle() {}\nfun go() { run(::given); run(::two) }\n",
+    },
+    Case {
+        file: "a.ts",
+        source: "function probeSwitch() {}\nfunction probeBlock() {}\nfunction idle() {}\n\
+                 function run(n: number) {\n  switch (n) { case 1: const probeSwitch = 1; use(probeSwitch); }\n  use(probeSwitch);\n\
+                 \x20 { const probeBlock = 1; use(probeBlock); }\n  use(probeBlock);\n\
+                 \x20 use(() => idle);\n  const idle = 1;\n}\n",
+    },
+];
+
+fn cases() -> impl Iterator<Item = &'static Case> {
+    CASES.iter().chain(NEAR_A_BINDING)
+}
+
 fn index(dir: &Path, file: &str, source: &str) -> GraphStore {
     let sources = dir.join("src");
     std::fs::create_dir_all(&sources).expect("sources");
@@ -138,7 +254,7 @@ fn is_told_as_a_value(impact: &ImpactResult) -> bool {
 #[test]
 fn a_function_that_a_call_reaches_unnamed_is_never_exact() {
     let mut wrong = Vec::new();
-    for case in CASES {
+    for case in cases() {
         let dir = tempfile::tempdir().expect("tempdir");
         let store = index(dir.path(), case.file, case.source);
         let probes = named(&store, "probe");
@@ -159,7 +275,7 @@ fn a_function_that_a_call_reaches_unnamed_is_never_exact() {
 #[test]
 fn a_function_whose_name_no_file_reads_as_a_value_keeps_its_exact_answer() {
     let mut wrong = Vec::new();
-    for case in CASES {
+    for case in cases() {
         let dir = tempfile::tempdir().expect("tempdir");
         let store = index(dir.path(), case.file, case.source);
         let idle = named(&store, "idle");
@@ -245,4 +361,27 @@ fn an_open_construction_with_type_arguments_names_its_class() {
     let known = found.callers.len() as u64 + found.unresolved_callsites_naming_target;
     assert!(known > 0, "{:?}", found.epistemic_reasons);
     assert_eq!(impact(&store, "Shop.java::Lid").epistemic, Boundary::Exact);
+}
+
+/// A selector that Objective-C spells whole reaches the method of Swift that has its first word as a name.
+#[test]
+fn a_selector_of_objective_c_reaches_a_method_of_swift() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let sources = dir.path().join("src");
+    std::fs::create_dir_all(&sources).expect("sources");
+    let swift = "class K {\n  @objc func probe(_ a: Int, with b: Int) {}\n  @objc func idle(_ a: Int) {}\n}\n";
+    std::fs::write(sources.join("K.swift"), swift).expect("source");
+    let store = index(
+        dir.path(),
+        "a.m",
+        "@implementation L\n- (void)probe { }\n- (void)start { [k go:@selector(probe:with:)]; }\n@end\n",
+    );
+    let told = |(_, id): &(String, String)| (id.clone(), is_told_as_a_value(&impact(&store, id)));
+    let found: Vec<_> = named(&store, "probe").iter().map(told).collect();
+    assert_eq!(found.len(), 2);
+    for (id, is_told) in found {
+        assert_eq!(is_told, id.starts_with("K.swift"), "{id}");
+    }
+    let (_, idle) = named(&store, "idle").remove(0);
+    assert!(!is_told_as_a_value(&impact(&store, &idle)));
 }

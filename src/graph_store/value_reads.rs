@@ -71,8 +71,8 @@ impl GraphStore {
                 continue;
             };
             let named = names.lines().filter(|name| {
-                let bare = name.rsplit(['.', ':']).next();
-                bare.is_some_and(|bare| wanted.contains(bare))
+                // A selector of Objective-C keeps its colons (`add:to:`), as the name of its method does.
+                wanted.contains(crate::bridge::last_segment(name))
             });
             found.extend(named.map(|name| (file.clone(), name.to_string())));
         }

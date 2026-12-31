@@ -121,7 +121,7 @@ fn overlay_cargo_attributions(
 ) -> cargo_attribution::CargoFacts {
     let rust_files: BTreeSet<PathBuf> = current
         .iter()
-        .filter(|d| d.rel.ends_with(".rs"))
+        .filter(|d| crate::parser::Language::has_extension(&d.rel, "rs"))
         .map(|d| PathBuf::from(&d.rel))
         .collect();
     let found = cargo_attribution::attribute(codebase, &rust_files);
