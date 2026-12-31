@@ -20,6 +20,8 @@ pub(crate) enum Doubt {
     Annotated,
     /// The compiler calls it without a call in the source: `super()`, `iterator()`, `close()`.
     Inserted,
+    /// A file that holds Java, and that the parser does not read in full, writes its name.
+    Mentioned,
     /// So many sites are likely to mean a method of its name, and none of them is proved.
     Guessed(u32),
 }
@@ -29,6 +31,7 @@ impl Doubt {
         match self {
             Doubt::Annotated => ("annotated", 0),
             Doubt::Inserted => ("inserted", 0),
+            Doubt::Mentioned => ("mentioned", 0),
             Doubt::Guessed(sites) => ("guessed", sites),
         }
     }
@@ -37,6 +40,7 @@ impl Doubt {
         Some(match cause {
             "annotated" => Doubt::Annotated,
             "inserted" => Doubt::Inserted,
+            "mentioned" => Doubt::Mentioned,
             "guessed" => Doubt::Guessed(sites.parse().unwrap_or(1)),
             _ => return None,
         })

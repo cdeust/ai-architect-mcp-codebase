@@ -196,6 +196,10 @@ fn unseen_caller_reason(doubt: Option<Doubt>) -> Option<String> {
             "the compiler calls it where the source writes no call (an implicit `super()`, a `for` over an \
              `Iterable`, a resource of a `try`)"
         }
+        Doubt::Mentioned => {
+            "a file that holds Java and that the parser does not read in full (a grammar, a server page, a syntax \
+             error) writes its name, and may call it"
+        }
         Doubt::Guessed(_) => return None,
     };
     Some(format!("{why}; the callers shown are a lower bound"))

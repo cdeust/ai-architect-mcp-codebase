@@ -35,9 +35,10 @@ mod world;
 mod tests;
 
 use crate::graph_store::java_units::Doubt;
-use crate::java_unit::Mods;
+use crate::java_unit::{Mods, Name};
 use library::Library;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
+use std::mem::take;
 use walk::{walk_file, Bound, Target};
 use world::{File, World};
 
@@ -70,6 +71,14 @@ pub(super) struct JavaTypes {
 /// source: `parser::MAX_TREE_DEPTH` levels of at most five frames each, of 4 KiB in an unoptimized build, doubled.
 const STACK: usize = 32 << 20;
 
+/// The names that the parts which were not read may call. The files with nothing but such names leave the list.
+fn mentions_of(files: &mut Vec<File>) -> HashSet<Name> {
+    let names = files.iter_mut().flat_map(|it| take(&mut it.unit.mentions));
+    let names = names.collect();
+    files.retain(|it| it.path.ends_with(".java"));
+    names
+}
+
 impl JavaTypes {
     /// Reads the facts, resolves every site, and writes which methods may have a caller that no site shows.
     pub(super) fn load(store: &GraphStore) -> Result<Self, String> {
@@ -84,14 +93,15 @@ impl JavaTypes {
                 unit,
             })
         })?;
-        let files: Vec<File> = files.into_iter().flatten().collect();
+        let mut files: Vec<File> = files.into_iter().flatten().collect();
+        let mentions = mentions_of(&mut files);
         let library = Library::load()?;
-        let found = Self::of(&files, &library)?;
+        let found = Self::of(&files, &library, &mentions)?;
         store.replace_java_doubts(&found.doubts)?;
         Ok(found)
     }
 
-    fn of(files: &[File], library: &Library) -> Result<Self, String> {
+    fn of(files: &[File], library: &Library, mentions: &HashSet<Name>) -> Result<Self, String> {
         let world = World::new(files, library);
         let found = in_parallel(files.len(), |index| walk_file(&world, index as u32))?;
         let mut answers = HashMap::new();
@@ -101,7 +111,7 @@ impl JavaTypes {
         }
         Ok(Self {
             answers,
-            doubts: doubts::all(&world, &found),
+            doubts: doubts::all(&world, &found, mentions),
         })
     }
 

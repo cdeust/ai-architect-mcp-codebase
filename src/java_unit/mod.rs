@@ -17,6 +17,7 @@ mod generated;
 mod lombok;
 mod lombok_builder;
 mod lower;
+mod mentions;
 mod statements;
 mod stored;
 mod type_refs;
@@ -25,6 +26,7 @@ mod type_refs;
 mod tests;
 
 pub(crate) use lower::{lower, GraphIds};
+pub(crate) use mentions::{embeds_java, unread, ANY};
 pub(crate) use stored::{pack, unpack};
 
 pub(crate) type Name = Box<str>;
@@ -49,6 +51,8 @@ pub(crate) struct Unit {
     pub(crate) stmts: Vec<Stmt>,
     /// The types that a class literal names inside an annotation.
     pub(crate) named_by_annotations: Vec<TypeRef>,
+    /// The names that a part which was not read may call; empty for a file read in full.
+    pub(crate) mentions: Vec<Name>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -44,6 +44,9 @@ pub(crate) fn lower(source: &str, root: Node, ids: &GraphIds) -> Unit {
         }
     }
     lower.named_by_annotations(root);
+    if root.has_error() {
+        lower.unit.mentions = super::mentions::names(source);
+    }
     super::generated::complete(&mut lower.unit);
     lower.unit
 }

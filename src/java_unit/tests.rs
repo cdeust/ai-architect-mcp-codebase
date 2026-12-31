@@ -102,3 +102,14 @@ fn a_type_with_an_error_inside_is_marked() {
     assert_eq!(broken("A"), Some(false));
     assert_ne!(broken("B"), Some(false));
 }
+
+#[test]
+fn a_file_that_no_parser_reads_gives_the_names_in_it() {
+    use super::{embeds_java, unread, ANY};
+    let unit = unread(Some("void f(): { builder.addMethod(1, \"x2\"); 3d }"));
+    let names: Vec<&str> = unit.mentions.iter().map(AsRef::as_ref).collect();
+    let expected = "addMethod builder close f hasNext iterator next void x2";
+    assert_eq!(names.join(" "), expected);
+    assert_eq!(unread(None).mentions, vec![ANY.into()]);
+    assert!(embeds_java("jj") && embeds_java("jsp") && !embeds_java("md"));
+}

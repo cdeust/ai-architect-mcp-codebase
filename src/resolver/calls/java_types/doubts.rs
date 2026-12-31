@@ -7,11 +7,17 @@ use super::types::{ClassId, MethodId, Ty};
 use super::walk::{Found, Target};
 use super::world::World;
 use crate::graph_store::java_units::Doubt;
-use crate::java_unit::{Expr, Method, Mods, Stmt, TypeDecl, TypeKind, Unit, CONSTRUCTOR};
-use std::collections::{BTreeMap, HashMap};
+use crate::java_unit::{
+    Expr, Method, Mods, Name, Stmt, TypeDecl, TypeKind, Unit, ANY, CONSTRUCTOR,
+};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Every doubt, by the id of the node; the first cause found is kept.
-pub(super) fn all(world: &World, found: &[Found]) -> BTreeMap<String, Doubt> {
+pub(super) fn all(
+    world: &World,
+    found: &[Found],
+    mentions: &HashSet<Name>,
+) -> BTreeMap<String, Doubt> {
     let mut doubts = Doubts {
         world,
         all: BTreeMap::new(),
@@ -23,6 +29,7 @@ pub(super) fn all(world: &World, found: &[Found]) -> BTreeMap<String, Doubt> {
     for class in 0..world.file_of.len() as u32 {
         doubts.of_class(ClassId(class), &guessed);
     }
+    doubts.of_mentions(mentions);
     doubts.of_annotations();
     doubts.all
 }
@@ -97,6 +104,23 @@ impl Doubts<'_, '_> {
         }
     }
 
+    /// A file that was not read may call every method that it names.
+    fn of_mentions(&mut self, mentions: &HashSet<Name>) {
+        if mentions.is_empty() {
+            return;
+        }
+        let is_any = mentions.contains(ANY);
+        for class in 0..self.world.file_of.len() as u32 {
+            let class = ClassId(class);
+            for index in 0..self.world.decl(class).methods.len() as u32 {
+                let id = MethodId { class, index };
+                if is_any || mentions.contains(name_of(self.world, id).0) {
+                    self.add(id, Doubt::Mentioned);
+                }
+            }
+        }
+    }
+
     /// JLS §8.8.7 and §8.8.9: a constructor that starts with no call of another one, and the default constructor, call
     /// `super()`.
     fn implicit_super(&mut self, class: ClassId) {
@@ -133,7 +157,7 @@ impl Doubts<'_, '_> {
         }
     }
 
-    /// Every method of a class that an annotation names is called by what reads the annotation.
+    /// Every method of a class that an annotation names, except a private one, may be called by what reads the annotation.
     fn of_annotations(&mut self) {
         for (file, it) in self.world.files.iter().enumerate() {
             let at = At {
@@ -146,8 +170,11 @@ impl Doubts<'_, '_> {
                 let Ty::Class(class, _) = self.world.resolve(ty, &at) else {
                     continue;
                 };
-                for index in 0..self.world.decl(class).methods.len() as u32 {
-                    self.add(MethodId { class, index }, Doubt::Annotated);
+                for (index, method) in self.world.decl(class).methods.iter().enumerate() {
+                    let index = index as u32;
+                    if !method.mods.has(Mods::PRIVATE) {
+                        self.add(MethodId { class, index }, Doubt::Annotated);
+                    }
                 }
             }
         }

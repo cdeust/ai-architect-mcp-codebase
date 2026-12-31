@@ -71,7 +71,8 @@ fn resolved(sources: &[(&str, &str)]) -> (JavaTypes, Vec<Site>, HashMap<String, 
         });
     }
     let library = Library::load().expect("the table of the API is read");
-    let found = JavaTypes::of(&files, &library).expect("the types resolve");
+    let mentions = super::mentions_of(&mut files);
+    let found = JavaTypes::of(&files, &library, &mentions).expect("the types resolve");
     (found, sites, nodes)
 }
 

@@ -3,22 +3,45 @@
 use super::lower::{children, Lower};
 use tree_sitter::Node;
 
-/// The annotations of the language (JLS §9.6.4) and of the documentation of nullness, after which nobody calls anything.
-/// source: java.lang; JSR 305; the nullness annotations of JSpecify, JetBrains, Spring, the Checker Framework.
-const INERT: [&str; 13] = [
+/// The annotations that only say something of the code: those of the language (JLS §9.6.4), of nullness, and of the
+/// state of an interface. Nothing calls what bears them.
+/// source: java.lang and java.lang.annotation; JSR 305 and JSR 250; the nullness annotations of JSpecify, JetBrains,
+/// Spring and the Checker Framework; the documentation annotations of API Guardian, Guava, JCIP, Error Prone, SpotBugs.
+const INERT: [&str; 34] = [
     "Override",
     "Deprecated",
     "SuppressWarnings",
     "SafeVarargs",
     "FunctionalInterface",
+    "Native",
+    "Documented",
+    "Inherited",
+    "Repeatable",
+    "Retention",
+    "Target",
     "Nullable",
     "NonNull",
     "Nonnull",
     "NotNull",
+    "NonNullApi",
+    "NonNullFields",
     "NullMarked",
     "NullUnmarked",
+    "ParametersAreNonnullByDefault",
+    "ParametersAreNullableByDefault",
     "CheckForNull",
     "CheckReturnValue",
+    "CanIgnoreReturnValue",
+    "Contract",
+    "Generated",
+    "API",
+    "Beta",
+    "VisibleForTesting",
+    "GuardedBy",
+    "Immutable",
+    "ThreadSafe",
+    "NotThreadSafe",
+    "SuppressFBWarnings",
 ];
 
 impl Lower<'_> {

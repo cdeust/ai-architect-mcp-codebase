@@ -264,20 +264,50 @@ class E {
         ("D::close", Doubt::Inserted),
         ("D::iterator", Doubt::Inserted),
         ("Dates::day", Doubt::Annotated),
-        ("Dates::own", Doubt::Annotated),
         ("Dates::toString", Doubt::Annotated),
         ("E::over", Doubt::Guessed(1)),
         ("E::over", Doubt::Guessed(1)),
         ("E::tick", Doubt::Annotated),
     ];
+    assert_eq!(doubts(&sources), named(&expected));
+}
+
+#[test]
+fn a_java_file_with_an_error_leaves_a_doubt_on_what_it_names_alone() {
+    let sources = [
+        (
+            "p/A.java",
+            "package p; class A { void f() {} void g() {} void next() {} A() {} }",
+        ),
+        ("p/B.java", "package p; class B { void t(A a) { a.f( ; } }"),
+        (
+            "p/C.java",
+            "package p; class C { @org.apiguardian.api.API void u() {} void v() {} }",
+        ),
+    ];
+    let expected = [
+        ("A::A", Doubt::Mentioned),
+        ("A::f", Doubt::Mentioned),
+        ("A::next", Doubt::Mentioned),
+        ("B::t", Doubt::Mentioned),
+    ];
+    assert_eq!(doubts(&sources), named(&expected));
+}
+
+fn named(expected: &[(&str, Doubt)]) -> Vec<(String, Doubt)> {
+    let owned = |it: &(&str, Doubt)| (it.0.to_owned(), it.1);
+    expected.iter().map(owned).collect()
+}
+
+/// The doubts on the methods of these files, by name.
+fn doubts(sources: &[(&str, &str)]) -> Vec<(String, Doubt)> {
     let mut found = Vec::new();
-    for (id, doubt) in resolved(&sources).0.doubts {
+    for (id, doubt) in resolved(sources).0.doubts {
         let name = id.split_once(".java::").map_or("", |it| it.1);
         found.push((name.split('#').next().unwrap_or(name).to_owned(), doubt));
     }
     found.sort_by(|a, b| a.0.cmp(&b.0));
-    let expected = expected.map(|(name, doubt)| (name.to_owned(), doubt));
-    assert_eq!(found, expected);
+    found
 }
 
 #[test]
