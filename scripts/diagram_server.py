@@ -1,8 +1,8 @@
 """What the server registers, read from its own tables: its tools with the module that answers each, and its languages.
 
 A table that is written in another way than the one read here is refused by name.
-source: src/tool_profile.rs, src/server.rs (`dispatch_tool`), src/parser/language.rs
-and src/parser/spec/registry.rs, each held by the tests that the data names.
+source: src/tool_profile.rs, src/server.rs (`dispatch_tool`), src/parser/language.rs,
+src/parser/spec/registry.rs and src/parser/mod.rs, each held by the tests that the data names.
 """
 
 from __future__ import annotations
@@ -17,11 +17,13 @@ PROFILES = "src/tool_profile.rs"
 SERVER = "src/server.rs"
 LANGUAGES = "src/parser/language.rs"
 SPECS = "src/parser/spec/registry.rs"
+# The dispatch: a language with a reader of its own has no specification, and is read in depth.
+PARSERS = "src/parser/mod.rs"
 NAMES = re.compile(r"(\w+): \[&str; (\d+)\] = \[(.*?)\];", re.S)
 ARM = re.compile(r'"(\w+)" => (\w+)\(')
 VARIANTS = re.compile(r"pub enum Language \{(.*?)\n\}", re.S)
 # The names of the languages that are not written as their variant of `Language`.
-SPELLED = {"ObjC": "Objective-C", "Cpp": "C++"}
+SPELLED = {"ObjC": "Objective-C", "Cpp": "C++", "Cobol": "COBOL"}
 EXTENSIONS = re.compile(r'((?:"[^"]+"[\s|]*)+)=> Some\(Language::(\w+)\)')
 # A language that `Language` does not count, by the extension of its files: the grammar of another one reads it.
 UNCOUNTED = {"js": "JavaScript"}
@@ -88,7 +90,7 @@ def read_tools(repo: Repo, crate: Crate) -> Tools:
 
 
 def read_languages(repo: Repo) -> Languages:
-    """The languages of `Language`, in its order, parted by whether the registry has a deep specification for them."""
+    """The languages of `Language`, in its order, parted by whether they have a deep specification or their own reader."""
     variants = VARIANTS.search(_source(repo, LANGUAGES))
     names = re.findall(r"^\s*(\w+),", variants[1], re.M) if variants else []
     named = {
@@ -96,6 +98,7 @@ def read_languages(repo: Repo) -> Languages:
         for name, word in re.findall(r'Language::(\w+) => "(\w+)"', _source(repo, LANGUAGES))
     }
     deep = set(re.findall(r"Language::(\w+) => Some\(&", _source(repo, SPECS)))
+    deep |= set(re.findall(r"Language::(\w+) => Ok\(\w+::parse\(", _source(repo, PARSERS)))
     if not names or not deep <= set(names):
         raise Refused([f"LANGUAGES_UNREAD {LANGUAGES}"])
     spelled = [(name in deep, SPELLED.get(name, name)) for name in names]

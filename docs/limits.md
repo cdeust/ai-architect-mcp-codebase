@@ -10,6 +10,7 @@ What the graph does not hold, and how an answer says so.
 - [Language-server pass](#language-server-pass)
 - [Static receiver-call resolution](#static-receiver-call-resolution)
 - [Calls of Java](#calls-of-java)
+- [COBOL](#cobol)
 - [Query truncation and paging](#query-truncation-and-paging)
 - [Pages of a long answer](#pages-of-a-long-answer)
 - [Freshness receipt](#freshness-receipt)
@@ -24,7 +25,8 @@ language-server pass (`lsp: true`) or runtime traces (`ingest_traces`) supply
 one. Method calls through a receiver are resolved statically only for the
 receiver shapes listed [below](#static-receiver-call-resolution); the rest need
 the language-server pass. Java has [rules of its own](#calls-of-java). Ruby gets a shallow extraction with no imports or
-visibility. Process flows are reachability in the graph from declared entry
+visibility. COBOL gives its programs, sections, paragraphs, entries and copied
+files, and [what it lacks](#cobol) is below. Process flows are reachability in the graph from declared entry
 points, with no observation of execution. An empty answer
 can mean "no such relationship" or "not indexed", and the coverage report
 exists to tell those apart.
@@ -74,6 +76,8 @@ it. One of these is enough:
   may reach this one ([ADR-0068](adr/ADR-0068-a-function-read-as-a-value-is-never-exact.md)).
 - The target is a function or a method, and the graph was built before the names
   read as values were kept. Index it again with `full: true`.
+- The target is in a COBOL file: what runs a program there is often outside the
+  code ([below](#cobol)).
 - The target is a trait, whose calls reach an implementor at run time.
 - The target is a file, and the graph has Markdown or shell files but no
   reference between files at all: it may be older than their indexing.
@@ -232,6 +236,26 @@ a type of more than 256 parts, one in a file whose types take more steps than
 its size allows, and one from a module that depends on more than 1,024 others. A
 dependency that a build file computes is not followed: of two copies of a class,
 the nearest one is then a likely target.
+
+## COBOL
+
+COBOL has a reader of its own
+([ADR-0070](adr/ADR-0070-cobol-is-read-by-hand-and-never-exact.md)), and no answer on
+a COBOL symbol is `exact`:
+
+- `CALL WS-PGM` runs the program that a variable names, and the name can come from a
+  record or a table. A literal that names the program is shown in `epistemic_reasons`.
+  It can also be a function of C, C++, Objective-C, Swift, Rust or Go, so none of
+  these is `exact` in a graph where a COBOL file makes such a call.
+- `EXEC CICS LINK` and `XCTL`, a job (JCL) and a transaction definition (CSD) run
+  programs, and the graph has no edge for them.
+- A paragraph runs into the next one. The graph says so only inside `PERFORM A THRU C`,
+  where the edges to the labels between have the method `run-through`.
+
+Not read yet: records, fields, level 88, files, the maps of CICS and the tables of
+SQL. `CALL ... AS`, `INVOKE` and the object-oriented part are not followed. A source in
+Latin-1 or EBCDIC is skipped, as in any language, and listed in the coverage: convert
+it to UTF-8 to have it read.
 
 ## Query truncation and paging
 

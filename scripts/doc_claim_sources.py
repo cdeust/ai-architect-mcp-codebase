@@ -92,8 +92,8 @@ def measured_languages(src_root: Path = SRC) -> int:
     """Variants of the `Language` enum — the languages the parser dispatches.
 
     Counted from the enum rather than `spec/registry.rs`, because a shallow-path
-    language (Ruby, ADR-0056) ships without a deep-extraction spec entry and
-    counting the registry undercounts by one.
+    language (Ruby, ADR-0056) and one that is read by hand (COBOL, ADR-0070) ship
+    without a deep-extraction spec entry: counting the registry undercounts.
     """
     text = (src_root / "parser" / "language.rs").read_text()
     body = re.search(r"pub enum Language \{(.*?)\n\}", text, re.DOTALL)

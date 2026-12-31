@@ -131,7 +131,7 @@ ai-architect-mcp-codebase/
 | **4 Questions** | Find what an answer needs. Search, neighbours, history: each module reads the graph for one kind of question. | | |
 | `search` | finds symbols and documents from words |  | `atomic_file`, `graph_store`, `indexer`, `runtime_policy` |
 | `clustering` | finds the parts of the code that work together, and what depends on a symbol |  | `bridge`, `call_evidence`, `epistemic`, `graph_store`, `language_provider`, `parser`, `decisions` |
-| `epistemic` | says when a count is only a lower bound |  | `decisions` |
+| `epistemic` | says when a count is only a lower bound |  | `language_provider`, `parser`, `decisions` |
 | `bridge` | follows a name into the graph of another repository |  | `graph_store`, `resolver`, `search` |
 | `history` | the versions of each symbol, from git |  | `git_diff`, `graph_store`, `decisions` |
 | `cochange` | the files that change together in git |  | `atomic_file`, `git_provenance`, `graph_store`, `decisions` |
