@@ -93,6 +93,19 @@ more, by an import of a `.tsx` file that this change reads right.
   follow an import under another name, and skipped the definition of a Rust macro. Correcting the three took "no doubt"
   from 9 more answers of the ten repositories, 8 of them right: functions that only a macro of ripgrep calls. It gave
   none back there. In C++ it adds a few constructors, whose address cannot be taken: the doubt is useless, not wrong.
+- **What a list of ways to hand a function over changed.** The reviews found holes one by one: a function given to a
+  template of C++, the key of a field in a pattern of Rust, a finder imported under another name. So some 200 ways were
+  written down, in the eleven languages, each with a function `target` that it hands over. 34 were missed: also
+  `Depends(target)` in an annotation of Python, `a[pick(target)] = 1`, `add(_:to:)` in Swift and `%i[save]` in Ruby. All
+  are read now, and the list is a test, with a second one of names that are no value. The table above does not change.
+  jq goes from 35 to 109 of 573: the 74 more are functions of its table `function_list`, which it fills through a macro,
+  and they were `exact` with no caller. sinatra goes from 99 to 101, two methods called by `%i[encode generate].each`.
+  fmt goes from 112 to 144: the constructors of the types that a template is given, which it can build
+  (`std::make_unique<Impl>()`).
+- **What a hostile file costs.** Each decorator of Python looked at every sibling after it, so 4,000 of them took 12
+  seconds, after the deadline of the parser. The walk now carries the place of a node and never asks the tree for a
+  parent or a sibling, which the tree finds by a walk of its own. 20,000 copies of each of 27 constructs take under a
+  second in a debug build, and a test holds it.
 - **Cost**, of the first version. Three indexes each, alternated, on a shared machine: 8.1 to 10.5 s for ripgrep (7.9 to
   10.0 s before), 21.1 to 27.8 s for commons-lang (20.0 to 27.3 s), so no difference shows. The graph of zod grows by 0.2 %, that of ripgrep
   by 0.1 %. A question costs more, for it searches the names of every file: over 300 symbols asked in turn, the median
@@ -105,7 +118,8 @@ more, by an import of a `.tsx` file that this change reads right.
   refresh or a shared artifact of that age is refused with that advice.
 - A name is compared without its type, as an open call is. A property `text` read on any object lowers each method
   `text`. The way to win those back is to type the receiver, not to drop the reason.
-- A class that is passed as a value and constructed through a variable is not told.
+- A class that is passed as a value and constructed through a variable is not told. A type given to a template of C++
+  is: its constructor is a `lower-bound`.
 - A test that a decorator marks through a variable (`@needs_fd`, where `needs_fd = pytest.mark.skipif(..)`) loses
   `exact`. A decorator written `@pytest.mark.x` does not.
 - A new language does not compile without its row in `src/parser/value_reads/grammars.rs`, and a kind that its grammar
