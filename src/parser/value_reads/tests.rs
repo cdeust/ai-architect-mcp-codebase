@@ -242,6 +242,8 @@ fn a_binding_hides_what_the_language_says_and_no_more() {
     let python = "def f(a=a, b: int = b):\n    lambda c=c: c\n    [d for e in e for d in e if d]\n\
                   \x20   def g():\n        nonlocal h\n        h = h\n    return a, b\n";
     assert_eq!(reads(Language::Python, python), "a b c e h");
+    let around = "def f():\n    a = b = c = 1\n    def g():\n        nonlocal a\n        global b\n        a = use(a, b, c)\n";
+    assert_eq!(reads(Language::Python, around), "b");
     let c = "void f(void) { F a = a; { int b; b; } b; for (int i = 0; i;) i; i; }\n";
     assert_eq!(reads(Language::C, c), "b i");
 }
@@ -251,6 +253,8 @@ fn a_binding_hides_what_the_language_says_and_no_more() {
 fn an_alias_of_an_import_is_the_name_it_stands_for() {
     let rust = "use a::{b::one as x, two as y, three as z};\nfn f() { let g = x; y(); }\n";
     assert_eq!(reads(Language::Rust, rust), ".one one x");
+    let behind = "use self::a::{one as x, two as y};\nfn f() { run(self::x); run(other::y); }\n";
+    assert_eq!(reads(Language::Rust, behind), ".one one other::y self::x");
     let python = "from m import one as x, two as y, three as z\nrun(x)\ny()\ndef f(z): use(z)\n";
     assert_eq!(reads(Language::Python, python), ".one one x");
     let twice = "def f():\n    from m import one as g\n    run(g)\n\
@@ -268,4 +272,6 @@ fn the_definition_of_a_macro_of_rust_reads_what_it_names_and_calls() {
     let source = "macro_rules! m { ($x:expr) => { handed(one, $x); two!(); A::three(); o.four(); fn five() {} }; }\n\
                   fn f() { m!(six(1)); }\n";
     assert_eq!(reads(Language::Rust, source), ".four A::three handed o one");
+    let typed = "macro_rules! m { () => { one::<Unread>(); run(two::<Vec<Vec<Unread>>>); Vec::<Unread>::three(); a < b; }; }\n";
+    assert_eq!(reads(Language::Rust, typed), ".three a b one run two");
 }

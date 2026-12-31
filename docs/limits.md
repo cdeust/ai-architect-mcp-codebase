@@ -94,7 +94,7 @@ there is none. Four kinds of call leave nothing that the server could show:
 - A function is handed over under a name that another file gives it: a default
   import of TypeScript, `export { save as keep }`, or a Python module that
   imports `save as keep` for others. An alias is followed only in the file that
-  writes it.
+  writes it, and in Rust not behind the name of a module (`api::keep`).
 
 A class whose name is read as a value and constructed later through a variable is
 not told either. Before you delete a function that has no caller, search the text

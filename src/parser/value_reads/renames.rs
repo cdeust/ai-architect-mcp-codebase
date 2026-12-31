@@ -6,6 +6,9 @@ use tree_sitter::Node;
 
 use super::{Name, Walk};
 
+/// The words of Rust for a module: this one, the one around it, and the root.
+const MODULE_WORDS: &[&str] = &["self", "super", "crate"];
+
 impl Walk<'_> {
     /// Keeps the names that `import`, a statement of the kinds that rename, gives.
     pub(super) fn renamed_in(&mut self, import: Node) {
@@ -44,6 +47,8 @@ impl Walk<'_> {
             Name::Bare(name) | Name::BareOrMember(name) => Some(name.clone()),
             // Where a function is only handed over behind `::`.
             Name::Member(name) if !self.grammar.reads_bare_names => Some(name.clone()),
+            // The import can stand in the module that the word means. Behind the name of a module it is not followed.
+            Name::Path(owner, name) if MODULE_WORDS.contains(&owner.as_str()) => Some(name.clone()),
             _ => None,
         };
         let read: BTreeSet<String> = self.found.iter().filter_map(read).collect();

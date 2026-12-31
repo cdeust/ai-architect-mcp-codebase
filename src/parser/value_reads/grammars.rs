@@ -5,7 +5,7 @@
 
 use super::c_family::{C, CPP, OBJC};
 use super::Role::{
-    self, Before, Bind, Callee, Free, Member, Name, Named, Outside, Read, Skip, Tag, Taken,
+    self, Around, Before, Bind, Callee, Free, Member, Name, Named, Outside, Read, Skip, Tag, Taken,
 };
 use crate::parser::Language;
 
@@ -246,7 +246,7 @@ static PYTHON: ValueGrammar = ValueGrammar {
         ("typed_default_parameter", Field("value"), Outside),
         ("for_in_clause", Leading("right"), Outside),
         ("global_statement", Any, Free),
-        ("nonlocal_statement", Any, Free),
+        ("nonlocal_statement", Any, Around),
         ("function_definition", Field("parameters"), Bind),
         ("lambda", Field("parameters"), Bind),
         ("assignment", Field("left"), Bind),

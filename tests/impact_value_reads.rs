@@ -186,13 +186,17 @@ const NEAR_A_BINDING: &[Case] = &[
         file: "b.rs",
         source: "use crate::x::probe_renamed as given;\nuse crate::x::other as unread;\n\
                  fn probe_renamed() {}\nfn idle() {}\nfn probe_in_macro() {}\nfn probe_called_in_macro() {}\n\
-                 macro_rules! each { () => { register(probe_in_macro); probe_called_in_macro(); }; }\n\
-                 fn run() { let f = given; f(); each!(); }\n",
+                 fn probe_typed<T>() {}\nmod api { pub fn probe_behind() {} }\nuse self::api::probe_behind as kept;\n\
+                 macro_rules! each { () => { register(probe_in_macro); probe_called_in_macro(); probe_typed::<u8>(); }; }\n\
+                 fn run() { let f = given; f(); let g = self::kept; g(); each!(); }\n",
     },
     Case {
         file: "b.py",
         source: "from b import probe_renamed as given, other as unread\ndef probe_renamed(): pass\ndef probe_two(): pass\ndef idle(): pass\n\
-                 def run():\n    from b import probe_two as two\n    register(given, two)\n",
+                 def run():\n    from b import probe_two as two\n    register(given, two)\n\
+                 def probe_global(): pass\n\
+                 def outer():\n    idle = probe_global = 1\n    def inner():\n        nonlocal idle\n        global probe_global\n\
+                 \x20       use(idle, probe_global)\n",
     },
     Case {
         file: "b.ts",

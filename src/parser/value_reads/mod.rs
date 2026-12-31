@@ -53,8 +53,10 @@ pub(super) enum Role {
     Before,
     /// Read in the scope around the one that it stands in (the default of a parameter of Python).
     Outside,
-    /// Says that a name of the scope is one of the scopes around it (`global a`).
+    /// Says that a name of the scope is that of the file (`global a`).
     Free,
+    /// Says that a name of the scope is one that a function around it binds (`nonlocal a`).
+    Around,
     /// The name of an element of markup, which is a function unless it starts in lower case (`<Page>`, `<div>`).
     Tag,
 }
@@ -94,6 +96,7 @@ struct Scope {
     is_closed: bool,
     bound: HashSet<String>,
     free: HashSet<String>,
+    around: HashSet<String>,
     /// Kept until the scope closes, where a name is bound in all of the scope that binds it.
     read: BTreeSet<Name>,
 }
@@ -236,9 +239,13 @@ impl<'a> Walk<'a> {
                     scope.bound.insert(text.to_string());
                 }
             }
-            Role::Free => {
+            Role::Free | Role::Around => {
                 if let Some(scope) = self.scopes.last_mut() {
-                    scope.free.insert(text.to_string());
+                    let names = match role {
+                        Role::Free => &mut scope.free,
+                        _ => &mut scope.around,
+                    };
+                    names.insert(text.to_string());
                 }
             }
             Role::Read | Role::Named if is_name && self.grammar.reads_bare_names => self.bare(text),
