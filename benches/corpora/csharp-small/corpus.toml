@@ -1,0 +1,4 @@
+name = "csharp-small"
+language = "csharp"
+path = "./src"
+description = "Small synthetic C# project: file-scoped and block namespaces, a partial type in two files, an extension method, overloads, an override, an #if/#else pair and a global using. Hand-authored; labelled from the source."
