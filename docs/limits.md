@@ -90,9 +90,11 @@ A call site is compared by its name alone, so the number that ends some
 qualified names (`Shop.java::Shop::pay#3`, `till.py::pay@12`) plays no part in
 it. Overloads therefore share their open call sites, and so do two types that
 have a method of the same name. The label is then `lower-bound` for each of
-them, even for one that nothing else calls. Only for a method of a Rust type are
-the calls that name another type left out;
-`unresolved_callsites_excluded_other_owner` counts them.
+them, even for one that nothing else calls. One case leaves calls out: when the
+target is a method of a Rust struct or enum that the repository defines, a call
+whose spelling names another type is not counted. A call whose type the server
+cannot tell (an alias, a receiver that dereferences, an unknown one) stays
+counted. `unresolved_callsites_excluded_other_owner` counts those left out.
 
 ## Language-server pass
 
