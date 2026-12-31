@@ -11,8 +11,8 @@
 /// originating file. source: parser::Language::from_extension (authoritative).
 pub const ALL_EXTENSIONS: &[&str] = &[
     "rs", "py", "ts", "tsx", "java", "kt", "kts", "swift", "m", "mm", "c", "h", "cc", "cpp", "cxx",
-    "c++", "hh", "hpp", "hxx", "ipp", "go", "js", "jsx", "mjs", "cjs", "rb", "cbl", "cob", "cobol",
-    "cpy",
+    "c++", "hh", "hpp", "hxx", "ipp", "go", "js", "jsx", "mjs", "cjs", "rb", "cs", "cbl", "cob",
+    "cobol", "cpy",
 ];
 
 /// Extract the file-path prefix from a node id or qualified name of the form
@@ -114,5 +114,16 @@ mod tests {
         assert_eq!(extract_file_prefix(&format!("{path}::f")), Some(path));
         let spent = started.elapsed();
         assert!(spent < std::time::Duration::from_secs(5), "{spent:?}");
+    }
+    /// What follows the file can end like a file name too, whatever the order of the list.
+    #[test]
+    fn the_first_file_name_of_an_id_is_its_file() {
+        for (id, file) in [
+            ("Api.cs::acme.go::Client", "Api.cs"),
+            ("src/Api.cs::Acme.js::Client::Run@3", "src/Api.cs"),
+            ("lib/api.go::acme.cs::Client", "lib/api.go"),
+        ] {
+            assert_eq!(extract_file_prefix(id).as_deref(), Some(file), "{id}");
+        }
     }
 }

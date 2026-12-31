@@ -20,7 +20,7 @@ pub(super) fn resolve_imports(
     let mut resolved_ids: Vec<&str> = Vec::new();
 
     for row in &qr.rows {
-        if row.len() < 4 || row[3] == cobol::LANGUAGE {
+        if row.len() < 4 || [cobol::LANGUAGE, csharp::LANGUAGE].contains(&row[3].as_str()) {
             continue;
         }
         let provider = crate::language_provider::provider_for(&row[3]);

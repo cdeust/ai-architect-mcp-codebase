@@ -26,6 +26,14 @@ fn the_context_of_a_cobol_symbol_is_a_lower_bound() {
     let (status, why) = said_of("A.CBL::A::IDLE", ("A.CBL", program));
     assert_eq!(status, "lower-bound");
     assert!(why.contains("target is COBOL"), "{why}");
+}
+
+/// The language decides alone: the same method is `exact` in Rust.
+#[test]
+fn the_context_of_a_csharp_symbol_is_a_lower_bound() {
+    let (status, why) = said_of("A.cs::A::Idle", ("A.cs", "class A { void Idle() { } }\n"));
+    assert_eq!(status, "lower-bound");
+    assert!(why.contains("target is C#"), "{why}");
     let (status, why) = said_of("a.rs::idle", ("a.rs", "fn idle() {}\n"));
     assert_eq!((status.as_str(), why.as_str()), ("exact", "[]"));
 }

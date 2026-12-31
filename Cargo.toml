@@ -110,6 +110,9 @@ tree-sitter-c = "0.24"
 tree-sitter-cpp = "0.23"
 tree-sitter-go = "0.25"
 tree-sitter-ruby = "0.23"
+# source: ADR-0069. Exact: 0.23.5 leaves 68 files of the seven measured
+# repositories with an ERROR node, 0.25.2 leaves 2. MIT, tree-sitter organisation.
+tree-sitter-c-sharp = "=0.25.2"
 # source: stages/stage-3-research.md §2 — Tantivy for BM25 full-text search.
 # In-process search engine, MIT licensed (quickwit-oss).
 # source: Tantivy 0.27 updates lru>=0.18.2 and sstable to zstd 0.14;

@@ -93,6 +93,8 @@ pub(crate) struct CargoFacts {
     pub file_cfg: BTreeMap<String, crate::graph_store::FileCfg>,
     /// The files outside every compiled target (issue #393).
     pub outside_targets: BTreeSet<String>,
+    /// What the `.csproj` files say, whatever the Cargo map is (ADR-0069).
+    pub csharp_projects: Vec<crate::graph_store::csharp_facts::ProjectFacts>,
 }
 
 impl CargoFacts {

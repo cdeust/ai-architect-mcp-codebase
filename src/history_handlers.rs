@@ -281,6 +281,7 @@ pub(crate) fn import_compatible_artifact(codebase: &Path, graph_dir: &Path) -> R
     store.require_value_reads()?;
     crate::indexer::require_path_identity(&store)?;
     store.require_http_contract_columns()?;
+    store.require_signature_columns()?;
     let output_dir = graph_dir.parent().ok_or("graph path has no parent")?;
     indexer::imported_manifest::adopt(&store, &indexer::manifest::manifest_path(output_dir))
 }

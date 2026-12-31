@@ -164,7 +164,9 @@ impl SymbolMeta {
                 self.visibility.as_str(),
                 "pub" | "public" | "export" | "open" | "exported" | "protected"
             ),
-            visibility_recorded: !self.visibility.is_empty(),
+            // A private C# member can be used where the graph records no call (a property, an operator, a page):
+            // its visibility proves nothing (ADR-0069).
+            visibility_recorded: !self.visibility.is_empty() && self.language != "csharp",
             // The parsers of these record nothing on an item that is private to
             // its module. Python records nothing on a public name, and Ruby
             // nothing at all.

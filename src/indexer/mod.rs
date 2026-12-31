@@ -16,6 +16,7 @@ mod cargo_features;
 pub mod cargo_targets;
 mod cfg_active;
 pub mod coverage;
+mod csharp_projects;
 mod feature_gated;
 mod file_scope;
 mod full;

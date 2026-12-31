@@ -217,6 +217,7 @@ fn language_schema_enums_cover_every_supported_language() {
         "go",
         "ruby",
         "cobol",
+        "csharp",
     ];
     for tool_name in ["index_codebase", "analyze_codebase", "lsp_resolve"] {
         let tool = tools

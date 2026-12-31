@@ -63,13 +63,15 @@ pub(super) const NODE_TABLE_SCHEMAS: &[(&str, &str)] = &[
         // the parser at parser/rust.rs but previously dropped for lack of a
         // column). resolve_implements reads it to emit the Type→Trait edge.
         // source: issue #92 — `return_type`/`constructed_types` as on Function.
+        // signature: ADR-0069: how a C# member or type is declared, as far as a call
+        // needs it, `static <T>(this T it, int count=)`; '' for other languages.
         (NODE_METHOD,
             "id STRING, name STRING, qualified_name STRING, \
              start_line INT64, end_line INT64, visibility STRING, is_async BOOLEAN, \
              is_unsafe BOOLEAN DEFAULT false, \
              receiver_type STRING, trait_name STRING, return_type STRING, \
              constructed_types STRING, language STRING, cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT '', \
-             code_context STRING DEFAULT '', body_kind STRING DEFAULT '', linkage STRING DEFAULT '', python_import_target STRING DEFAULT '', ts_import_target STRING DEFAULT '', http_contract_key STRING DEFAULT ''"),
+             code_context STRING DEFAULT '', body_kind STRING DEFAULT '', linkage STRING DEFAULT '', python_import_target STRING DEFAULT '', ts_import_target STRING DEFAULT '', http_contract_key STRING DEFAULT '', signature STRING DEFAULT ''"),
         // source: Spike B' BUG #9 fix — `bases STRING` column carries a CSV
         // of unresolved base-class names emitted by the parser. The resolver
         // reads this in resolve_extends, looks each name up in the symbol
@@ -86,11 +88,11 @@ pub(super) const NODE_TABLE_SCHEMAS: &[(&str, &str)] = &[
         (NODE_STRUCT,
             "id STRING, name STRING, qualified_name STRING, \
              start_line INT64, end_line INT64, visibility STRING, language STRING, \
-             bases STRING, implements STRING, cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT '', java_owner STRING DEFAULT ''"),
+             bases STRING, implements STRING, cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT '', java_owner STRING DEFAULT '', signature STRING DEFAULT ''"),
         (NODE_ENUM,
             "id STRING, name STRING, qualified_name STRING, \
              start_line INT64, end_line INT64, visibility STRING, language STRING, \
-             bases STRING, implements STRING, cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT '', java_owner STRING DEFAULT ''"),
+             bases STRING, implements STRING, cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT '', java_owner STRING DEFAULT '', signature STRING DEFAULT ''"),
         // source: stages/stage-3.md §10.1 — every symbol carries its source
         // span. The parser already emits start_line/end_line for these nodes;
         // the columns were previously missing so the spans were dropped at persist.
@@ -100,7 +102,7 @@ pub(super) const NODE_TABLE_SCHEMAS: &[(&str, &str)] = &[
         (NODE_TRAIT,
             "id STRING, name STRING, qualified_name STRING, \
              start_line INT64, end_line INT64, visibility STRING, language STRING, \
-             bases STRING, implements STRING, cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT '', java_owner STRING DEFAULT ''"),
+             bases STRING, implements STRING, cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT '', java_owner STRING DEFAULT '', signature STRING DEFAULT ''"),
         (NODE_FIELD,
             "id STRING, name STRING, type_annotation STRING, visibility STRING, \
              start_line INT64, end_line INT64, language STRING, cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT ''"),

@@ -27,12 +27,14 @@
 // source: stages/stage-3b.md §5 (phase contract); per-constant sources cited
 // at each provider. Registered in BOTH lib.rs and main.rs (lib+bin crate).
 
+mod csharp;
 mod file_prefix;
 mod kotlin_prefixes;
 mod providers;
 
 // Re-exported so every existing `language_provider::extract_file_prefix*`
 // path stays valid after the split.
+pub use csharp::CsharpProvider;
 pub use file_prefix::*;
 pub use providers::*;
 
@@ -183,6 +185,7 @@ static OBJC: ObjCProvider = ObjCProvider;
 static C: CProvider = CProvider;
 static CPP: CppProvider = CppProvider;
 static GO: GoProvider = GoProvider;
+static CSHARP: CsharpProvider = CsharpProvider;
 
 /// Resolve a provider for a `language` column value. Unknown or
 /// empty falls back to the conservative DefaultProvider, so resolution never
@@ -200,6 +203,7 @@ pub fn provider_for(language: &str) -> &'static dyn LanguageProvider {
         "c" => &C,
         "cpp" => &CPP,
         "go" => &GO,
+        "csharp" => &CSHARP,
         _ => &DEFAULT,
     }
 }

@@ -20,6 +20,7 @@ mod cpp_local_types;
 mod cpp_macro_mask;
 mod cpp_receiver;
 mod cpp_unreadable;
+mod csharp;
 mod declarative;
 mod declarative_rules;
 mod families;
@@ -84,6 +85,8 @@ mod cpp_ground_truth;
 mod cpp_member_classification_tests;
 #[cfg(test)]
 mod cpp_parity_tests;
+#[cfg(test)]
+mod csharp_extraction_tests;
 #[cfg(test)]
 mod declarative_java_tests;
 #[cfg(test)]
@@ -171,6 +174,7 @@ pub(crate) use shallow::parse_shallow;
 pub(super) use shallow::parse_shallow_for_index;
 pub(crate) use swift::SWIFT_SPEC;
 pub(crate) use typescript::TS_SPEC;
+pub(crate) use walkers::parse_csharp;
 pub(super) use walkers::parse_for_index;
 pub(crate) use walkers::parse_with_spec;
 #[cfg(test)]

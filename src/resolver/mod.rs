@@ -18,6 +18,7 @@ mod cfg_select;
 mod cfg_twins;
 pub(crate) mod cfg_verdict;
 mod cobol;
+mod csharp;
 mod edge_buffer;
 mod extends;
 mod implements;

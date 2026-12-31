@@ -2,7 +2,7 @@
 //! simplification analyzer (`codebase_verify_v1`).
 //!
 //! Combines two-snapshot `semantic_diff`, security gates `S1..S5`, tree-sitter
-//! complexity & structural AST clone detection across all 11 supported
+//! complexity & structural AST clone detection across all 12 supported
 //! languages, epistemically-guarded new dead-symbol analysis, god-node deltas,
 //! and optional anchored `doc_claims` verification into one canonical verdict
 //! (`pass | simplify_recommended | block`) with zero LLM calls and zero writes.

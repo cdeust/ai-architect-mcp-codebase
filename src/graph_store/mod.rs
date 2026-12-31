@@ -20,6 +20,7 @@ pub(crate) mod code_context;
 mod columns;
 mod config;
 mod counts;
+pub(crate) mod csharp_facts;
 mod ddl;
 mod handles;
 pub(crate) mod held;
@@ -30,7 +31,8 @@ pub(crate) mod java_units;
 mod macro_reset;
 pub(crate) use columns::{callee_shape::*, hint_via::*};
 pub(crate) use columns::{
-    name_column, RECEIVER_HINT_VIA_IMPORT_PREFIX, RECEIVER_HINT_VIA_RETURN_TYPE,
+    name_column, RECEIVER_HINT_VIA_CSHARP, RECEIVER_HINT_VIA_IMPORT_PREFIX,
+    RECEIVER_HINT_VIA_RETURN_TYPE,
 };
 pub(crate) use macro_reset::{is_rust_macro_site, rust_macro_site_predicate};
 mod symbol_name;
@@ -294,6 +296,7 @@ impl GraphStore {
         self.require_python_import_columns()?;
         self.require_ts_import_columns()?;
         self.require_value_reads()?;
+        self.require_signature_columns()?;
         self.require_http_contract_columns()?;
         self.require_crate_evidence_metadata()
     }

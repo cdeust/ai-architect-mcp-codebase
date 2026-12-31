@@ -27,7 +27,7 @@ impl From<(u64, u64, Vec<UnresolvedRef>)> for Tally {
 }
 
 impl Tally {
-    /// Adds the references of the same kind that the phase of one language decided.
+    /// Adds the references of the same kind that a phase of one language decided.
     fn with(mut self, (resolved, total, unresolved): cobol::Count) -> Self {
         self.resolved += resolved;
         self.total += total;
@@ -59,11 +59,12 @@ pub(super) fn run_phases(
 ) -> Result<PhaseTallies, String> {
     let imports: Tally = imports::resolve_imports(store, idx, buf)?.into();
     let calls: Tally = calls::resolve_calls(store, idx, file_imports, buf)?.into();
-    let implements = implements::resolve_implements(store, idx, file_imports, buf)?.into();
-    let extends = extends::resolve_extends(store, idx, file_imports, buf)?.into();
-    let uses = uses::resolve_uses(store, idx, file_imports, buf)?.into();
-    // ADR-0070: the phases above leave out the COBOL rows, which this one decides.
+    let implements: Tally = implements::resolve_implements(store, idx, file_imports, buf)?.into();
+    let extends: Tally = extends::resolve_extends(store, idx, file_imports, buf)?.into();
+    let uses: Tally = uses::resolve_uses(store, idx, file_imports, buf)?.into();
+    // The phases above leave out the rows of these two languages, which these decide (ADR-0070, ADR-0069).
     let cobol = cobol::resolve(store, buf)?;
+    let csharp = csharp::resolve(store, buf)?;
 
     // 3b-v2 Layer 4/5 — macro + stdlib expansion. Lives in resolver_layers
     // so resolver.rs's function surface stays stable for Q8 ground truth.
@@ -90,11 +91,11 @@ pub(super) fn run_phases(
     store.write_callsite_reason_marker()?;
 
     Ok(PhaseTallies {
-        imports: imports.with(cobol.imports),
-        calls: calls.with(cobol.calls),
-        implements,
-        extends,
-        uses,
+        imports: imports.with(cobol.imports).with(csharp.imports),
+        calls: calls.with(cobol.calls).with(csharp.calls),
+        implements: implements.with(csharp.implements),
+        extends: extends.with(csharp.extends),
+        uses: uses.with(csharp.uses),
         macros: macro_outcome.phase.into(),
         no_call_macro_sites: macro_outcome.no_call_sites,
     })

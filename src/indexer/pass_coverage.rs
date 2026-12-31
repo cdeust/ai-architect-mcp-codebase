@@ -5,7 +5,7 @@
 use super::coverage::CoverageCollector;
 use super::path_identity::relative_path;
 use super::persist::ParseOutcome;
-use super::{cargo_attribution, cargo_targets, iac, light_link, source_text};
+use super::{cargo_attribution, cargo_targets, csharp_projects, iac, light_link, source_text};
 use crate::graph_store::GraphStore;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -68,6 +68,10 @@ pub(super) fn record_cargo_attributions(
     for (rel, detail) in found.feature_gated {
         collector.record_feature_gated(&rel, detail);
     }
+    let every: Vec<String> = source_files
+        .iter()
+        .map(|f| super::path_identity::file_key(&relative_path(codebase_path, f)))
+        .collect();
     let known = found.status == cargo_attribution::CargoAttributionStatus::Known;
     collector.set_cargo_attribution(found.status);
     cargo_attribution::CargoFacts {
@@ -79,6 +83,7 @@ pub(super) fn record_cargo_attributions(
         target_owners: found.target_owners,
         file_cfg: found.file_cfg,
         outside_targets,
+        csharp_projects: csharp_projects::read(codebase_path, every.iter().map(String::as_str)),
     }
 }
 

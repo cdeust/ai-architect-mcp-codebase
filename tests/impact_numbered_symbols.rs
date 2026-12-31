@@ -72,6 +72,14 @@ const CASES: &[Case] = &[
                  void run(id one) { [one probe]; }\n",
         marked_by: '#',
     },
+    Case {
+        file: "A.cs",
+        source: "class A {\n  bool probe() => true;\n  bool probe(int n) => true;\n\
+                 \x20 bool idle() => true;\n  bool idle(int n) => true;\n}\n\
+                 class B {\n  bool probe() => false;\n}\n\
+                 class C {\n  void run() { var one = Unread.Make(); one.probe(); }\n}\n",
+        marked_by: '@',
+    },
 ];
 
 /// The graph of one file, and the ids of the symbols of `A` that bear a mark of the parser.
@@ -122,5 +130,13 @@ fn an_open_call_that_names_a_marked_symbol_makes_its_impact_a_lower_bound() {
 
 #[test]
 fn a_marked_symbol_that_no_call_names_keeps_its_exact_answer() {
-    assert_eq!(answers("idle"), every_case(0, Boundary::Exact));
+    // No C# answer is exact yet (ADR-0069).
+    let expected =
+        every_case(0, Boundary::Exact)
+            .into_iter()
+            .map(|(file, open, exact)| match file {
+                "A.cs" => (file, open, Boundary::LowerBound),
+                _ => (file, open, exact),
+            });
+    assert_eq!(answers("idle"), expected.collect::<Vec<_>>());
 }

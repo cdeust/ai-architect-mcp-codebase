@@ -5,6 +5,7 @@
 
 use super::c::C_SPEC;
 use super::cpp::CPP_SPEC;
+use super::csharp::CSHARP_SPEC;
 use super::go::GO_SPEC;
 use super::java::JAVA_SPEC;
 use super::kotlin::KOTLIN_SPEC;
@@ -39,6 +40,7 @@ pub(crate) fn lang_spec(language: Language) -> Option<&'static LangSpec> {
         Language::ObjC => Some(&OBJC_SPEC),
         Language::TypeScript => Some(&TS_SPEC),
         Language::Rust => Some(&RUST_SPEC),
+        Language::CSharp => Some(&CSHARP_SPEC),
         // Every core language is migrated; any remaining `Language` variant
         // (e.g. the shallow-only Ruby row) has no deep spec.
         _ => None,
@@ -91,6 +93,7 @@ mod grammar_for_tests {
             Language::Cpp,
             Language::Go,
             Language::Ruby,
+            Language::CSharp,
         ] {
             assert!(
                 grammar_for(lang, "f.txt").is_some(),
@@ -141,6 +144,7 @@ pub(crate) const MIGRATED_SPECS: &[&LangSpec] = &[
     &OBJC_SPEC,
     &TS_SPEC,
     &RUST_SPEC,
+    &CSHARP_SPEC,
 ];
 
 /// All shallow spec rows (ADR-0056), for the guard to iterate. A shallow row
@@ -164,6 +168,10 @@ mod tests {
         assert!(
             lang_spec(Language::Go).is_some(),
             "Go is migrated (phase 1)"
+        );
+        assert!(
+            lang_spec(Language::CSharp).is_some(),
+            "C# has a spec of its own (ADR-0069)"
         );
         assert!(
             lang_spec(Language::Python).is_some(),

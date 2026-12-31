@@ -60,6 +60,7 @@ pub fn index_codebase_with_language(
         store.require_ts_import_columns()?;
         store.require_value_read_column()?;
         store.require_http_contract_columns()?;
+        store.require_signature_columns()?;
         store.require_crate_evidence_metadata()?;
     }
     // No current marker while this index runs: a failure leaves a graph that the

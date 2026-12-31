@@ -22,6 +22,8 @@ pub enum Language {
     Ruby,
     /// Read by hand, without a tree-sitter grammar (ADR-0070). See `parser::cobol`.
     Cobol,
+    /// source: ADR-0069. See `spec::csharp`.
+    CSharp,
 }
 
 impl Language {
@@ -64,6 +66,7 @@ impl Language {
             "go" => Some(Language::Go),
             "rb" => Some(Language::Ruby),
             "cbl" | "cob" | "cobol" | "cpy" => Some(Language::Cobol),
+            "cs" => Some(Language::CSharp),
             "js" | "jsx" | "mjs" | "cjs" => Some(Language::TypeScript),
             _ => None,
         }
@@ -90,6 +93,7 @@ impl Language {
             Language::Go => "go",
             Language::Ruby => "ruby",
             Language::Cobol => "cobol",
+            Language::CSharp => "csharp",
         }
     }
 
@@ -108,6 +112,7 @@ impl Language {
             "go" => Some(Language::Go),
             "ruby" => Some(Language::Ruby),
             "cobol" => Some(Language::Cobol),
+            "csharp" | "c#" => Some(Language::CSharp),
             _ => None,
         }
     }
