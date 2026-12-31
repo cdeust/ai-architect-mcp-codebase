@@ -450,7 +450,8 @@ static GO: ValueGrammar = ValueGrammar {
         ("call_expression", Field("function"), Callee),
         ("selector_expression", Field("operand"), Read),
         ("selector_expression", Field("field"), Member),
-        ("keyed_element", Field("key"), Skip),
+        // The field of a struct, or a key that the program computes.
+        ("keyed_element", Field("key"), Name),
         ("function_declaration", Field("name"), Skip),
         ("parameter_declaration", Field("name"), Bind),
         ("variadic_parameter_declaration", Field("name"), Bind),

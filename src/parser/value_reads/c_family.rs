@@ -67,6 +67,9 @@ pub(super) static CPP: ValueGrammar = ValueGrammar {
             // `run<f>()`: where a type can stand too, the grammar takes the name for one.
             ("type_descriptor", Only("type"), Given),
             ("qualified_identifier", Field("name"), Member),
+            // `k.save` is a function when `save` is static.
+            ("field_expression", Field("argument"), Read),
+            ("field_expression", Field("field"), Member),
             ("lambda_expression", Field("declarator"), Name),
             // `template <typename Args>`: the name is that of a type, below.
             ("type_parameter_declaration", Leaf, Bind),

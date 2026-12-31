@@ -95,13 +95,18 @@ more, by an import of a `.tsx` file that this change reads right.
   none back there. In C++ it adds a few constructors, whose address cannot be taken: the doubt is useless, not wrong.
 - **What a list of ways to hand a function over changed.** The reviews found holes one by one: a function given to a
   template of C++, the key of a field in a pattern of Rust, a finder imported under another name. So some 200 ways were
-  written down, in the eleven languages, each with a function `target` that it hands over. 34 were missed: also
-  `Depends(target)` in an annotation of Python, `a[pick(target)] = 1`, `add(_:to:)` in Swift and `%i[save]` in Ruby. All
-  are read now, and the list is a test, with a second one of names that are no value. The table above does not change.
+  written down, in the eleven languages, each with a function `target` that it hands over. 44 were missed: also
+  `Depends(target)` in an annotation of Python, `a[pick(target)] = 1`, `add(_:to:)` in Swift, `%i[save]` in Ruby, the
+  key of a map in Go (`map[int]string{keep(save): 1}`) and `object.save` in C++. All are read now, and the list is a test, with a second one of names that are no value. The table above does not change.
   jq goes from 35 to 109 of 573: the 74 more are functions of its table `function_list`, which it fills through a macro,
   and they were `exact` with no caller. sinatra goes from 99 to 101, two methods called by `%i[encode generate].each`.
   fmt goes from 112 to 144: the constructors of the types that a template is given, which it can build
   (`std::make_unique<Impl>()`).
+- **What stands between two names in Rust.** An invocation of a macro can take any token, so a name between `::<` and `>`
+  there is read as any other (`register!(route::<save>)`). Only in the definition of a macro, which is written as code
+  is, is it a type. A type that such an invocation names costs the `exact` of a function of the same name, and of no
+  other. An alias is followed through the aliases of the same file, each once, when the path before it names this module
+  or one around it (`use self::first as second`); `use api::first as second` names something of `api`.
 - **What a hostile file costs.** Each decorator of Python looked at every sibling after it, so 4,000 of them took 12
   seconds, after the deadline of the parser. The walk now carries the place of a node and never asks the tree for a
   parent or a sibling, which the tree finds by a walk of its own. 20,000 copies of each of 27 constructs take under a

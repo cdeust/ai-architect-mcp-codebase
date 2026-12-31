@@ -227,8 +227,30 @@ const NEAR_A_BINDING: &[Case] = &[
     },
 ];
 
+/// What stands between the name and the call that reaches it: a macro, two imports, the key of a map, an object.
+const BEHIND_ANOTHER_NAME: &[Case] = &[
+    Case {
+        file: "a.rs",
+        source: "mod api {\n  pub fn probe_twice() {}\n}\nfn probe_route() {}\nfn idle() {}\n\
+                 use self::api::probe_twice as first;\nuse self::first as second;\n\
+                 macro_rules! made { () => { build::<idle>() }; }\n\
+                 fn run(call: fn(fn())) {\n  register!(route::<probe_route>);\n  call(second);\n}\n",
+    },
+    Case {
+        file: "a.go",
+        source: "package a\n\nfunc probeKey() {}\nfunc probeIndex() {}\nfunc idle() {}\n\n\
+                 var table = map[int]string{keep(probeKey): \"x\"}\nvar other = map[int]K{keep(probeIndex): K{idle: 1}}\n",
+    },
+    Case {
+        file: "a.cpp",
+        source: "struct K {\n  static void probe_dot() {}\n  static void probe_arrow() {}\n  static void idle() {}\n};\n\
+                 void run(K k, K* p) { auto f = k.probe_dot; f(); f = p->probe_arrow; f(); k.idle = 1; }\n",
+    },
+];
+
 fn cases() -> impl Iterator<Item = &'static Case> {
-    CASES.iter().chain(NEAR_A_BINDING)
+    let near = CASES.iter().chain(NEAR_A_BINDING);
+    near.chain(BEHIND_ANOTHER_NAME)
 }
 
 fn index(dir: &Path, file: &str, source: &str) -> GraphStore {

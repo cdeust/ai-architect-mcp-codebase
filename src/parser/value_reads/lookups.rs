@@ -44,9 +44,7 @@ impl Walk<'_> {
         let name = name.take(1).next();
         let mut finders = self.grammar.finders.iter();
         let is_named = |finder: &str| {
-            let imported = |alias: &str| (alias.to_string(), finder.to_string());
-            let is_alias =
-                |name| !self.renames.is_empty() && self.renames.contains(&imported(name));
+            let is_alias = |name: &str| self.renames.holds(name, finder);
             name == Some(finder) || name.is_some_and(is_alias)
         };
         let Some((_, names)) = finders.find(|(finder, _)| is_named(finder)) else {

@@ -174,7 +174,7 @@ fn c_and_cpp_read_addresses_tables_and_designated_fields() {
                for (auto& r : rs) { use(r); } auto [a1, b1] = pr; X x{ini}; ns::g(ns::h); tmpl<targ>(); this->fld; use(cb, l, n); }\n";
     assert_eq!(
         reads(Language::Cpp, cpp),
-        ".dn .h .ini .m2 .meth .pr .rs .targ dn ini pr rs targ"
+        ".dn .fld .h .ini .m2 .meth .pr .rs .targ dn ini pr rs targ"
     );
 }
 

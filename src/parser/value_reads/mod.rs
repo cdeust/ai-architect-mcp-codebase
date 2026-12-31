@@ -32,6 +32,8 @@ use super::Language;
 use grammars::ValueGrammar;
 use names::Name;
 pub(crate) use names::SWIFT_ONLY;
+use renames::Renames;
+use rust_tokens::Tokens;
 
 /// What a node is to the names in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,7 +81,7 @@ pub(crate) fn value_reads(language: Language, source: &str, root: Node) -> BTree
         grammar: grammars::grammar(language),
         scopes: Vec::new(),
         found: BTreeSet::new(),
-        renames: BTreeSet::new(),
+        renames: Renames::default(),
         in_macro: false,
     };
     walk.visit(Stand::root(root), Role::Read);
@@ -119,8 +121,7 @@ struct Walk<'a> {
     grammar: &'static ValueGrammar,
     scopes: Vec<Scope>,
     found: BTreeSet<Name>,
-    /// Each alias that an import gives, with the name that it stands for.
-    renames: BTreeSet<(String, String)>,
+    renames: Renames,
     /// The walk stands in the definition of a macro of Rust.
     in_macro: bool,
 }
@@ -153,7 +154,12 @@ impl<'a> Walk<'a> {
             return self.leaf(stand, role);
         }
         if kind == rust_tokens::TOKEN_TREE {
-            return self.tokens(node, stand.is_in("attribute"));
+            let given_to = match (stand.is_in("attribute"), self.in_macro) {
+                (true, _) => Tokens::Attribute,
+                (false, true) => Tokens::Definition,
+                (false, false) => Tokens::Invocation,
+            };
+            return self.tokens(node, given_to);
         }
         if self.grammar.references.contains(&kind) {
             self.constructor(node);

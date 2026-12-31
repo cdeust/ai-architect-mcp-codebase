@@ -26,6 +26,13 @@ const HANDED_OVER: &[(Language, &[&str])] = &[
             "fn f() { let Some(other) = v else { return run(target) }; }",
             "fn f() { m!(target); m!(a => target); }",
             "fn f() { m!(target::<u8>); }",
+            "fn f() { m!(route::<target>); }",
+            "fn f() { m!(run::<target>()); }",
+            "macro_rules! n { () => { m!(route::<target>); }; }",
+            "macro_rules! n { () => { target::<A<B<C, D>>>(); }; }",
+            "use self::a::target as x;\nuse self::x as y;\nfn f() { run(self::y); }",
+            "use a::target as x;\nuse {crate::{x as y}, y as z};\nfn f() { run(z); }",
+            "use a::target as x;\nuse x as y;\nuse y as x;\nfn f() { run(y); }",
             "#[arg(value_parser = target)] struct S;",
             "const T: S<F> = S { run: target };",
             "fn f() { let g: fn() = target; g(); }",
@@ -196,6 +203,8 @@ const HANDED_OVER: &[(Language, &[&str])] = &[
         Language::Cpp,
         &[
             "void f() { run<&target>(); }",
+            "void f(K k) { auto g = k.target; g(); }",
+            "void f(K* k) { run(k->target); }",
             "void f() { run<target>(); }",
             "void f() { W<&K::target> w; }",
             "template <typename T> struct K { W<target> w; };",
@@ -229,6 +238,8 @@ const HANDED_OVER: &[(Language, &[&str])] = &[
         &[
             "package a\nfunc f() { var h func(target int); h = nil; run(target, h) }",
             "package a\nvar g = target",
+            "package a\nvar g = map[int]string{pick(target): 1}",
+            "package a\nvar g = map[K]int{K{pick(target)}: 1}",
             "package a\nvar t = []F{target}",
             "package a\nvar t = map[string]F{\"a\": target}",
             "package a\nvar o = S{Run: target}",
@@ -284,7 +295,9 @@ const NOT_HANDED_OVER: &[(Language, &[&str])] = &[
             "fn f(a: target) -> target { target(1) }",
             "fn f(s: S) { let S { target } = s; run(target); }",
             "fn f(s: S) { run(s.target); s.target = 1; S { target: 1 }; }",
-            "fn f() { m!(run::<target>()); }",
+            "macro_rules! n { () => { run::<target>(); a.b::<Vec<target>>(); }; }",
+            "use a::target as x;\nuse b::x as y;\nfn f() { run(y); }",
+            "use a::target as x;\nuse b::{x as y};\nfn f() { run(y); }",
         ],
     ),
     (
@@ -322,6 +335,7 @@ const NOT_HANDED_OVER: &[(Language, &[&str])] = &[
         Language::Cpp,
         &[
             "void f(target a) { target b; run<target*>(); target(1); }",
+            "void f(K k, K* p) { k.target(); p->target(1); k.target = 1; (k.target)(); }",
             "void f() { int target = 1; std::thread t(target); }",
             "TEST(suite, target) { target<int>(1); }",
             "template <typename target> struct K { W<target> w; };",
@@ -336,6 +350,7 @@ const NOT_HANDED_OVER: &[(Language, &[&str])] = &[
         &[
             "package a\nfunc f(a target) { target(1); b := S{target: 1}; run(b) }",
             "package a\nfunc f(target int) { a[target] = target }",
+            "package a\nvar g = map[int]string{target(): 1}",
         ],
     ),
     (
