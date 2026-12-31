@@ -118,3 +118,10 @@ fn the_text_of_a_dot_upper_c_file_says_whether_it_is_cpp() {
     assert_eq!(language("shape.C"), "cpp");
     assert_eq!(language("PLAIN.C"), "c");
 }
+
+/// A crate that depends on this one could read the list before the case of an extension stopped to matter.
+#[test]
+fn the_list_of_extensions_stays_public() {
+    let known = ai_architect_mcp::language_provider::ALL_EXTENSIONS;
+    assert!(known.contains(&"rs") && known.contains(&"java"));
+}

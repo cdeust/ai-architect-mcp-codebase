@@ -9,7 +9,7 @@
 /// supported language. File-id extraction needs no per-node language: the
 /// extension set is effectively disjoint, so the union recognizes any node's
 /// originating file. source: parser::Language::from_extension (authoritative).
-const ALL_EXTENSIONS: &[&str] = &[
+pub const ALL_EXTENSIONS: &[&str] = &[
     "rs", "py", "ts", "tsx", "java", "kt", "kts", "swift", "m", "mm", "c", "h", "cc", "cpp", "cxx",
     "c++", "hh", "hpp", "hxx", "ipp", "go", "js", "jsx", "mjs", "cjs", "rb",
 ];
