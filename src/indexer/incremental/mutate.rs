@@ -159,7 +159,7 @@ pub(super) fn reparse_modified_file(
     // parse_errors only when >0, so we clear it first (a fixed parse must drop
     // back to 0), and refresh size_bytes to the new length.
     let id = cypher_str(&d.rel);
-    let clear_ts = if d.rel.ends_with(".ts") {
+    let clear_ts = if crate::parser::Language::has_extension(&d.rel, "ts") {
         ", f.ts_module_imports = ''"
     } else {
         ""

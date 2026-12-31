@@ -128,6 +128,7 @@ mod temporal_runtime_edges;
 mod tfidf_size_report;
 mod ts_constructed_local_receiver_444;
 mod type_uses_extraction;
+mod uppercase_extensions;
 mod uses_edges_92;
 mod wiki_export_stdio_196;
 mod written_path_receiver_368;

@@ -430,8 +430,8 @@ fn note_python_import_gap(
 /// matching only `from_extension`, which answers C, dropped every header of a
 /// C++ or Objective-C tree.
 fn filter_keeps(filter: Language, ext: &str) -> bool {
-    if header_dialect::is_shared_header(ext) {
-        return header_dialect::filter_keeps_headers(filter);
+    if header_dialect::is_shared(ext) {
+        return header_dialect::filter_keeps_shared(filter, ext);
     }
     Language::from_extension(ext) == Some(filter)
 }

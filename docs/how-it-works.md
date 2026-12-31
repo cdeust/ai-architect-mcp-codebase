@@ -117,6 +117,8 @@ Step 2 above names the languages. Those that are read in depth have a spec each:
 definitions, calls and imports, plus visibility and type relationships where the
 spec records them. JavaScript (`.js`, `.jsx`, `.mjs`, `.cjs`) is read through the
 TSX grammar of TypeScript, so it is not counted apart.
+The case of an extension does not matter: `Bill.JAVA` is read as `Bill.java`. A
+`.C` file is C++ or C, and its text decides, as for `.h`.
 Ruby is a shallow tier
 ([ADR-0056](adr/ADR-0056-shallow-spec-language-breadth.md)): functions,
 methods, classes and modules, and calls, with no visibility and no import
