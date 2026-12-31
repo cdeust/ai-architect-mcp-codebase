@@ -60,6 +60,7 @@ mod full_ast_completeness;
 mod heritage_property_ref_contract;
 mod history_integration;
 mod iac_indexing;
+mod impact_numbered_symbols;
 mod impact_outside_targets_stdio_318;
 mod import_receiver_373_380;
 mod incremental_index;

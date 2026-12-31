@@ -40,9 +40,23 @@ use crate::language_provider::LanguageProvider;
 /// postcondition: returns `qn` unchanged unless it ends in `#` followed by
 /// one or more ASCII digits, in which case returns the prefix before `#`.
 pub(crate) fn strip_seq_suffix(qn: &str) -> &str {
-    match qn.rsplit_once('#') {
+    without_number(qn, '#')
+}
+
+/// The name that the source spells for a symbol: `name` without the number the parser ends it with to keep two
+/// definitions of one file apart. It is a sequence number (`is#10`, on each function and method of Java, Go, Kotlin,
+/// Swift and the C family) or, on the second definition of a name in one place, its line (`is@10`: Python, Ruby and a
+/// Rust function inside another, `dedup` of `WalkCtx` and of `ShallowCtx`). No language of the parser has a name that
+/// ends so: neither `#` nor `@` can stand before the last digits of an identifier.
+pub(crate) fn strip_definition_number(name: &str) -> &str {
+    without_number(strip_seq_suffix(name), '@')
+}
+
+/// `text` without a last `mark` that only digits follow.
+fn without_number(text: &str, mark: char) -> &str {
+    match text.rsplit_once(mark) {
         Some((head, tail)) if !tail.is_empty() && tail.bytes().all(|b| b.is_ascii_digit()) => head,
-        _ => qn,
+        _ => text,
     }
 }
 
@@ -281,6 +295,16 @@ mod tests {
             "src/models.rs::Config::new"
         );
         assert_eq!(strip_seq_suffix("weird#not-a-number"), "weird#not-a-number");
+    }
+
+    #[test]
+    fn a_definition_number_is_a_sequence_or_a_line_and_nothing_else() {
+        for numbered in ["is#10", "is@10"] {
+            assert_eq!(strip_definition_number(numbered), "is");
+        }
+        for plain in ["is", "is10", "is#", "is@", "#is", "@is", "is#a1", "is@a1"] {
+            assert_eq!(strip_definition_number(plain), plain);
+        }
     }
 
     #[test]
