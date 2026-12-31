@@ -67,6 +67,18 @@ const STEPS: &[Step] = &[
     &[("p/out/Port.java", "package p.out;\nclass Port {\n  void t() { new p.Many() {}.iterator(); }\n}\n")],
     &[("p/out/Port.java", "package other;\nclass Port {\n  void t() { new p.Many() {}.iterator(); }\n}\n")],
     &[("p/out/Port.java", "")],
+    // The build says which of two copies a module sees, and changes its mind beside no edit of a source; Kotlin comes.
+    &[
+        ("m/pom.xml", "<project><artifactId>m</artifactId><dependencies><dependency><artifactId>a</artifactId></dependency></dependencies></project>"),
+        ("a/pom.xml", "<project><artifactId>a</artifactId></project>"),
+        ("b/pom.xml", "<project><artifactId>b</artifactId></project>"),
+        ("m/src/main/java/q/Use.java", "package q;\nclass Use {\n  void t() { new Item().go(); }\n}\n"),
+        ("a/src/main/java/q/Item.java", "package q;\nclass Item {\n  void go() {}\n}\n"),
+        ("b/src/main/java/q/Item.java", "package q;\nclass Item {\n  void go() {}\n}\n"),
+        ("m/src/main/kotlin/q/K.kt", "package q\nfun f(it: Item) = it.go()\n"),
+    ],
+    &[("m/pom.xml", "<project><artifactId>m</artifactId><dependencies><dependency><artifactId>b</artifactId></dependency></dependencies></project>")],
+    &[("m/pom.xml", ""), ("m/src/main/kotlin/q/K.kt", "")],
     &[("p/Api.java", "")],
 ];
 
