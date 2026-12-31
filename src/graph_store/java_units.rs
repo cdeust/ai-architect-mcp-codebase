@@ -4,9 +4,44 @@
 //! removes the row with the symbols. The table is in no node-label list: its rows are facts, not code.
 use super::{GraphStore, BULK_BATCH_SIZE};
 use lbug::{LogicalType, Value};
+use std::collections::{BTreeMap, HashMap};
 
 pub(crate) const TABLE: &str = "JavaUnit";
 pub(crate) const COLUMNS: &str = "id STRING, file STRING, unit BLOB";
+
+/// Which methods may have a caller that no call site shows: the resolver writes the whole table each time.
+pub(crate) const DOUBT_TABLE: &str = "JavaDoubt";
+pub(crate) const DOUBT_COLUMNS: &str = "id STRING, cause STRING, sites INT64";
+
+/// Why the callers of a method in the graph may not be all of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Doubt {
+    /// A framework, a proxy or an annotation processor reads an annotation, and calls it.
+    Annotated,
+    /// The compiler calls it without a call in the source: `super()`, `iterator()`, `close()`.
+    Inserted,
+    /// So many sites are likely to mean a method of its name, and none of them is proved.
+    Guessed(u32),
+}
+
+impl Doubt {
+    fn stored(self) -> (&'static str, u32) {
+        match self {
+            Doubt::Annotated => ("annotated", 0),
+            Doubt::Inserted => ("inserted", 0),
+            Doubt::Guessed(sites) => ("guessed", sites),
+        }
+    }
+
+    fn read(cause: &str, sites: &str) -> Option<Self> {
+        Some(match cause {
+            "annotated" => Doubt::Annotated,
+            "inserted" => Doubt::Inserted,
+            "guessed" => Doubt::Guessed(sites.parse().unwrap_or(1)),
+            _ => return None,
+        })
+    }
+}
 
 impl GraphStore {
     /// Writes the rows and empties the list. precondition: no row of these files is in the graph.
@@ -59,5 +94,53 @@ impl GraphStore {
         }
         found.sort_unstable();
         Ok(found)
+    }
+
+    pub(crate) fn replace_java_doubts(&self, all: &BTreeMap<String, Doubt>) -> Result<(), String> {
+        if !self.has_node_table(DOUBT_TABLE)? {
+            return Ok(());
+        }
+        self.execute_query(&format!("MATCH (n:{DOUBT_TABLE}) DELETE n"))?;
+        let cypher = format!(
+            "UNWIND $rows AS row CREATE (:{DOUBT_TABLE} {{id: row.id, cause: row.cause, sites: row.sites}})"
+        );
+        let fields = [
+            ("id", LogicalType::String),
+            ("cause", LogicalType::String),
+            ("sites", LogicalType::Int64),
+        ];
+        let ty = LogicalType::Struct {
+            fields: fields.map(|(name, ty)| (name.to_owned(), ty)).into(),
+        };
+        let rows: Vec<Value> = all
+            .iter()
+            .map(|(id, doubt)| {
+                let (cause, sites) = doubt.stored();
+                Value::Struct(vec![
+                    ("id".to_owned(), Value::String(id.clone())),
+                    ("cause".to_owned(), Value::String(cause.to_owned())),
+                    ("sites".to_owned(), Value::Int64(i64::from(sites))),
+                ])
+            })
+            .collect();
+        for chunk in rows.chunks(BULK_BATCH_SIZE) {
+            self.run_prepared(&cypher, Value::List(ty.clone(), chunk.to_vec()))?;
+        }
+        Ok(())
+    }
+
+    /// The doubts on these nodes. None in a graph that an earlier release wrote.
+    pub(crate) fn java_doubts(&self, ids: &[String]) -> Result<HashMap<String, Doubt>, String> {
+        if ids.is_empty() || !self.has_node_table(DOUBT_TABLE)? {
+            return Ok(HashMap::new());
+        }
+        let query =
+            format!("MATCH (n:{DOUBT_TABLE}) WHERE n.id IN $ids RETURN n.id, n.cause, n.sites");
+        let rows = self.held_rows(&query, vec![("ids", super::strings(ids))])?;
+        let read = |row: &Vec<String>| match row.as_slice() {
+            [id, cause, sites] => Some((id.clone(), Doubt::read(cause, sites)?)),
+            _ => None,
+        };
+        Ok(rows.iter().filter_map(read).collect())
     }
 }

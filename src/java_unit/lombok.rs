@@ -91,7 +91,7 @@ impl Lower<'_> {
     }
 
     /// The simple name of an annotation that this file takes from Lombok.
-    fn lombok_name(&self, written: &str) -> Option<String> {
+    pub(super) fn lombok_name(&self, written: &str) -> Option<String> {
         let simple = written.rsplit('.').next().unwrap_or(written);
         let imported = self.unit.imports.iter().any(|it| {
             let from = it.path.as_ref();

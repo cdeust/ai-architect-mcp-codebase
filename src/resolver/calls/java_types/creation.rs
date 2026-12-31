@@ -30,6 +30,7 @@ impl<'a> Walk<'_, 'a> {
         Receiver {
             all: self.world.methods(ty, asked),
             sure: true,
+            is_implicit: false,
             on: ty.clone(),
             outside: self.unread(ty),
         }

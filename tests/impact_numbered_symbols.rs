@@ -20,7 +20,7 @@ const CASES: &[Case] = &[
         file: "A.java",
         source: "class A {\n  boolean probe() { return true; }\n  boolean idle() { return true; }\n}\n\
                  class B {\n  boolean probe() { return false; }\n}\n\
-                 class C {\n  void run(java.util.List<A> all) { all.get(0).probe(); }\n}\n",
+                 class C {\n  void run(org.lib.Box all) { all.get(0).probe(); }\n}\n",
         marked_by: '#',
     },
     Case {

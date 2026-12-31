@@ -1,5 +1,6 @@
 //! Members that no source writes: generated ones, those of several modules, those of a library.
-use super::{bound, check};
+use super::{bound, check, resolved};
+use crate::graph_store::java_units::Doubt;
 
 #[test]
 fn a_member_that_lombok_writes_is_never_bound_to_another_one() {
@@ -145,4 +146,136 @@ interface A extends org.lib.Service {
             "5 both -> A.both:4?",
         ],
     );
+}
+
+#[test]
+fn a_name_of_a_library_method_suggests_the_type_that_it_gives() {
+    check(
+        "package com.acme.p;
+import org.lib.*;
+class A {
+  void m(Lang l) {}
+  void m(ContentType c) {}
+  void n(ObjectError e) {}
+  void n(FieldError e) {}
+  void t(Message m) {}
+  void t(Node n) {}
+  void c(Problem p, Request r, Headers h) {}
+  void c(StatusType s, Throwable t, Request r) {}
+  void c(Throwable t, Problem p, Request r) {}
+  void go(Lang lang, Node node, Errors errors, BadException e, Request r) {
+    m(lang.getContentType());
+    errors.getFieldErrors().stream().map(this::n);
+    t(node.path(1));
+    c(Status.BAD, e, r);
+  }
+}",
+        &[
+            "14 m -> A.m:5?",
+            "14 getContentType -> -?",
+            "15 map -> ?",
+            "15 stream -> ?",
+            "15 getFieldErrors -> -?",
+            "15 n -> A.n:7?",
+            "16 t -> A.t:9?",
+            "16 path -> -?",
+            "17 c -> A.c:11?",
+        ],
+    );
+}
+
+#[test]
+fn a_lambda_on_an_unread_call_gives_a_value_more_often_than_none() {
+    check(
+        "package com.acme.p;
+class A {
+  static <T> T ignore(java.util.function.Supplier<T> it) { return null; }
+  static void ignore(Runnable it) {}
+  void none() {}
+  void t(org.lib.Mapper mapper) {
+    ignore(() -> mapper.update(this));
+    ignore(() -> none());
+  }
+}",
+        &[
+            "7 ignore -> A.ignore:3?",
+            "8 ignore -> A.ignore:4",
+            "8 none -> A.none:5",
+        ],
+    );
+}
+
+#[test]
+fn an_overload_of_an_unread_supertype_is_likelier_than_a_call_of_itself() {
+    check(
+        "package com.acme.p;
+interface A extends org.lib.Service {
+  default <D> D one(D it, String... names) { return one(other(it)); }
+  String other(Object it);
+}",
+        &["3 one -> -?", "3 other -> A.other:4?"],
+    );
+}
+
+#[test]
+fn a_method_with_a_caller_that_no_site_shows_is_doubted() {
+    let sources = [
+        (
+            "p/A.java",
+            "package com.acme.p;
+import org.lib.*;
+@Mapper(uses = Dates.class)
+interface A {
+  B map(Row row);
+  default int age(Row row) { return 1; }
+}
+class Dates { String day(Long at) { return null; } private void own() {} @Override public String toString() { return null; } }",
+        ),
+        (
+            "p/B.java",
+            "package com.acme.p;
+import lombok.Data;
+class B {
+  B() {}
+  B(int x) { this(); }
+  public int hashCode() { return 1; }
+  void quiet() {}
+}
+@Data class C extends B { @Nullable Integer id; }
+class D implements Iterable<B>, AutoCloseable {
+  public java.util.Iterator<B> iterator() { return null; }
+  public void close() {}
+  void size() {}
+  void t() { for (B b : new D()) {} try (D d = new D()) {} }
+}
+class E {
+  void over(String s) {}
+  void over(Integer s) {}
+  void other(Integer s) {}
+  @org.lib.Scheduled void tick() { over(org.lib.X.y()); }
+}",
+        ),
+    ];
+    let expected = [
+        ("A::age", Doubt::Annotated),
+        ("A::map", Doubt::Annotated),
+        ("B::B", Doubt::Inserted),
+        ("B::hashCode", Doubt::Annotated),
+        ("D::close", Doubt::Inserted),
+        ("D::iterator", Doubt::Inserted),
+        ("Dates::day", Doubt::Annotated),
+        ("Dates::own", Doubt::Annotated),
+        ("Dates::toString", Doubt::Annotated),
+        ("E::over", Doubt::Guessed(1)),
+        ("E::over", Doubt::Guessed(1)),
+        ("E::tick", Doubt::Annotated),
+    ];
+    let mut found = Vec::new();
+    for (id, doubt) in resolved(&sources).0.doubts {
+        let name = id.split_once(".java::").map_or("", |it| it.1);
+        found.push((name.split('#').next().unwrap_or(name).to_owned(), doubt));
+    }
+    found.sort_by(|a, b| a.0.cmp(&b.0));
+    let expected = expected.map(|(name, doubt)| (name.to_owned(), doubt));
+    assert_eq!(found, expected);
 }

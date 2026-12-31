@@ -8,28 +8,12 @@ mod libraries;
 mod names;
 mod overloads;
 
+type Site = (String, crate::parser::ExtractedNode);
+
 /// What each call binds to, in the order of the files and of the text: `line callee -> Class.method:line`, a class for a
 /// default constructor. `?` ends an answer that is only likely; `-` stands for a member outside of the sources.
 fn bound(sources: &[(&str, &str)]) -> Vec<String> {
-    let mut files = Vec::new();
-    let (mut sites, mut nodes) = (Vec::new(), HashMap::new());
-    for (path, text) in sources {
-        let indexed = parse_file_for_index(text, path, Language::Java).expect("the case parses");
-        for it in indexed.parsed.nodes {
-            if it.label == "CallSite" {
-                sites.push((path.to_string(), it));
-            } else {
-                nodes.insert(it.qualified_name, it.start_line);
-            }
-        }
-        let unit = indexed.java_unit.expect("a Java file has a unit");
-        files.push(File {
-            path: path.to_string(),
-            unit,
-        });
-    }
-    let library = Library::load().expect("the table of the API is read");
-    let found = JavaTypes::of(&files, &library).expect("the types resolve");
+    let (found, mut sites, nodes) = resolved(sources);
     let of = |(path, site): &(String, crate::parser::ExtractedNode)| {
         let number = site
             .qualified_name
@@ -65,6 +49,30 @@ fn bound(sources: &[(&str, &str)]) -> Vec<String> {
         (path.clone(), place.next(), place.next(), place.next())
     });
     sites.iter().map(of).collect()
+}
+
+/// The answers, the call sites with their files, and the line of each declaration.
+fn resolved(sources: &[(&str, &str)]) -> (JavaTypes, Vec<Site>, HashMap<String, u64>) {
+    let mut files = Vec::new();
+    let (mut sites, mut nodes) = (Vec::new(), HashMap::new());
+    for (path, text) in sources {
+        let indexed = parse_file_for_index(text, path, Language::Java).expect("the case parses");
+        for it in indexed.parsed.nodes {
+            if it.label == "CallSite" {
+                sites.push((path.to_string(), it));
+            } else {
+                nodes.insert(it.qualified_name, it.start_line);
+            }
+        }
+        let unit = indexed.java_unit.expect("a Java file has a unit");
+        files.push(File {
+            path: path.to_string(),
+            unit,
+        });
+    }
+    let library = Library::load().expect("the table of the API is read");
+    let found = JavaTypes::of(&files, &library).expect("the types resolve");
+    (found, sites, nodes)
 }
 
 /// The answers for one file `p/A.java`, of which only those that bind to the project are kept.

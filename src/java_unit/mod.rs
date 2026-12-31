@@ -9,6 +9,7 @@
 //! as its author wrote it (a builder chain of a hundred calls), and a recursive format would have to refuse such a file.
 use serde::{Deserialize, Serialize};
 
+mod annotations;
 mod completion;
 mod declarations;
 mod expressions;
@@ -46,6 +47,8 @@ pub(crate) struct Unit {
     pub(crate) types: Vec<TypeDecl>,
     pub(crate) exprs: Vec<Expr>,
     pub(crate) stmts: Vec<Stmt>,
+    /// The types that a class literal names inside an annotation.
+    pub(crate) named_by_annotations: Vec<TypeRef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -84,6 +87,8 @@ impl Mods {
     pub(crate) const BROKEN: Mods = Mods(1 << 7);
     pub(crate) const HAS_BODY: Mods = Mods(1 << 8);
     pub(crate) const FINAL: Mods = Mods(1 << 9);
+    /// It carries an annotation that something outside of the project may read.
+    pub(crate) const MARKED: Mods = Mods(1 << 10);
 
     pub(crate) fn has(self, other: Mods) -> bool {
         self.0 & other.0 != 0

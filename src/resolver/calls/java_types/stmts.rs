@@ -143,6 +143,9 @@ impl<'a> Walk<'_, 'a> {
 
     fn for_each(&mut self, it: &'a ForEach) {
         let over = self.eval(it.over, None);
+        let iterator = self.insert(&over.ty, "iterator");
+        self.insert(&iterator, "hasNext");
+        self.insert(&iterator, "next");
         let value = if it.ty == TypeRef::Inferred {
             Value {
                 ty: self.element(&over.ty),
@@ -185,6 +188,12 @@ impl<'a> Walk<'_, 'a> {
         let mark = self.env.len();
         for resource in &it.resources {
             self.step(*resource);
+            let ty = match (self.unit.stmt(*resource), self.env.last()) {
+                (Stmt::Expr(it), _) => self.eval(*it, None).ty,
+                (_, Some(Slot::Var(_, it))) => it.ty.clone(),
+                _ => continue,
+            };
+            self.insert(&ty, "close");
         }
         self.stmt(it.body);
         self.env.truncate(mark);

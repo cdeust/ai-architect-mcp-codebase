@@ -7,6 +7,16 @@ use std::sync::Arc;
 
 /// A policy value: how many classes an unread member is tried with.
 const NEAREST: usize = 6;
+/// A policy value: how many types a chain of library calls suggests by its names, the first ones kept.
+const HINTS: usize = 2;
+
+/// Keeps a type that a name alone suggests.
+pub(super) fn hint(ty: &Ty, into: &mut Vec<Ty>) {
+    let hints = into.iter().filter(|it| matches!(it, Ty::Outside(..)));
+    if hints.count() < HINTS && !into.contains(ty) {
+        into.push(ty.clone());
+    }
+}
 
 /// One method that a call may mean, its types seen through the receiver.
 #[derive(Debug, Clone)]
@@ -176,12 +186,20 @@ impl World<'_> {
         match ty {
             Ty::Class(id, _) if self.is_project(*id) => {
                 // `class A extends Base<A>` comes back to itself.
-                if into.len() == NEAREST || into.contains(ty) {
+                if into.len() >= NEAREST + HINTS || into.contains(ty) {
                     return;
                 }
                 into.push(ty.clone());
                 for it in &self.ancestry(*id).outside {
                     self.gather(it, into);
+                }
+            }
+            Ty::Near(list) => {
+                for it in list.iter() {
+                    match it {
+                        Ty::Outside(..) => hint(it, into),
+                        _ => self.gather(it, into),
+                    }
                 }
             }
             _ => ty.parts().iter().for_each(|it| self.gather(it, into)),

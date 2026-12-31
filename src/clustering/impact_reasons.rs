@@ -3,6 +3,7 @@
 
 use crate::decisions::graph_boundary::{Boundary, Symbol};
 use crate::epistemic;
+use crate::graph_store::java_units::Doubt;
 use crate::graph_store::{cypher_str, GraphStore, NODE_CALL_SITE};
 use crate::language_provider::extract_file_prefix_or_self;
 
@@ -124,10 +125,12 @@ impl Doubts {
         deps: &Dependents,
         twins: &[crate::graph_store::TwinRow],
     ) -> Result<Self, String> {
+        let doubt = facts.java_doubt(target);
         let is_unread = deps.references.is_empty() && facts.is_file(target);
         Ok(Self {
-            dispatch: dynamic_dispatch_reason(facts, target, deps.implementors.len()),
-            guessed_edge: heuristic_edge_reason(deps),
+            dispatch: dynamic_dispatch_reason(facts, target, deps.implementors.len())
+                .or_else(|| unseen_caller_reason(doubt)),
+            guessed_edge: heuristic_edge_reason(deps).or_else(|| other_overload_reason(doubt)),
             open_calls: unresolved_callsite_reason(attribution),
             unread_file: if is_unread {
                 facts.reference_gap()?
@@ -179,6 +182,33 @@ fn dynamic_dispatch_reason(
          invoke it polymorphically are not exhaustively captured by static \
          resolution; the {implementors} implementor(s) and direct callers shown are a \
          lower bound"
+    ))
+}
+
+/// `Some(reason)` when something that no source of the project writes may call this Java method (ADR-0067).
+fn unseen_caller_reason(doubt: Option<Doubt>) -> Option<String> {
+    let why = match doubt? {
+        Doubt::Annotated => {
+            "an annotation on it, on its class or on a class that names it is read by a framework or by a code \
+             generator, which may call it"
+        }
+        Doubt::Inserted => {
+            "the compiler calls it where the source writes no call (an implicit `super()`, a `for` over an \
+             `Iterable`, a resource of a `try`)"
+        }
+        Doubt::Guessed(_) => return None,
+    };
+    Some(format!("{why}; the callers shown are a lower bound"))
+}
+
+/// `Some(reason)` when sites bound to a Java method of this name may mean this one (ADR-0067).
+fn other_overload_reason(doubt: Option<Doubt>) -> Option<String> {
+    let Some(Doubt::Guessed(sites)) = doubt else {
+        return None;
+    };
+    Some(format!(
+        "{sites} call site(s) are bound to a method of this name by types that are only partly known: they may mean \
+         this one"
     ))
 }
 

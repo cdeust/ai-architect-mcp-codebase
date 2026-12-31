@@ -109,7 +109,7 @@ impl Lower<'_> {
                 "final" => mods.with(Mods::FINAL),
                 _ => mods,
             });
-        mods
+        mods.when(self.is_marked(list), Mods::MARKED)
     }
 
     fn listed(&self, clause: Node) -> Vec<TypeRef> {

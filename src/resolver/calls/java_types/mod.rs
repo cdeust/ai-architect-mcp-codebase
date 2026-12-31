@@ -14,10 +14,12 @@ use crate::ambiguity_policy::{confidence_for, Evidence};
 mod ancestry;
 mod calls;
 mod creation;
+mod doubts;
 mod exprs;
 mod functions;
 mod infer;
 mod library;
+mod likely;
 mod members;
 mod names;
 mod refs;
@@ -32,8 +34,10 @@ mod world;
 #[cfg(test)]
 mod tests;
 
+use crate::graph_store::java_units::Doubt;
 use crate::java_unit::Mods;
 use library::Library;
+use std::collections::BTreeMap;
 use walk::{walk_file, Bound, Target};
 use world::{File, World};
 
@@ -58,6 +62,8 @@ enum Answer {
 pub(super) struct JavaTypes {
     /// By file, then by the number of the site in it.
     answers: HashMap<String, HashMap<u32, Answer>>,
+    /// The methods that may have a caller which no site shows, by the id of the node.
+    doubts: BTreeMap<String, Doubt>,
 }
 
 /// The stack of a worker: the walk recurses with the nesting of the source, which the parser bounds.
@@ -65,6 +71,7 @@ pub(super) struct JavaTypes {
 const STACK: usize = 32 << 20;
 
 impl JavaTypes {
+    /// Reads the facts, resolves every site, and writes which methods may have a caller that no site shows.
     pub(super) fn load(store: &GraphStore) -> Result<Self, String> {
         let rows = store.java_units()?;
         if rows.is_empty() {
@@ -79,21 +86,22 @@ impl JavaTypes {
         })?;
         let files: Vec<File> = files.into_iter().flatten().collect();
         let library = Library::load()?;
-        Self::of(&files, &library)
+        let found = Self::of(&files, &library)?;
+        store.replace_java_doubts(&found.doubts)?;
+        Ok(found)
     }
 
     fn of(files: &[File], library: &Library) -> Result<Self, String> {
         let world = World::new(files, library);
-        let found = in_parallel(files.len(), |index| {
-            let bound = walk_file(&world, index as u32);
-            let answers = bound
-                .into_iter()
-                .map(|it| (it.site, answer(&world, it, index as u32)));
-            answers.collect::<HashMap<u32, Answer>>()
-        })?;
-        let paths = files.iter().map(|it| it.path.clone());
+        let found = in_parallel(files.len(), |index| walk_file(&world, index as u32))?;
+        let mut answers = HashMap::new();
+        for (file, it) in files.iter().zip(&found) {
+            let of_file = it.bound.iter().map(|it| (it.site, answer(&world, *it)));
+            answers.insert(file.path.clone(), of_file.collect());
+        }
         Ok(Self {
-            answers: paths.zip(found).collect(),
+            answers,
+            doubts: doubts::all(&world, &found),
         })
     }
 
@@ -131,7 +139,7 @@ impl JavaTypes {
     }
 }
 
-fn answer(world: &World, it: Bound, file: u32) -> Answer {
+fn answer(world: &World, it: Bound) -> Answer {
     let (node, class) = match it.target {
         Target::Method(id) => {
             let method = world.method(id);
@@ -150,7 +158,7 @@ fn answer(world: &World, it: Bound, file: u32) -> Answer {
     match node {
         Some(id) => Answer::Node {
             id: id.to_string(),
-            certain: it.sure && world.is_the_one(class, file),
+            certain: it.sure && world.is_the_one(class, it.file),
         },
         // A member of an anonymous class, which the graph does not name.
         None => Answer::Outside { proved: false },

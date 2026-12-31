@@ -48,6 +48,7 @@ impl<'a> Walk<'_, 'a> {
         Some(Receiver {
             all: super::members::Candidates { list, open: false },
             sure: false,
+            is_implicit: false,
             outside: None,
             on,
         })
@@ -63,6 +64,7 @@ impl<'a> Walk<'_, 'a> {
         let (target, proved) = outside.map_or((Target::Unknown, false), |it| self.outside(it));
         self.bind(call.site, target, proved && on.sure);
         let mut from: Vec<Ty> = written.type_args.clone();
+        from.extend(self.suggested(&call.name, &on.on));
         from.push(on.on.clone());
         let given = self.world.near(&from);
         let (mut results, mut values) = (Vec::new(), Vec::new());
@@ -72,6 +74,19 @@ impl<'a> Walk<'_, 'a> {
             into.push(value.ty);
         }
         Value::of(self.unread_result(results, (from, values))).doubted(false)
+    }
+
+    /// The type that the name of a library method suggests (JLS §6.1): "methods to get and set an attribute thought of as
+    /// a variable V should be named getV and setV". Of any other name, that a type often gives another of its own: a
+    /// factory, a builder, a tree.
+    fn suggested(&self, name: &str, on: &Ty) -> Option<Ty> {
+        let attribute = name.strip_prefix("get").filter(|it| !it.is_empty());
+        let suggested = match (attribute, on) {
+            (Some(it), Ty::Outside(..) | Ty::Near(_)) => Ty::outside(&format!("?{it}")),
+            (None, Ty::Outside(name, _)) => Ty::outside(name),
+            _ => return None,
+        };
+        Some(Ty::Near([suggested].into()))
     }
 
     /// The value of an argument, or for a lambda the one that it gives.

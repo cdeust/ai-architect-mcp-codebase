@@ -122,7 +122,11 @@ impl<'w, 'a> Walk<'w, 'a> {
         written: &Written,
     ) -> Option<Choice> {
         let found = self.chosen(all, args, (written, false))?;
-        let is_doubted = |it: &Arg| matches!(it, Arg::Value(it) if !it.sure && it.ty.is_known());
+        let is_doubted = |it: &Arg| match it {
+            Arg::Value(it) => !it.sure && it.ty.is_known(),
+            Arg::Lambda { gives, .. } => gives.as_ref().is_some_and(|it| !it.sure),
+            Arg::Ref(_) => false,
+        };
         if found.sure || !args.iter().any(is_doubted) {
             return Some(found);
         }
@@ -179,47 +183,6 @@ impl<'w, 'a> Walk<'w, 'a> {
         Some(Choice { index, phase, sure })
     }
 
-    /// The program compiles: a call with one candidate left means it, whatever this resolver could not read.
-    fn most_likely(
-        &self,
-        all: &Candidates,
-        maybe: &[(usize, Phase)],
-        (args, written): (&[Arg], &Written),
-    ) -> Option<Choice> {
-        let phase = maybe.iter().map(|it| it.1).min()?;
-        let first = maybe.iter().filter(|it| it.1 == phase);
-        let first: Vec<usize> = first.map(|it| it.0).collect();
-        let index = self.likeliest(all, &first, (args, phase))?;
-        let mut rivals = maybe.iter().filter(|it| it.0 != index);
-        let sure = rivals.all(|(rival, at)| {
-            let later = *at > phase;
-            (later || self.is_more_specific((all, args, phase), index, *rival) == Fit::Yes)
-                && self.is_implied((all, args, written), (index, phase), (*rival, *at))
-        });
-        Some(Choice {
-            index,
-            phase,
-            sure: sure && !all.open,
-        })
-    }
-
-    /// Whether `it` is applicable whenever `rival` is: wherever an argument leaves a doubt, the parameter of `rival` is a
-    /// subtype of its own. The program compiles, so that one of the two is.
-    fn is_implied(
-        &self,
-        (all, args, written): (&Candidates, &[Arg], &Written),
-        (it, phase): (usize, Phase),
-        (rival, at): (usize, Phase),
-    ) -> bool {
-        let mut open = self.open(&all.list[it], written);
-        let rival = self.closed_params(&all.list[rival]);
-        args.iter().enumerate().all(|(i, arg)| {
-            let param = open.param(i, phase);
-            self.arg_fits(&mut open.relation, arg, (&param, phase)) == Fit::Yes
-                || passes(&mut open.relation, &rival.param(i, at), &param) == Fit::Yes
-        })
-    }
-
     fn fits(
         &self,
         it: &Candidate,
@@ -240,6 +203,12 @@ impl<'w, 'a> Walk<'w, 'a> {
         for (i, arg) in args.iter().enumerate() {
             let param = open.param(i, phase);
             let fit = match arg {
+                // An expression has more often a value than none.
+                Arg::Lambda {
+                    gives: Some(it), ..
+                } if trusts && !it.ty.is_known() => self
+                    .arg_fits(&mut open.relation, arg, (&param, phase))
+                    .max(self.takes_a_lambda(&param)),
                 Arg::Value(value) if trusts => {
                     open.relation.is_poly = value.poly;
                     let fit = open.relation.converts(&value.ty, &param, phase);
@@ -256,7 +225,12 @@ impl<'w, 'a> Walk<'w, 'a> {
         worst
     }
 
-    fn arg_fits(&self, relation: &mut Relation, arg: &Arg, (to, phase): (&Ty, Phase)) -> Fit {
+    pub(super) fn arg_fits(
+        &self,
+        relation: &mut Relation,
+        arg: &Arg,
+        (to, phase): (&Ty, Phase),
+    ) -> Fit {
         match arg {
             Arg::Value(value) => {
                 relation.is_poly = value.poly;
@@ -335,65 +309,7 @@ impl<'w, 'a> Walk<'w, 'a> {
         best.collect()
     }
 
-    /// Among methods that nothing tells apart for certain, the one that most arguments are known to fit; of two, the one
-    /// that does not call itself, as an overload that hands its arguments over does not.
-    fn likeliest(
-        &self,
-        all: &Candidates,
-        fits: &[usize],
-        (args, phase): (&[Arg], Phase),
-    ) -> Option<usize> {
-        let best = self.not_beaten(all, fits, (args, phase));
-        let list = if best.is_empty() { fits } else { &best };
-        let written = Written::default();
-        let rank = |index: &usize| {
-            let it = &all.list[*index];
-            let mut open = self.open(it, &written);
-            let each = args.iter().enumerate().map(|(i, arg)| {
-                let param = open.param(i, phase);
-                self.likelihood(&mut open.relation, arg, (&param, phase))
-            });
-            let known: i32 = each.sum();
-            let is_self = it.id.class == self.class && Some(it.id.index) == self.method;
-            (known, !is_self)
-        };
-        // Of equals, the first.
-        list.iter().rev().copied().max_by_key(rank)
-    }
-
-    /// 1 for an argument that the parameter is known to fit, or that its name says so; -1 for one that it seldom fits.
-    fn likelihood(&self, relation: &mut Relation, arg: &Arg, (param, phase): (&Ty, Phase)) -> i32 {
-        if self.arg_fits(relation, arg, (param, phase)) == Fit::Yes {
-            return 1;
-        }
-        let Arg::Value(value) = arg else {
-            return 0;
-        };
-        let throwable = self.world.named("java.lang.Throwable");
-        let is_throwable =
-            |ty: &Ty| matches!(ty, Ty::Class(..)) && relation_to(self, ty, &throwable) == Fit::Yes;
-        match &value.ty {
-            // By convention (JLS §6.1) the name of a `Throwable` ends so.
-            Ty::Outside(name, _) if name.ends_with("Exception") || name.ends_with("Error") => {
-                i32::from(is_throwable(param))
-            }
-            Ty::Near(list) => {
-                let is_own = matches!(param, Ty::Class(id, _) if self.world.is_project(*id));
-                if list
-                    .iter()
-                    .any(|it| relation_to(self, it, param) == Fit::Yes)
-                {
-                    1
-                } else {
-                    // A library names no class of the project, and the type of a caught exception is always read.
-                    -i32::from(is_own || is_throwable(param))
-                }
-            }
-            _ => 0,
-        }
-    }
-
-    fn is_more_specific(
+    pub(super) fn is_more_specific(
         &self,
         (all, args, phase): (&Candidates, &[Arg], Phase),
         a: usize,
@@ -422,7 +338,7 @@ impl<'w, 'a> Walk<'w, 'a> {
     }
 
     /// The parameters of a candidate with its own type variables left as they are.
-    fn closed_params(&self, it: &Candidate) -> Opened<'w, 'a> {
+    pub(super) fn closed_params(&self, it: &Candidate) -> Opened<'w, 'a> {
         Opened {
             relation: Relation::new(self.world),
             params: it.params.clone(),
@@ -470,15 +386,8 @@ impl<'w, 'a> Walk<'w, 'a> {
     }
 }
 
-fn relation_to(walk: &Walk, a: &Ty, b: &Ty) -> Fit {
-    if b.has_infer() {
-        return Fit::Maybe;
-    }
-    Relation::new(walk.world).sub(a, b)
-}
-
 /// `S <: T` for two parameter types (JLS §15.12.2.5).
-fn passes(relation: &mut Relation, a: &Ty, b: &Ty) -> Fit {
+pub(super) fn passes(relation: &mut Relation, a: &Ty, b: &Ty) -> Fit {
     if a == b {
         return Fit::Yes;
     }

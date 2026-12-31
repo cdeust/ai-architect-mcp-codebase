@@ -14,6 +14,8 @@ pub(super) struct Receiver {
     pub(super) sure: bool,
     /// The type of what stands before the dot, or that of the class around the call.
     pub(super) on: Ty,
+    /// Nothing stands before the name.
+    pub(super) is_implicit: bool,
     /// The type without source where the method is, if it is in none that a source shows.
     pub(super) outside: Option<Ty>,
 }
@@ -78,6 +80,7 @@ impl<'w, 'a> Walk<'w, 'a> {
         Receiver {
             outside: self.unread(&value.ty),
             sure: value.sure,
+            is_implicit: false,
             on: value.ty,
             all,
         }
@@ -115,6 +118,7 @@ impl<'w, 'a> Walk<'w, 'a> {
                     outside: self.unread(&on),
                     all,
                     sure,
+                    is_implicit: true,
                     on,
                 };
             }
@@ -138,6 +142,7 @@ impl<'w, 'a> Walk<'w, 'a> {
             all: Candidates::default(),
             sure: true,
             on: self.world.this_type(self.class),
+            is_implicit: true,
             outside: None,
         };
         let statics = self.unit.imports.iter().filter(|it| it.is_static);
@@ -200,7 +205,9 @@ impl<'w, 'a> Walk<'w, 'a> {
             return Value::unknown();
         };
         let one = &on.all.list[choice.index];
-        if on.all.open && !choice.sure && self.takes_anything(one, passed.args) {
+        let is_self =
+            on.is_implicit && one.id.class == self.class && Some(one.id.index) == self.method;
+        if on.all.open && !choice.sure && (is_self || self.takes_anything(one, passed.args)) {
             // A method of the unread supertype that names the type of the library is more specific (JLS §15.12.2.5).
             self.read_all(passed.args);
             self.bind(site, Target::Outside, false);

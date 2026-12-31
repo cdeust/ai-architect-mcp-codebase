@@ -1,0 +1,138 @@
+//! The choice among methods when a type that no source shows leaves several. None of these rules proves anything: each
+//! says which declaration a program most often means, and the answer is marked as likely.
+use super::members::Candidates;
+use super::relate::{sure, Fit, Phase, Relation};
+use super::select::{passes, Arg, Choice, Written};
+use super::types::Ty;
+use super::walk::Walk;
+
+impl Walk<'_, '_> {
+    /// The program compiles: a call with one candidate left means it, whatever this resolver could not read.
+    pub(super) fn most_likely(
+        &self,
+        all: &Candidates,
+        maybe: &[(usize, Phase)],
+        (args, written): (&[Arg], &Written),
+    ) -> Option<Choice> {
+        let phase = maybe.iter().map(|it| it.1).min()?;
+        let first = maybe.iter().filter(|it| it.1 == phase);
+        let first: Vec<usize> = first.map(|it| it.0).collect();
+        let index = self.likeliest(all, &first, (args, phase))?;
+        let mut rivals = maybe.iter().filter(|it| it.0 != index);
+        let sure = rivals.all(|(rival, at)| {
+            let later = *at > phase;
+            (later || self.is_more_specific((all, args, phase), index, *rival) == Fit::Yes)
+                && self.is_implied((all, args, written), (index, phase), (*rival, *at))
+        });
+        Some(Choice {
+            index,
+            phase,
+            sure: sure && !all.open,
+        })
+    }
+
+    /// Whether `it` is applicable whenever `rival` is: wherever an argument leaves a doubt, the parameter of `rival` is a
+    /// subtype of its own. The program compiles, so that one of the two is.
+    fn is_implied(
+        &self,
+        (all, args, written): (&Candidates, &[Arg], &Written),
+        (it, phase): (usize, Phase),
+        (rival, at): (usize, Phase),
+    ) -> bool {
+        let mut open = self.open(&all.list[it], written);
+        let rival = self.closed_params(&all.list[rival]);
+        args.iter().enumerate().all(|(i, arg)| {
+            let param = open.param(i, phase);
+            self.arg_fits(&mut open.relation, arg, (&param, phase)) == Fit::Yes
+                || passes(&mut open.relation, &rival.param(i, at), &param) == Fit::Yes
+        })
+    }
+
+    /// Among methods that nothing tells apart for certain, the one that most arguments are known to fit; of two, the one
+    /// that does not call itself, as an overload that hands its arguments over does not.
+    fn likeliest(
+        &self,
+        all: &Candidates,
+        fits: &[usize],
+        (args, phase): (&[Arg], Phase),
+    ) -> Option<usize> {
+        let beats = |a: usize, b: usize| {
+            self.is_more_specific((all, args, phase), a, b) == Fit::Yes
+                && self.is_more_specific((all, args, phase), b, a) != Fit::Yes
+        };
+        let is_beaten = |it: usize| fits.iter().any(|other| beats(*other, it));
+        let best: Vec<usize> = fits.iter().copied().filter(|it| !is_beaten(*it)).collect();
+        let list = if best.is_empty() { fits } else { &best };
+        let written = Written::default();
+        let rank = |index: &usize| {
+            let it = &all.list[*index];
+            let mut open = self.open(it, &written);
+            let each = args.iter().enumerate().map(|(i, arg)| {
+                let param = open.param(i, phase);
+                self.likelihood(&mut open.relation, arg, (&param, phase))
+            });
+            let known: i32 = each.sum();
+            let is_self = it.id.class == self.class && Some(it.id.index) == self.method;
+            (known, !is_self)
+        };
+        // Of equals, the first.
+        list.iter().rev().copied().max_by_key(rank)
+    }
+
+    /// 1 for an argument that the parameter is known to fit, or that its name says so; -1 for one that it seldom fits.
+    fn likelihood(&self, relation: &mut Relation, arg: &Arg, (param, phase): (&Ty, Phase)) -> i32 {
+        if self.arg_fits(relation, arg, (param, phase)) == Fit::Yes {
+            return 1;
+        }
+        let Arg::Value(value) = arg else {
+            return 0;
+        };
+        let throwable = self.world.named("java.lang.Throwable");
+        let is_throwable =
+            |ty: &Ty| matches!(ty, Ty::Class(..)) && relation_to(self, ty, &throwable) == Fit::Yes;
+        match &value.ty {
+            // By convention (JLS §6.1) the name of a `Throwable` ends so.
+            Ty::Outside(name, _) if name.ends_with("Exception") || name.ends_with("Error") => {
+                i32::from(is_throwable(param))
+            }
+            Ty::Near(list) => {
+                let is_own = matches!(param, Ty::Class(id, _) if self.world.is_project(*id));
+                let says =
+                    |it: &Ty| is_named(it, param) || relation_to(self, it, param) == Fit::Yes;
+                if list.iter().any(says) {
+                    1
+                } else {
+                    // A library names no class of the project, and the type of a caught exception is always read.
+                    -i32::from(is_own || is_throwable(param))
+                }
+            }
+            _ => 0,
+        }
+    }
+
+    /// Whether a lambda with a value suits this parameter, whatever the value is.
+    pub(super) fn takes_a_lambda(&self, param: &Ty) -> Fit {
+        let function = self.world.function(param);
+        sure(function.is_some_and(|it| !it.result.is_void()))
+    }
+}
+
+fn relation_to(walk: &Walk, a: &Ty, b: &Ty) -> Fit {
+    if b.has_infer() {
+        return Fit::Maybe;
+    }
+    Relation::new(walk.world).sub(a, b)
+}
+
+/// Whether two types that no source shows have the same simple name, one of them perhaps in the plural.
+fn is_named(a: &Ty, b: &Ty) -> bool {
+    match (a, b) {
+        (Ty::Outside(a, _), Ty::Outside(b, _)) => simple(a) == simple(b),
+        _ => false,
+    }
+}
+
+fn simple(name: &str) -> &str {
+    let last = name.rsplit(['.', '?']).next().unwrap_or(name);
+    last.strip_suffix('s').unwrap_or(last)
+}

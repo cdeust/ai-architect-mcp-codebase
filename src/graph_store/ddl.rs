@@ -209,6 +209,7 @@ pub(super) const NODE_TABLE_SCHEMAS: &[(&str, &str)] = &[
         (super::cfg_twins::MARKER_TABLE, "id STRING, value STRING"),
         // What the Java type resolver reads of one file (ADR-0067). No code node either.
         (super::java_units::TABLE, super::java_units::COLUMNS),
+        (super::java_units::DOUBT_TABLE, super::java_units::DOUBT_COLUMNS),
 ];
 
 pub(crate) fn node_table_ddl() -> Vec<String> {

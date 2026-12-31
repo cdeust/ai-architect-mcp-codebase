@@ -1,5 +1,6 @@
 //! The walk over the bodies of one file: what is in scope at each place, and what each call site binds to.
 use super::functions::Function;
+use super::members::Asked;
 use super::names::At;
 use super::types::{ClassId, MethodId, Ty};
 use super::world::World;
@@ -53,9 +54,18 @@ pub(super) enum Target {
 pub(super) struct Bound {
     /// The number of the site in its file.
     pub(super) site: u32,
+    pub(super) file: u32,
     pub(super) target: Target,
     /// The declaration that a compiler binds the site to, and no other: every candidate was read.
     pub(super) sure: bool,
+}
+
+/// What the walk of one file finds.
+#[derive(Debug, Default)]
+pub(super) struct Found {
+    pub(super) bound: Vec<Bound>,
+    /// The methods that the compiler calls without a call in the source (JLS §14.14.2, §14.20.3).
+    pub(super) inserted: Vec<MethodId>,
 }
 
 pub(super) enum Slot<'a> {
@@ -90,7 +100,7 @@ pub(super) struct Walk<'w, 'a> {
     pub(super) broken: bool,
     /// What is left of the work that one body may cost.
     pub(super) budget: u32,
-    pub(super) found: Vec<Bound>,
+    pub(super) found: Found,
 }
 
 /// The expressions that the walk of one member may read, those read again included. A policy value: beyond it the sites
@@ -99,7 +109,7 @@ pub(super) struct Walk<'w, 'a> {
 const BUDGET: u32 = 4_000_000;
 
 /// Binds the call sites of one file.
-pub(super) fn walk_file(world: &World, file: u32) -> Vec<Bound> {
+pub(super) fn walk_file(world: &World, file: u32) -> Found {
     let unit = &world.files[file as usize].unit;
     let start = world.starts[file as usize];
     let mut walk = Walk {
@@ -117,7 +127,7 @@ pub(super) fn walk_file(world: &World, file: u32) -> Vec<Bound> {
         rounds: 0,
         broken: false,
         budget: BUDGET,
-        found: Vec::new(),
+        found: Found::default(),
     };
     for (index, decl) in unit.types.iter().enumerate() {
         if decl.parent.is_none() {
@@ -223,11 +233,28 @@ impl<'w, 'a> Walk<'w, 'a> {
         let Some(site) = site.filter(|_| self.quiet == 0) else {
             return;
         };
-        self.found.push(Bound {
+        self.found.bound.push(Bound {
             site,
+            file: self.file,
             target,
             sure: sure && !self.broken,
         });
+    }
+
+    /// Notes a method without parameters that a statement calls by itself, and gives the type of its result.
+    pub(super) fn insert(&mut self, on: &Ty, name: &str) -> Ty {
+        let asked = Asked {
+            name,
+            from: self.class,
+        };
+        let list = self.world.methods(on, asked).list;
+        let Some(it) = list.into_iter().find(|it| it.params.is_empty()) else {
+            return Ty::Unknown;
+        };
+        if self.quiet == 0 && self.world.is_project(it.id.class) {
+            self.found.inserted.push(it.id);
+        }
+        it.result
     }
 
     /// The class whose member a variable of the scope is, or the variable itself (JLS §6.4.1).
