@@ -31,6 +31,8 @@ fn every_kind_and_field_is_of_its_grammar() {
             rules.strings,
             rules.decorators,
             rules.skipped,
+            rules.types,
+            rules.expressions,
             rules.scopes,
             rules.closed_scopes,
             rules.classes,
@@ -50,7 +52,8 @@ fn every_kind_and_field_is_of_its_grammar() {
         }
         for (kind, place, _) in roles() {
             let is_known = match place {
-                Where::Field(name) | Where::Leading(name) => {
+                Where::Kind(kind) => has(kind),
+                Where::Field(name) | Where::Leading(name) | Where::Only(name) => {
                     parsed_with.field_id_for_name(name).is_some()
                 }
                 Where::After(token) => {
@@ -67,7 +70,7 @@ fn every_kind_and_field_is_of_its_grammar() {
 }
 
 /// What a source reads as values, on one line.
-fn reads(language: Language, source: &str) -> String {
+pub(super) fn reads(language: Language, source: &str) -> String {
     let (_, file) = LANGUAGES
         .into_iter()
         .find(|(it, _)| *it == language)
@@ -171,7 +174,7 @@ fn c_and_cpp_read_addresses_tables_and_designated_fields() {
                for (auto& r : rs) { use(r); } auto [a1, b1] = pr; X x{ini}; ns::g(ns::h); tmpl<targ>(); this->fld; use(cb, l, n); }\n";
     assert_eq!(
         reads(Language::Cpp, cpp),
-        ".dn .h .ini .m2 .meth .pr .rs dn ini pr rs"
+        ".dn .h .ini .m2 .meth .pr .rs .targ dn ini pr rs targ"
     );
 }
 

@@ -16,6 +16,12 @@ fn arguments(call: Node) -> Option<Node> {
     })
 }
 
+/// `add(_:to:)` in Swift: the labels alone, without a value, name the function and do not call it.
+pub(super) fn is_named_by_its_labels(call: Node) -> bool {
+    let first = arguments(call).and_then(|list| list.named_child(0));
+    first.is_some_and(|it| it.child_by_field_name("reference_specifier").is_some())
+}
+
 impl Walk<'_> {
     /// `getattr(o, "m")`: the string given to a function that finds a member by its name, where it takes the name.
     pub(super) fn looked_up_by_name(&mut self, call: Node) {
@@ -37,7 +43,11 @@ impl Walk<'_> {
         let name = spelled.rsplit(|c: char| c != '_' && !c.is_alphanumeric());
         let name = name.take(1).next();
         let mut finders = self.grammar.finders.iter();
-        let Some((_, names)) = finders.find(|(finder, _)| Some(*finder) == name) else {
+        let is_named = |finder: &str| {
+            let imported = |alias: &str| (alias.to_string(), finder.to_string());
+            name == Some(finder) || name.is_some_and(|name| self.renames.contains(&imported(name)))
+        };
+        let Some((_, names)) = finders.find(|(finder, _)| is_named(finder)) else {
             return;
         };
         let Some(list) = arguments(call) else {

@@ -4,6 +4,7 @@
 //! `every_kind_and_field_is_of_its_grammar` compares them.
 
 use super::c_family::{C, CPP, OBJC};
+use super::ruby::RUBY;
 use super::Role::{
     self, Around, Before, Bind, Callee, Free, Member, Name, Named, Outside, Read, Skip, Tag, Taken,
 };
@@ -14,6 +15,10 @@ use crate::parser::Language;
 pub(super) enum Where {
     Any,
     Field(&'static str),
+    /// Any child of this kind.
+    Kind(&'static str),
+    /// This field, when the parent has no other named child.
+    Only(&'static str),
     /// The first named child, for a grammar without a field there.
     First,
     /// Any child that has none itself.
@@ -23,7 +28,7 @@ pub(super) enum Where {
     /// This field of the first of the siblings that are of the same kind.
     Leading(&'static str),
 }
-use Where::{After, Any, Field, First, Leading};
+use Where::{After, Any, Field, First, Kind, Leading};
 
 /// Which arguments of a finder are names.
 #[derive(Debug, Clone, Copy)]
@@ -62,6 +67,10 @@ pub(super) struct ValueGrammar {
     pub marks: Option<&'static str>,
     /// Nothing below is a value.
     pub skipped: Kinds,
+    /// Below, only what a call is given is a value.
+    pub types: Kinds,
+    /// What is read inside, even in a pattern or in what is assigned (`a[pick(f)] = 1`), and in a type.
+    pub expressions: Kinds,
     /// The imports among them that can give another name, and the part of them that does.
     pub renames: &'static [(&'static str, &'static str)],
     /// What binds names of its own.
@@ -96,6 +105,8 @@ pub(super) const NOTHING: ValueGrammar = ValueGrammar {
     inert_decorators: &[],
     marks: None,
     skipped: &[],
+    types: &[],
+    expressions: &[],
     renames: &[],
     scopes: &[],
     binds_in_order: false,
@@ -126,6 +137,7 @@ pub(super) fn grammar(language: Language) -> &'static ValueGrammar {
 
 static RUST: ValueGrammar = ValueGrammar {
     renames: &[("use_declaration", "use_as_clause")],
+    expressions: &["call_expression", "index_expression"],
     skipped: &[
         "use_declaration",
         "type_arguments",
@@ -181,6 +193,8 @@ static RUST: ValueGrammar = ValueGrammar {
         ("match_pattern", Field("condition"), Read),
         ("tuple_struct_pattern", Field("type"), Skip),
         ("struct_pattern", Field("type"), Skip),
+        // `{ field: name }` binds `name`, and `{ name }` too.
+        ("field_pattern", Kind("field_identifier"), Skip),
         ("field_pattern", Field("pattern"), Bind),
         ("assignment_expression", Field("left"), Name),
     ]],
@@ -221,8 +235,9 @@ static PYTHON: ValueGrammar = ValueGrammar {
         "import_statement",
         "import_from_statement",
         "future_import_statement",
-        "type",
     ],
+    types: &["type"],
+    expressions: &["call"],
     scopes: &[
         "function_definition",
         "lambda",
@@ -244,6 +259,9 @@ static PYTHON: ValueGrammar = ValueGrammar {
         // "Displays": the first iterable of a comprehension is evaluated in the scope around it.
         ("default_parameter", Field("value"), Outside),
         ("typed_default_parameter", Field("value"), Outside),
+        ("typed_default_parameter", Field("type"), Outside),
+        ("typed_parameter", Field("type"), Outside),
+        ("function_definition", Field("return_type"), Outside),
         ("for_in_clause", Leading("right"), Outside),
         ("global_statement", Any, Free),
         ("nonlocal_statement", Any, Around),
@@ -357,6 +375,7 @@ static KOTLIN: ValueGrammar = ValueGrammar {
 static SWIFT: ValueGrammar = ValueGrammar {
     names: &["simple_identifier"],
     bare_is_member: true,
+    expressions: &["call_expression"],
     strings: &["line_str_text"],
     finders: &[("NSSelectorFromString", At(0)), ("Selector", At(0))],
     skipped: &["import_declaration", "user_type", "value_argument_label"],
@@ -408,6 +427,7 @@ static GO: ValueGrammar = ValueGrammar {
     ],
     finders: &[("MethodByName", At(0))],
     skipped: &["import_declaration", "package_clause"],
+    expressions: &["call_expression", "index_expression"],
     scopes: &[
         "function_declaration",
         "method_declaration",
@@ -444,43 +464,6 @@ static GO: ValueGrammar = ValueGrammar {
         ("const_spec", Field("name"), Bind),
         ("const_spec", Field("value"), Before),
         ("assignment_statement", Field("left"), Name),
-    ]],
-    ..NOTHING
-};
-
-static RUBY: ValueGrammar = ValueGrammar {
-    // A bare word that is no local variable calls the method of that name, and no call site is recorded for it.
-    bare_is_member: true,
-    symbols: &["simple_symbol"],
-    strings: &["string_content"],
-    finders: &[
-        ("send", At(0)),
-        ("public_send", At(0)),
-        ("__send__", At(0)),
-        ("method", At(0)),
-        ("instance_method", At(0)),
-    ],
-    skipped: &["undef"],
-    scopes: &["method", "singleton_method", "block", "do_block", "lambda"],
-    // source: Ruby documentation, "Assignment": a local variable exists from the assignment on, as the parser reads it.
-    binds_in_order: true,
-    closed_scopes: &["method", "singleton_method"],
-    transparent: &["parenthesized_statements"],
-    roles: &[&[
-        ("call", Field("receiver"), Read),
-        ("call", Field("method"), Callee),
-        ("method", Field("name"), Skip),
-        ("singleton_method", Field("name"), Skip),
-        ("alias", Field("name"), Skip),
-        ("method_parameters", Any, Bind),
-        ("block_parameters", Any, Bind),
-        ("lambda_parameters", Any, Bind),
-        ("optional_parameter", Field("value"), Read),
-        ("keyword_parameter", Field("value"), Read),
-        ("assignment", Field("left"), Bind),
-        ("operator_assignment", Field("left"), Bind),
-        ("for", Field("pattern"), Bind),
-        ("exception_variable", Any, Bind),
     ]],
     ..NOTHING
 };

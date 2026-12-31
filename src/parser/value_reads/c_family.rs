@@ -1,8 +1,10 @@
 //! The rows of `grammars` for C, C++ and Objective-C.
 
 use super::grammars::{Names::At, Row, ValueGrammar, Where, NOTHING};
-use super::Role::{Before, Bind, Callee, Member, Name, Read, Skip};
-use Where::{Any, Field, First, Leaf};
+use super::Role::{Before, Bind, Callee, Member, Name, Read, Skip, Word};
+use Where::{Any, Field, First, Leaf, Only};
+
+const EXPRESSIONS: &[&str] = &["call_expression", "subscript_expression"];
 
 /// What C, C++ and Objective-C have in common.
 const C_ROLES: &[Row] = &[
@@ -33,6 +35,7 @@ pub(super) static C: ValueGrammar = ValueGrammar {
     scopes: &["function_definition", "compound_statement", "for_statement"],
     // source: ISO/IEC 9899:2018, 6.2.1: the scope of a name begins just after its declarator.
     binds_in_order: true,
+    expressions: EXPRESSIONS,
     roles: &[C_ROLES],
     ..NOTHING
 };
@@ -43,7 +46,8 @@ pub(super) static CPP: ValueGrammar = ValueGrammar {
     binds_in_order: true,
     classes: &["class_specifier", "struct_specifier", "union_specifier"],
     class_names_its_methods: true,
-    skipped: &["template_argument_list", "using_declaration"],
+    skipped: &["using_declaration"],
+    expressions: EXPRESSIONS,
     transparent: &["parenthesized_expression", "template_function"],
     scopes: &[
         "function_definition",
@@ -59,6 +63,9 @@ pub(super) static CPP: ValueGrammar = ValueGrammar {
     roles: &[
         &[
             ("qualified_identifier", Field("scope"), Skip),
+            // `run<f>()` and `thread t(f)`: where a type can stand too, the grammar takes the name for one.
+            ("type_descriptor", Only("type"), Word),
+            ("parameter_declaration", Only("type"), Word),
             ("qualified_identifier", Field("name"), Member),
             ("optional_parameter_declaration", Field("declarator"), Bind),
             ("for_range_loop", Field("declarator"), Bind),
@@ -87,6 +94,11 @@ pub(super) static OBJC: ValueGrammar = ValueGrammar {
         "catch_clause",
     ],
     binds_in_order: true,
+    expressions: &[
+        "call_expression",
+        "subscript_expression",
+        "message_expression",
+    ],
     roles: &[
         &[
             ("message_expression", Field("method"), Skip),

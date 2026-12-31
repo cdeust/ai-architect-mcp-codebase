@@ -19,6 +19,7 @@ mod grammars;
 mod lookups;
 mod names;
 mod renames;
+mod ruby;
 mod rust_tokens;
 
 use std::collections::{BTreeSet, HashSet};
@@ -57,6 +58,10 @@ pub(super) enum Role {
     Free,
     /// Says that a name of the scope is one that a function around it binds (`nonlocal a`).
     Around,
+    /// A leaf of another kind that is read as a name is (`target` of `run<target>()`, which the grammar takes for a type).
+    Word,
+    /// A type: nothing in it is a value but what a call there is given (`Annotated[Session, Depends(get_session)]`).
+    Type,
     /// The name of an element of markup, which is a function unless it starts in lower case (`<Page>`, `<div>`).
     Tag,
 }
@@ -124,6 +129,10 @@ impl<'a> Walk<'a> {
         if role == Role::Skip {
             return;
         }
+        let role = match self.grammar.types.contains(&kind) {
+            true => Role::Type,
+            false => role,
+        };
         if self.grammar.skipped.contains(&kind) {
             return self.renamed_in(node);
         }
@@ -196,6 +205,8 @@ impl<'a> Walk<'a> {
             Where::Any => true,
             Where::Field(name) => field == Some(name),
             Where::Leaf => child.child_count() == 0,
+            Where::Kind(kind) => child.kind() == kind,
+            Where::Only(name) => field == Some(name) && parent.named_child_count() == 1,
             Where::First => parent.named_child(0).is_some_and(|c| c.id() == child.id()),
             Where::After(token) => comes_after(child, token),
             Where::Leading(name) => {
@@ -204,14 +215,21 @@ impl<'a> Walk<'a> {
                 field == Some(name) && earlier.all(|sibling| sibling.kind() != kind)
             }
         };
+        let is_expression = self.grammar.expressions.contains(&parent.kind());
+        if role == Role::Type && !is_expression {
+            return Role::Type;
+        }
         let mut rows = self.grammar.roles.iter().copied().flatten();
         let row = rows.find(|(kind, place, _)| *kind == parent.kind() && is_there(place));
         match (row.map(|(_, _, told)| *told), role) {
             // A name that is called or assigned is not read. What it is a member of still is.
+            // `ns::run<f>()` calls `run` and reads `f`.
+            (Some(Role::Member), Role::Callee) if child.child_count() > 0 => Role::Callee,
             (Some(Role::Member), Role::Callee | Role::Bind | Role::Name) => Role::Skip,
             (Some(Role::Bind), _) if self.names_a_function(parent) => Role::Skip,
+            (Some(Role::Callee), _) if lookups::is_named_by_its_labels(parent) => Role::Read,
             (Some(told), _) => told,
-            (None, Role::Bind | Role::Name) => role,
+            (None, Role::Bind | Role::Name) if !is_expression => role,
             (None, Role::Named) if self.grammar.strings.contains(&child.kind()) => Role::Named,
             (None, Role::Callee) if self.grammar.transparent.contains(&parent.kind()) => {
                 Role::Callee
@@ -250,6 +268,7 @@ impl<'a> Walk<'a> {
             }
             Role::Read | Role::Named if is_name && self.grammar.reads_bare_names => self.bare(text),
             Role::Member | Role::Taken if !is_string => self.member(node),
+            Role::Word => self.bare(text),
             Role::Tag if is_name && !text.starts_with(char::is_lowercase) => self.bare(text),
             Role::Named if is_string => self.record(Name::Member(text.to_string())),
             _ => {}
@@ -400,5 +419,7 @@ impl<'a> Walk<'a> {
     }
 }
 
+#[cfg(test)]
+mod handed_over_tests;
 #[cfg(test)]
 mod tests;

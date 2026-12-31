@@ -180,7 +180,10 @@ const NEAR_A_BINDING: &[Case] = &[
         source: "struct K {\n  static void probe_static() {}\n  static void probe_outside() {}\n  static void idle_method() {}\n\
                  \x20 static void run() { auto f = probe_static; f(); }\n  void go();\n};\n\
                  void K::go() { auto f = probe_outside; f(); int idle_method = 1; use(idle_method); }\n\
-                 void other() { use(idle_method); }\n",
+                 void other() { use(idle_method); }\n\
+                 void probe_argument() {}\nvoid probe_started() {}\nvoid probe_plain() {}\nvoid idle() {}\n\
+                 template <void (*F)()> void run_it() { F(); }\n\
+                 void start() { run_it<&probe_argument>(); run_it<probe_plain>(); std::thread t(probe_started); }\n",
     },
     Case {
         file: "b.rs",
@@ -188,7 +191,9 @@ const NEAR_A_BINDING: &[Case] = &[
                  fn probe_renamed() {}\nfn idle() {}\nfn probe_in_macro() {}\nfn probe_called_in_macro() {}\n\
                  fn probe_typed<T>() {}\nmod api { pub fn probe_behind() {} }\nuse self::api::probe_behind as kept;\n\
                  macro_rules! each { () => { register(probe_in_macro); probe_called_in_macro(); probe_typed::<u8>(); }; }\n\
-                 fn run() { let f = given; f(); let g = self::kept; g(); each!(); }\n",
+                 fn run() { let f = given; f(); let g = self::kept; g(); each!(); }\n\
+                 struct S { probe_field: u8 }\nfn probe_field() {}\n\
+                 fn take(s: S) { let S { probe_field: other } = s; let h = probe_field; h(); drop(other); }\n",
     },
     Case {
         file: "b.py",
@@ -196,7 +201,10 @@ const NEAR_A_BINDING: &[Case] = &[
                  def run():\n    from b import probe_two as two\n    register(given, two)\n\
                  def probe_global(): pass\n\
                  def outer():\n    idle = probe_global = 1\n    def inner():\n        nonlocal idle\n        global probe_global\n\
-                 \x20       use(idle, probe_global)\n",
+                 \x20       use(idle, probe_global)\n\
+                 from builtins import getattr as lookup\ndef probe_looked_up(): pass\ndef probe_injected(): pass\n\
+                 def ask(o): return lookup(o, 'probe_looked_up')()\n\
+                 def route(db: Annotated[Session, Depends(probe_injected)]): pass\n",
     },
     Case {
         file: "b.ts",
