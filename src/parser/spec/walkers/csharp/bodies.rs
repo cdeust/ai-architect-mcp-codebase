@@ -102,7 +102,15 @@ impl Body<'_, '_> {
             ) => {
                 let of = node.child_by_field_name("type");
                 let of = of.map(|it| type_text(source, it)).unwrap_or_default();
-                self.scope.bind_type(node_text(source, name), &of);
+                // `out var it`: the parameter says the type.
+                let around = node.parent().filter(|it| it.kind() == "argument");
+                match around.filter(|_| of.is_empty()) {
+                    Some(argument) => {
+                        let asked = self.parameter_of(argument);
+                        self.scope.bind(node_text(source, name), asked);
+                    }
+                    None => self.scope.bind_type(node_text(source, name), &of),
+                }
             }
             ("var_pattern" | "let_clause" | "parenthesized_variable_designation", _) => {
                 let mut cursor = node.walk();

@@ -177,6 +177,12 @@ impl World {
                     _ => Fit::No,
                 }
             }
+            // source: ECMA-334 §8.3.2 (every structure derives from it).
+            (Type::Known(id, _), Type::Foreign(name, _))
+                if name == "ValueType" && self.types[*id].is_structure =>
+            {
+                Fit::Converted
+            }
             (Type::Known(id, given), _) => self.fit_known((*id, given.clone()), to, own),
             (Type::Foreign(..), Type::Known(id, _)) => {
                 let is_constant =
