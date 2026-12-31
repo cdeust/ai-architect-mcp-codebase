@@ -147,6 +147,7 @@ static RUST: ValueGrammar = ValueGrammar {
         "lifetime",
         "label",
         "extern_crate_declaration",
+        "function_type",
     ],
     scopes: &[
         "function_item",
@@ -432,6 +433,8 @@ static GO: ValueGrammar = ValueGrammar {
         "function_declaration",
         "method_declaration",
         "func_literal",
+        // `var f func(save int)` binds no `save` around it.
+        "function_type",
         "block",
         "if_statement",
         "for_statement",

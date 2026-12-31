@@ -10,8 +10,7 @@ pub(super) const MACRO_DEFINITION: &str = "macro_definition";
 impl Walk<'_> {
     /// `criterion_group!(benches, bench_parse)`, `#[arg(value_parser = parse_size)]`, `#[serde(default = "limit")]`: a
     /// macro that nobody expands here can call any function that it is given.
-    pub(super) fn tokens(&mut self, tree: Node) {
-        let is_attribute = tree.parent().is_some_and(|p| p.kind() == "attribute");
+    pub(super) fn tokens(&mut self, tree: Node, is_attribute: bool) {
         let mut cursor = tree.walk();
         let children: Vec<Node> = tree.children(&mut cursor).collect();
         let mut types_end = 0;
@@ -23,7 +22,7 @@ impl Walk<'_> {
             let is_a_type = index < types_end;
             types_end = types_end.max(next);
             match child.kind() {
-                TOKEN_TREE => self.tokens(*child),
+                TOKEN_TREE => self.tokens(*child, false),
                 "identifier" if is_a_type => {}
                 "identifier"
                     if is_a_value(before, after) || self.is_called_by_a_macro(before, after) =>

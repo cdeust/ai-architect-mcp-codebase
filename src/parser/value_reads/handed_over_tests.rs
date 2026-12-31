@@ -169,6 +169,7 @@ const HANDED_OVER: &[(Language, &[&str])] = &[
     (
         Language::C,
         &[
+            "void f() { void (*cb)(int target); run(target, cb); }",
             "struct ops o = { .run = target };",
             "struct ops o = { target };",
             "struct ops t[] = { { \"a\", target } };",
@@ -222,6 +223,7 @@ const HANDED_OVER: &[(Language, &[&str])] = &[
     (
         Language::Go,
         &[
+            "package a\nfunc f() { var h func(target int); h = nil; run(target, h) }",
             "package a\nvar g = target",
             "package a\nvar t = []F{target}",
             "package a\nvar t = map[string]F{\"a\": target}",

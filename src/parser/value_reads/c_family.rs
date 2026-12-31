@@ -1,7 +1,7 @@
 //! The rows of `grammars` for C, C++ and Objective-C.
 
 use super::grammars::{Names::At, Row, ValueGrammar, Where, NOTHING};
-use super::Role::{Before, Bind, Callee, Member, Name, Read, Skip, Word};
+use super::Role::{Apart, Before, Bind, Callee, Member, Name, Read, Skip, Word};
 use Where::{Any, Field, First, Leaf, Only};
 
 const EXPRESSIONS: &[&str] = &["call_expression", "subscript_expression"];
@@ -10,7 +10,7 @@ const EXPRESSIONS: &[&str] = &["call_expression", "subscript_expression"];
 const C_ROLES: &[Row] = &[
     ("call_expression", Field("function"), Callee),
     ("function_definition", Field("declarator"), Name),
-    ("function_declarator", Field("parameters"), Read),
+    ("function_declarator", Field("parameters"), Apart),
     // `void f(void);` in a body declares the function of the file, and no variable.
     ("function_declarator", Leaf, Skip),
     ("array_declarator", Field("size"), Read),
@@ -67,6 +67,8 @@ pub(super) static CPP: ValueGrammar = ValueGrammar {
             ("type_descriptor", Only("type"), Word),
             ("parameter_declaration", Only("type"), Word),
             ("qualified_identifier", Field("name"), Member),
+            ("lambda_expression", Field("declarator"), Name),
+            ("abstract_function_declarator", Field("parameters"), Apart),
             ("optional_parameter_declaration", Field("declarator"), Bind),
             ("for_range_loop", Field("declarator"), Bind),
             ("for_range_loop", Field("right"), Before),

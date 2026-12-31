@@ -32,12 +32,7 @@ impl Name {
     }
 
     pub(super) fn is_bound_in(&self, scope: &Scope) -> bool {
-        let is_its_own = |name| scope.bound.contains(name) && !scope.around.contains(name);
-        self.alone().is_some_and(is_its_own)
-    }
-
-    pub(super) fn is_free_in(&self, scope: &Scope) -> bool {
-        self.alone().is_some_and(|name| scope.free.contains(name))
+        self.alone().is_some_and(|name| scope.bound.contains(name))
     }
 
     /// The name when it stands alone, as that of a variable does.

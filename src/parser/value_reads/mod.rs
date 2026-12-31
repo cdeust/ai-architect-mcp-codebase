@@ -21,13 +21,15 @@ mod names;
 mod renames;
 mod ruby;
 mod rust_tokens;
+mod stand;
 
 use std::collections::{BTreeSet, HashSet};
 
+use stand::{Child, Stand};
 use tree_sitter::Node;
 
 use super::Language;
-use grammars::{ValueGrammar, Where};
+use grammars::ValueGrammar;
 use names::Name;
 pub(crate) use names::SWIFT_ONLY;
 
@@ -54,6 +56,8 @@ pub(super) enum Role {
     Before,
     /// Read in the scope around the one that it stands in (the default of a parameter of Python).
     Outside,
+    /// Read in a scope of its own, unless it is part of what is defined (the parameters of a type of function).
+    Apart,
     /// Says that a name of the scope is that of the file (`global a`).
     Free,
     /// Says that a name of the scope is one that a function around it binds (`nonlocal a`).
@@ -76,19 +80,12 @@ pub(crate) fn value_reads(language: Language, source: &str, root: Node) -> BTree
         renames: BTreeSet::new(),
         in_macro: false,
     };
-    walk.visit(root, Role::Read);
+    walk.visit(Stand::root(root), Role::Read);
     walk.add_imported_names();
     let spelled = walk.found.into_iter().flat_map(Name::spelled);
     // One line for each name where the graph keeps them.
     let is_name = |name: &String| !name.is_empty() && !name.contains(char::is_whitespace);
     spelled.filter(is_name).collect()
-}
-
-/// Whether `child` stands after `token`, but for type arguments (`A::<String>of`), a brace and comments.
-fn comes_after(child: Node, token: &str) -> bool {
-    let mut before = std::iter::successors(child.prev_sibling(), Node::prev_sibling);
-    let before = before.find(|c| !matches!(c.kind(), "type_arguments" | "{") && !c.is_extra());
-    before.is_some_and(|c| c.kind() == token)
 }
 
 /// What a function binds and reads. A class body binds nothing that a function in it sees by its bare name.
@@ -104,6 +101,15 @@ struct Scope {
     around: HashSet<String>,
     /// Kept until the scope closes, where a name is bound in all of the scope that binds it.
     read: BTreeSet<Name>,
+}
+
+impl Scope {
+    /// Takes out the reads of `name` where it stands alone, as that of a variable does.
+    fn take(&mut self, name: &str) -> Vec<Name> {
+        let alone = [Name::Bare, Name::BareOrMember].map(|kind| kind(name.to_string()));
+        let taken = alone.into_iter().filter(|name| self.read.remove(name));
+        taken.collect()
+    }
 }
 
 struct Walk<'a> {
@@ -122,9 +128,11 @@ impl<'a> Walk<'a> {
         &self.source[node.byte_range()]
     }
 
-    /// Records what `node` reads, as `role` says. One frame for each level of the tree, which `MAX_TREE_DEPTH` bounds
-    /// for every walk of the parser.
-    fn visit(&mut self, node: Node, role: Role) {
+    /// Records what the node of `stand` reads, as `role` says. One frame for each level of the tree, which
+    /// `MAX_TREE_DEPTH` bounds for every walk of the parser. No step looks for the parent or the siblings of a node: the
+    /// tree finds them by a walk of its own, and a file with one long list would take a quadratic time.
+    fn visit(&mut self, stand: Stand, role: Role) {
+        let node = stand.node;
         let kind = node.kind();
         if role == Role::Skip {
             return;
@@ -136,24 +144,21 @@ impl<'a> Walk<'a> {
         if self.grammar.skipped.contains(&kind) {
             return self.renamed_in(node);
         }
-        if self.grammar.decorators.contains(&kind) {
-            self.decorated(node);
-        }
         if self.grammar.symbols.contains(&kind) {
             return self.symbol(node);
         }
         if node.child_count() == 0 {
-            return self.leaf(node, role);
+            return self.leaf(stand, role);
         }
         if kind == rust_tokens::TOKEN_TREE {
-            return self.tokens(node);
+            return self.tokens(node, stand.is_in("attribute"));
         }
         if self.grammar.references.contains(&kind) {
             self.constructor(node);
         }
         if kind == rust_tokens::MACRO_DEFINITION {
             self.in_macro = true;
-            self.children(node, role);
+            self.children(stand, role);
             self.in_macro = false;
             return;
         }
@@ -168,83 +173,75 @@ impl<'a> Walk<'a> {
             });
         }
         self.looked_up_by_name(node);
-        self.children(node, role);
+        self.children(stand, role);
         if is_scope {
             self.close_scope();
         }
     }
 
-    fn children(&mut self, node: Node, role: Role) {
-        let mut cursor = node.walk();
-        let named = node.children(&mut cursor).enumerate();
-        let named = named.filter(|(_, child)| child.is_named());
-        let children: Vec<(Node, Role)> = named
-            .map(|(index, child)| (child, self.role_of(node, (index, child), role)))
-            .collect();
+    fn children(&mut self, parent: Stand, role: Role) {
+        let children = stand::children_of(parent.node);
+        self.decorated(&children);
         let (before, after): (Vec<_>, Vec<_>) = children
             .into_iter()
+            .map(|child| (child.stand, self.role_of(parent, &child, role)))
             .partition(|(_, role)| *role == Role::Before);
         for (child, _) in before {
             self.visit(child, Role::Read);
         }
         for (child, role) in after {
-            if role == Role::Outside {
-                let inner = self.scopes.pop();
-                self.visit(child, Role::Read);
-                self.scopes.extend(inner);
-            } else {
-                self.visit(child, role);
+            match role {
+                Role::Outside => {
+                    let inner = self.scopes.pop();
+                    self.visit(child, Role::Read);
+                    self.scopes.extend(inner);
+                }
+                Role::Apart => {
+                    self.scopes.push(Scope::default());
+                    self.visit(child, Role::Read);
+                    self.close_scope();
+                }
+                role => self.visit(child, role),
             }
         }
     }
 
-    /// The role of the child at `index` of `parent`, whose own role is `role`.
-    fn role_of(&self, parent: Node, (index, child): (usize, Node), role: Role) -> Role {
-        let field = parent.field_name_for_child(index as u32);
-        let is_there = |place: &Where| match *place {
-            Where::Any => true,
-            Where::Field(name) => field == Some(name),
-            Where::Leaf => child.child_count() == 0,
-            Where::Kind(kind) => child.kind() == kind,
-            Where::Only(name) => field == Some(name) && parent.named_child_count() == 1,
-            Where::First => parent.named_child(0).is_some_and(|c| c.id() == child.id()),
-            Where::After(token) => comes_after(child, token),
-            Where::Leading(name) => {
-                let kind = parent.kind();
-                let mut earlier = std::iter::successors(parent.prev_sibling(), Node::prev_sibling);
-                field == Some(name) && earlier.all(|sibling| sibling.kind() != kind)
-            }
-        };
-        let is_expression = self.grammar.expressions.contains(&parent.kind());
+    /// The role of `child` in `parent`, whose own role is `role`.
+    fn role_of(&self, parent: Stand, child: &Child, role: Role) -> Role {
+        let (of, node) = (parent.node, child.stand.node);
+        let is_expression = self.grammar.expressions.contains(&of.kind());
         if role == Role::Type && !is_expression {
             return Role::Type;
         }
         let mut rows = self.grammar.roles.iter().copied().flatten();
-        let row = rows.find(|(kind, place, _)| *kind == parent.kind() && is_there(place));
+        let row = rows.find(|(kind, place, _)| *kind == of.kind() && child.is_at(*place, parent));
         match (row.map(|(_, _, told)| *told), role) {
-            // A name that is called or assigned is not read. What it is a member of still is.
             // `ns::run<f>()` calls `run` and reads `f`.
-            (Some(Role::Member), Role::Callee) if child.child_count() > 0 => Role::Callee,
+            (Some(Role::Member), Role::Callee) if node.child_count() > 0 => Role::Callee,
+            // A name that is called or assigned is not read. What it is a member of still is.
             (Some(Role::Member), Role::Callee | Role::Bind | Role::Name) => Role::Skip,
-            (Some(Role::Bind), _) if self.names_a_function(parent) => Role::Skip,
-            (Some(Role::Callee), _) if lookups::is_named_by_its_labels(parent) => Role::Read,
+            (Some(Role::Bind), _) if self.names_a_function(of) => Role::Skip,
+            (Some(Role::Callee), _) if lookups::is_named_by_its_labels(of) => Role::Read,
+            (Some(Role::Apart), Role::Name) => Role::Read,
             (Some(told), _) => told,
             (None, Role::Bind | Role::Name) if !is_expression => role,
-            (None, Role::Named) if self.grammar.strings.contains(&child.kind()) => Role::Named,
-            (None, Role::Callee) if self.grammar.transparent.contains(&parent.kind()) => {
-                Role::Callee
-            }
+            (None, Role::Named) if self.grammar.strings.contains(&node.kind()) => Role::Named,
+            (None, Role::Callee) if self.grammar.transparent.contains(&of.kind()) => Role::Callee,
             (None, _) => Role::Read,
         }
     }
 
     /// `const f = () => ..`: the name is that of a function, which the graph holds, and not of a variable.
     fn names_a_function(&self, declarator: Node) -> bool {
+        if self.grammar.function_values.is_empty() {
+            return false;
+        }
         let value = declarator.child_by_field_name("value");
         value.is_some_and(|value| self.grammar.function_values.contains(&value.kind()))
     }
 
-    fn leaf(&mut self, node: Node, role: Role) {
+    fn leaf(&mut self, stand: Stand, role: Role) {
+        let node = stand.node;
         let is_name = self.grammar.names.contains(&node.kind());
         let is_string = self.grammar.strings.contains(&node.kind());
         let text = self.text(node);
@@ -267,7 +264,7 @@ impl<'a> Walk<'a> {
                 }
             }
             Role::Read | Role::Named if is_name && self.grammar.reads_bare_names => self.bare(text),
-            Role::Member | Role::Taken if !is_string => self.member(node),
+            Role::Member | Role::Taken if !is_string => self.member(stand),
             Role::Word => self.bare(text),
             Role::Tag if is_name && !text.starts_with(char::is_lowercase) => self.bare(text),
             Role::Named if is_string => self.record(Name::Member(text.to_string())),
@@ -275,9 +272,10 @@ impl<'a> Walk<'a> {
         }
     }
 
-    fn member(&mut self, node: Node) {
-        let name = self.text(node).to_string();
-        self.record(match self.path_before(node) {
+    fn member(&mut self, stand: Stand) {
+        let name = self.text(stand.node).to_string();
+        let owner = stand.parent.and_then(|path| self.path_before(path));
+        self.record(match owner {
             Some(owner) => Name::Path(owner.to_string(), name),
             None => Name::Member(name),
         });
@@ -333,33 +331,32 @@ impl<'a> Walk<'a> {
         self.record(Name::Member(name.to_string()));
     }
 
-    /// `@app.route("/")`: a decorator is a function that is given the one it stands on.
-    fn decorated(&mut self, decorator: Node) {
-        let text = self.text(decorator);
-        let called = text.split('(').next().unwrap_or(text);
-        let mut path = called.rsplit(['.', '@']).map(str::trim);
-        let is_inert = path
-            .next()
-            .is_some_and(|name| self.grammar.inert_decorators.contains(&name));
-        if is_inert
-            || path
-                .next()
-                .is_some_and(|name| self.grammar.marks == Some(name))
-        {
+    /// `@app.route("/")`: a decorator is a function that is given the one it stands on, the last of `children`.
+    fn decorated(&mut self, children: &[Child]) {
+        let kinds = self.grammar.decorators;
+        let mut decorators = children.iter().map(|child| child.stand.node);
+        if !decorators.any(|d| kinds.contains(&d.kind()) && !self.is_inert(d)) {
             return;
         }
-        let mut next = decorator.next_named_sibling();
-        while let Some(node) = next {
-            if let Some(name) = node.child_by_field_name("name") {
-                return self.bare(self.text(name));
-            }
-            next = node.next_named_sibling();
+        let definition = children.last().map(|child| child.stand.node);
+        if let Some(name) = definition.and_then(|d| d.child_by_field_name("name")) {
+            self.bare(self.text(name));
         }
     }
 
+    /// Whether a decorator hands its function to nobody.
+    fn is_inert(&self, decorator: Node) -> bool {
+        let text = self.text(decorator);
+        let called = text.split('(').next().unwrap_or(text);
+        let mut path = called.rsplit(['.', '@']).map(str::trim);
+        let (name, owner) = (path.next(), path.next());
+        name.is_some_and(|name| self.grammar.inert_decorators.contains(&name))
+            || owner.is_some_and(|owner| self.grammar.marks == Some(owner))
+    }
+
     /// The segment before the last one of a Rust path: the type or the module that holds the name.
-    fn path_before(&self, name: Node) -> Option<&'a str> {
-        let path = name.parent()?.child_by_field_name("path")?;
+    fn path_before(&self, whole: Node) -> Option<&'a str> {
+        let path = whole.child_by_field_name("path")?;
         let owner = path.child_by_field_name("name").unwrap_or(path);
         let owner = self.text(owner.child_by_field_name("type").unwrap_or(owner));
         // `<T as Shape>::area` names no single type: any `area` can be it.
@@ -403,22 +400,35 @@ impl<'a> Walk<'a> {
         false
     }
 
-    /// Hands what a scope reads to the one around it, without the names that it binds itself.
+    /// Hands what a scope reads to the one around it, without the names that it binds itself. The smaller of the two sets
+    /// goes into the other: in functions nested deep, a name is not moved once for each of them.
     fn close_scope(&mut self) {
         let Some(mut scope) = self.scopes.pop() else {
             return;
         };
-        let read = std::mem::take(&mut scope.read);
-        for name in read {
-            if name.is_free_in(&scope) {
-                self.found.insert(name);
-            } else if scope.is_class || !name.is_bound_in(&scope) {
-                self.record(name);
+        for name in std::mem::take(&mut scope.free) {
+            self.found.extend(scope.take(&name));
+        }
+        if !scope.is_class {
+            for name in std::mem::take(&mut scope.bound) {
+                if !scope.around.contains(&name) {
+                    scope.take(&name);
+                }
             }
         }
+        let outer = match self.scopes.last_mut() {
+            Some(outer) => &mut outer.read,
+            None => &mut self.found,
+        };
+        if outer.len() < scope.read.len() {
+            std::mem::swap(outer, &mut scope.read);
+        }
+        outer.extend(scope.read);
     }
 }
 
+#[cfg(test)]
+mod cost_tests;
 #[cfg(test)]
 mod handed_over_tests;
 #[cfg(test)]
