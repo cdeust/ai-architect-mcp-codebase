@@ -481,3 +481,19 @@ class D { void t(A a, B b, C c, Sized d) { a.width(); a.depth(); b.width(); b.de
     ];
     assert_eq!(found, expected);
 }
+
+/// JLS §15.13.1: a reference to a name with one method is exact, whatever function takes it. An interface that nothing
+/// shows may hold another one, so that the answer is likely.
+#[test]
+fn an_exact_reference_needs_no_function_type() {
+    let source = "package com.acme.p;
+import com.acme.absent.Api;
+import com.acme.absent.Once;
+import java.util.function.Supplier;
+class A implements Api {
+  Supplier<Api> one = Once.of(this::make);
+  Api make() { return null; }
+}";
+    let all = bound(&[("p/A.java", source)]);
+    assert_eq!(all, ["6 of -> -?", "6 make -> A.make:7?"]);
+}

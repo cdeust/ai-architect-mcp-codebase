@@ -190,14 +190,15 @@ impl<'a> Walk<'_, 'a> {
         is_new: bool,
     ) -> Option<(Choice, usize)> {
         let all = &found.all;
+        let mut only = None;
         if let [one] = all.list.as_slice() {
             // JLS §15.13.1: no function type changes what an exact reference means. Read in part, it is still the one.
             let mods = self.world.method(one.id).mods;
             let takes_receiver = found.of_type && !is_new && !mods.has(Mods::STATIC);
+            let (index, phase, sure) = (0, Phase::Strict, !all.open);
+            only = Some((Choice { index, phase, sure }, usize::from(takes_receiver)));
             if function.is_none() || !all.open {
-                let (index, phase, sure) = (0, Phase::Strict, !all.open);
-                let only = Choice { index, phase, sure };
-                return Some((only, usize::from(takes_receiver)));
+                return only;
             }
         }
         let function = function?;
@@ -214,7 +215,7 @@ impl<'a> Walk<'_, 'a> {
         let written = Written::default();
         let whole = self.choose(all, &values(0), &written);
         if !found.of_type || is_new {
-            return whole.map(|it| (it, 0));
+            return whole.map_or(only, |it| Some((it, 0)));
         }
         let whole = whole.filter(is_static);
         let rest = if function.params.is_empty() {
@@ -228,7 +229,7 @@ impl<'a> Walk<'_, 'a> {
             (None, Some(it)) => Some((it, 1)),
             // A compiler refuses a reference that both searches answer: one of the two was not read in full.
             (Some(it), Some(_)) => Some((Choice { sure: false, ..it }, 0)),
-            (None, None) => None,
+            (None, None) => only,
         }
     }
 }
