@@ -59,6 +59,7 @@ pub fn index_codebase_with_language(
         store.require_java_fact_columns()?;
         store.require_python_import_columns()?;
         store.require_ts_import_columns()?;
+        store.require_value_read_column()?;
         store.require_http_contract_columns()?;
         store.require_crate_evidence_metadata()?;
     }
@@ -195,6 +196,7 @@ pub fn index_codebase_with_language(
     store.write_body_kind_marker()?;
     store.write_callsite_rows_marker()?;
     store.write_crate_evidence_marker()?;
+    store.write_value_reads_marker()?;
     let node_count = store.node_count()?;
     let edge_count = store.edge_count()?;
     let elapsed_ms = start.elapsed().as_millis() as u64;

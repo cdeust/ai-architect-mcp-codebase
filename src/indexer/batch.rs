@@ -4,7 +4,7 @@
 // entry point under the §4.1 file cap. Pure move: no behavior change.
 
 use crate::graph_store::{GraphStore, PropEdgeList};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 // Flush the accumulated symbol batch once it holds this many node rows.
 // source: measured April 2026 (Fermi scalability audit) — bulk-inserting
@@ -30,6 +30,7 @@ pub(super) struct SymbolBatch {
     nodes: HashMap<String, Vec<Vec<(String, String)>>>,
     edges: HashMap<String, PropEdgeList>,
     ts_module_imports: Vec<(String, Vec<String>)>,
+    value_reads: Vec<(String, BTreeSet<String>)>,
     pub(super) node_row_count: usize,
 }
 
@@ -43,8 +44,13 @@ impl SymbolBatch {
         self.ts_module_imports.push((rel.to_owned(), imports));
     }
 
+    pub(super) fn push_value_reads(&mut self, rel: &str, names: BTreeSet<String>) {
+        self.value_reads.push((rel.to_owned(), names));
+    }
+
     pub(super) fn reaches_flush_threshold(&self) -> bool {
-        self.node_row_count + self.ts_module_imports.len() >= SYMBOL_FLUSH_THRESHOLD
+        let facts = self.ts_module_imports.len() + self.value_reads.len();
+        self.node_row_count + facts >= SYMBOL_FLUSH_THRESHOLD
     }
 
     pub(super) fn push_edge(
@@ -72,6 +78,8 @@ impl SymbolBatch {
         }
         store.write_ts_module_imports(&self.ts_module_imports)?;
         self.ts_module_imports.clear();
+        store.write_value_reads(&self.value_reads)?;
+        self.value_reads.clear();
         self.node_row_count = 0;
         Ok(())
     }

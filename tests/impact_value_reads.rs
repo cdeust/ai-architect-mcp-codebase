@@ -1,0 +1,248 @@
+//! `get_impact` on a function that a call reaches without naming it: through a table, a variable, a parameter, a field
+//! or reflection (ADR-0068). The call site names nothing that ties it to the function, so the answer was `exact`, with
+//! no caller. The name of the function read as a value is what gives it away.
+
+use ai_architect_mcp::clustering::{get_impact, ImpactResult};
+use ai_architect_mcp::epistemic::Boundary;
+use ai_architect_mcp::graph_store::GraphStore;
+use ai_architect_mcp::{indexer, resolver};
+use std::path::Path;
+
+/// One language: a file where `probe*` are called without being named by the call, and `idle*` are not called at all.
+struct Case {
+    file: &'static str,
+    source: &'static str,
+}
+
+const CASES: &[Case] = &[
+    Case {
+        file: "a.rs",
+        source: "struct S { cb: fn() }\nstruct T;\nimpl T {\n  fn probe_method() {}\n  fn idle_method() {}\n}\n\
+                 fn probe_table() {}\nfn probe_field() {}\nfn probe_macro() {}\nfn idle() {}\n\
+                 const TABLE: [fn(); 1] = [probe_table];\n\
+                 fn run(i: usize) {\n  TABLE[i]();\n  let s = S { cb: probe_field };\n  (s.cb)();\n\
+                 \x20 let m = T::probe_method;\n  m();\n  each!(probe_macro);\n  let idle = 1;\n  drop(idle);\n}\n",
+    },
+    Case {
+        file: "a.py",
+        source: "class K:\n    def probe_bound(self): pass\n    def probe_named(self): pass\n    def idle_method(self): pass\n\
+                 \x20   def start(self):\n        go = self.probe_bound\n        go()\n\
+                 \x20       getattr(self, 'probe_named')()\n\n\
+                 def probe_table(): pass\n@app.route('/')\ndef probe_decorated(): pass\ndef idle(): pass\n\n\
+                 TABLE = {'x': probe_table}\n\ndef run(name, idle):\n    TABLE[name]()\n    use(idle)\n\n\
+                 import a\n\ndef probe_module(): pass\nrun(a.probe_module)\n",
+    },
+    Case {
+        file: "a.ts",
+        source: "class K {\n  probeBound() {}\n  probeNamed() {}\n  idleMethod() {}\n\
+                 \x20 start(o: K) { const { probeTaken } = o; const f = this.probeBound; f(); o['probeNamed'](); use(probeTaken); }\n\
+                 \x20 probeTaken() {}\n}\n\
+                 function probeTable() {}\nfunction probeShort() {}\nfunction idle() {}\n\
+                 const TABLE: any = { x: probeTable, probeShort };\n\
+                 export function run(name: string, idle: number) { TABLE[name](); use(idle); }\n\
+                 export function probeModule() {}\nexport async function late() { const m = await import('./a'); use(m.probeModule); }\n",
+    },
+    Case {
+        file: "A.java",
+        source: "class A {\n  void probeRef() {}\n  static void probeStatic() {}\n  public void probeNamed() {}\n\
+                 \x20 void idle() {}\n\
+                 \x20 void run(Runnable r) { r.run(); }\n\
+                 \x20 void start(int idle) throws Exception {\n    run(this::probeRef);\n    run(A::probeStatic);\n\
+                 \x20   getClass().getMethod(\"probeNamed\").invoke(this);\n    use(idle);\n    run(ProbeMade::new);\n  }\n}\nclass ProbeMade {\n  ProbeMade() {}\n}\n",
+    },
+    Case {
+        file: "a.go",
+        source: "package a\n\nimport \"reflect\"\n\ntype K struct{ idle int }\n\n\
+                 func probeTable() {}\nfunc idle() {}\nfunc (k K) ProbeBound() {}\nfunc (k K) ProbeNamed() {}\n\
+                 func (k K) idleMethod() {}\n\n\
+                 var table = map[string]func(){\"x\": probeTable}\n\n\
+                 func run(name string, k K) {\n\ttable[name]()\n\tf := k.ProbeBound\n\tf()\n\
+                 \treflect.ValueOf(k).MethodByName(\"ProbeNamed\").Call(nil)\n\tuse(K{idle: 1})\n}\n",
+    },
+    Case {
+        file: "a.c",
+        source: "typedef void (*F)(void);\nstruct ops { F read; int idle; };\n\
+                 void probe_table(void) {}\nvoid probe_address(void) {}\nvoid probe_field(void) {}\nvoid idle(void) {}\n\
+                 static F table[] = { probe_table };\nstruct ops o = { .read = probe_field, .idle = 1 };\n\
+                 void run(F f, int i) { table[i](); f(); o.read(); }\nvoid start(int idle) { run(&probe_address, idle); }\n",
+    },
+    Case {
+        file: "a.cpp",
+        source: "struct K {\n  void probe_member() {}\n  void idle_method() {}\n  void probe_out();\n};\n\
+                 void K::probe_out() {}\n\
+                 void probe_param() {}\nvoid idle() {}\n\
+                 template <class F> void run(F f) { f(); }\n\
+                 void start(K k, int idle) { run(probe_param); auto m = &K::probe_member; (k.*m)(); m = &K::probe_out; (k.*m)(); use(idle); }\n",
+    },
+    Case {
+        file: "a.m",
+        source: "@implementation K\n- (void)probeSelector { }\n- (void)idleMethod { }\n\
+                 - (void)start { [self performSelector:@selector(probeSelector)]; }\n@end\n\
+                 void probe_param(void) {}\nvoid idle(void) {}\n\
+                 void run(void (*f)(void)) { f(); }\nvoid go(void) { run(probe_param); }\n",
+    },
+    Case {
+        file: "a.kt",
+        source: "class K {\n  fun probeRef() {}\n  fun idleMethod() {}\n  fun start() { run(this::probeRef) }\n}\n\
+                 fun probeTop() {}\nfun idle() {}\n\
+                 fun run(f: () -> Unit) { f() }\nfun go(idle: Int) { run(::probeTop); use(idle) }\n",
+    },
+    Case {
+        file: "a.swift",
+        source: "class K {\n  func probeBare() {}\n  func probeSelf() {}\n  func idleMethod() {}\n\
+                 \x20 func start() { run(probeBare); run(self.probeSelf) }\n}\n\
+                 func probeTop() {}\nfunc idle() {}\n\
+                 func run(_ f: () -> Void) { f() }\nfunc go(idle: Int) { run(probeTop); use(idle) }\n",
+    },
+    Case {
+        file: "a.rb",
+        source: "class K\n  before_action :probe_symbol\n  def probe_symbol\n    1\n  end\n  def probe_sent\n    1\n  end\n\
+                 \x20 def idle_method\n    1\n  end\n  def start(idle_method)\n    send('probe_sent')\n    use(idle_method)\n  end\nend\n",
+    },
+];
+
+fn index(dir: &Path, file: &str, source: &str) -> GraphStore {
+    let sources = dir.join("src");
+    std::fs::create_dir_all(&sources).expect("sources");
+    std::fs::write(sources.join(file), source).expect("source");
+    let graph = dir.join("graph");
+    indexer::index_codebase(&sources, &graph).expect("index");
+    let store = GraphStore::open_or_create(&graph).expect("open");
+    resolver::resolve_graph(&store).expect("resolve");
+    store
+}
+
+/// `(name, id)` of the functions and methods whose name starts with `prefix`, in any case.
+fn named(store: &GraphStore, prefix: &str) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    for label in ["Function", "Method"] {
+        let query = format!("MATCH (n:{label}) RETURN n.name, n.id ORDER BY n.id");
+        for row in store.execute_query(&query).expect("symbols").rows {
+            if row[0].to_lowercase().starts_with(prefix) {
+                found.push((row[0].clone(), row[1].clone()));
+            }
+        }
+    }
+    found
+}
+
+fn impact(store: &GraphStore, id: &str) -> ImpactResult {
+    get_impact(store, id).expect("impact")
+}
+
+fn is_told_as_a_value(impact: &ImpactResult) -> bool {
+    let mut reasons = impact.epistemic_reasons.iter();
+    reasons.any(|reason| reason.contains("read this name as a value"))
+}
+
+#[test]
+fn a_function_that_a_call_reaches_unnamed_is_never_exact() {
+    let mut wrong = Vec::new();
+    for case in CASES {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = index(dir.path(), case.file, case.source);
+        let probes = named(&store, "probe");
+        let written = case.source.to_lowercase().matches("probe").count();
+        assert!(probes.len() >= 2 && written > probes.len(), "{}", case.file);
+        for (name, id) in probes {
+            let found = impact(&store, &id);
+            assert!(found.callers.is_empty(), "{}: {name}", case.file);
+            if found.epistemic != Boundary::LowerBound || !is_told_as_a_value(&found) {
+                wrong.push((case.file, name));
+            }
+        }
+    }
+    assert_eq!(wrong, []);
+}
+
+/// A parameter, a local variable, a field or a key of the same name is another thing.
+#[test]
+fn a_function_whose_name_no_file_reads_as_a_value_keeps_its_exact_answer() {
+    let mut wrong = Vec::new();
+    for case in CASES {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = index(dir.path(), case.file, case.source);
+        let idle = named(&store, "idle");
+        assert!(!idle.is_empty(), "{}", case.file);
+        for (name, id) in idle {
+            let found = impact(&store, &id);
+            if found.epistemic != Boundary::Exact {
+                wrong.push((case.file, name, found.epistemic_reasons));
+            }
+        }
+    }
+    assert_eq!(wrong, []);
+}
+
+/// The type before the name says which method is meant, and which language reads it says whether it can be.
+#[test]
+fn a_name_read_of_another_type_or_in_another_language_is_not_the_function() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let sources = dir.path().join("src");
+    std::fs::create_dir_all(&sources).expect("sources");
+    std::fs::write(sources.join("b.py"), "TABLE = [other, make]\n").expect("source");
+    let source = "struct A;\nstruct B;\nimpl A { fn make() {} }\nimpl B { fn make() {} }\nfn make() {}\nfn other() {}\n\
+                  fn run(v: Option<i32>) { v.map(|_| ()).map_or_else(B::make, |_| ()); }\n";
+    let store = index(dir.path(), "a.rs", source);
+    let boundary = |id: &str| impact(&store, id).epistemic;
+    assert!(is_told_as_a_value(&impact(&store, "a.rs::B::make")));
+    assert_eq!(boundary("a.rs::A::make"), Boundary::Exact);
+    assert_eq!(boundary("a.rs::make"), Boundary::Exact);
+    assert_eq!(boundary("a.rs::other"), Boundary::Exact);
+}
+
+#[test]
+fn a_graph_that_does_not_keep_the_names_read_as_values_is_never_exact_about_a_function() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let store = index(dir.path(), "a.py", "def idle(): pass\nclass K: pass\n");
+    assert_eq!(impact(&store, "a.py::idle").epistemic, Boundary::Exact);
+    store
+        .execute_query("MATCH (m:GraphMarker {id: 'value_reads_form'}) DELETE m")
+        .expect("a graph of an earlier release");
+    let older = impact(&store, "a.py::idle");
+    assert_eq!(older.epistemic, Boundary::LowerBound);
+    assert!(older.epistemic_reasons[0].contains("full: true"));
+    assert_eq!(impact(&store, "a.py::K").epistemic, Boundary::Exact);
+}
+
+#[test]
+fn a_refresh_forgets_a_name_that_is_no_longer_read_and_learns_a_new_one() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let both = "def first(): pass\ndef second(): pass\n";
+    drop(index(
+        dir.path(),
+        "a.py",
+        &format!("{both}TABLE = [first]\n"),
+    ));
+    let (sources, graph) = (dir.path().join("src"), dir.path().join("graph"));
+    let manifest = dir.path().join("manifest.json");
+    indexer::write_full_manifest(&sources, &manifest, &indexer::IndexOptions::default())
+        .expect("manifest");
+    std::fs::write(
+        sources.join("a.py"),
+        format!("{both}LONGER_TABLE = [second]\n"),
+    )
+    .expect("edit");
+    let prior = indexer::manifest::load(&manifest).expect("prior manifest");
+    let options = indexer::IndexOptions::default();
+    indexer::index_incremental(&sources, &graph, &manifest, &options, &prior).expect("refresh");
+    let store = GraphStore::open_or_create(&graph).expect("open");
+    assert_eq!(impact(&store, "a.py::first").epistemic, Boundary::Exact);
+    assert_eq!(
+        impact(&store, "a.py::second").epistemic,
+        Boundary::LowerBound
+    );
+}
+
+/// Java leaves the arguments of the type in the call site (`new Foo<>()`), which then named no class.
+#[test]
+fn an_open_construction_with_type_arguments_names_its_class() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let source = "class Box<T> {\n  Box(T one) {}\n  Box(T one, T two) {}\n}\nclass Lid<T> {}\n\
+                  class Shop {\n  Object sell(Object o) { return new Box<>(o, o); }\n}\n";
+    let store = index(dir.path(), "Shop.java", source);
+    let found = impact(&store, "Shop.java::Box");
+    let known = found.callers.len() as u64 + found.unresolved_callsites_naming_target;
+    assert!(known > 0, "{:?}", found.epistemic_reasons);
+    assert_eq!(impact(&store, "Shop.java::Lid").epistemic, Boundary::Exact);
+}

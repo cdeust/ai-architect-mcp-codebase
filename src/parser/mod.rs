@@ -18,6 +18,7 @@ pub(crate) mod python_initializer;
 pub(crate) mod rust_item_gates;
 mod spec;
 pub(crate) mod ts_module_init;
+mod value_reads;
 pub(crate) use spec::grammar_for;
 #[cfg(test)]
 pub(crate) use spec::rust_cfg_gate::TWIN_MARK as CFG_TWIN_MARK;
@@ -143,6 +144,8 @@ pub(crate) struct IndexedParse {
     pub(crate) parsed: ParseResult,
     /// A clean .ts module with no unproved local initialization; entries are its evaluated sibling imports.
     pub(crate) ts_module_imports: Option<Vec<String>>,
+    /// The names that the file reads as values (`value_reads`).
+    pub(crate) value_reads: std::collections::BTreeSet<String>,
 }
 
 pub struct ExtractedNode {
@@ -202,20 +205,17 @@ pub fn parse_file(source: &str, file_path: &str, lang: Language) -> Result<Parse
     }
 }
 
-/// Indexing needs TypeScript's module facts from the same tree as the symbols.
+/// The indexer's parse: the symbols, and what else it needs of the same tree.
 pub(crate) fn parse_file_for_index(
     source: &str,
     file_path: &str,
     lang: Language,
 ) -> Result<IndexedParse, String> {
-    if lang == Language::TypeScript && file_path.ends_with(".ts") {
-        check_parse_size(source)?;
-        return spec::parse_typescript_for_index(source, file_path);
+    check_parse_size(source)?;
+    match spec::lang_spec(lang) {
+        Some(spec) => spec::parse_for_index(spec, source, file_path),
+        None => spec::parse_shallow_for_index(&spec::RUBY_SPEC, source, file_path),
     }
-    parse_file(source, file_path, lang).map(|parsed| IndexedParse {
-        parsed,
-        ts_module_imports: None,
-    })
 }
 
 fn check_parse_size(source: &str) -> Result<(), String> {

@@ -8,6 +8,7 @@ use crate::language_provider::extract_file_prefix_or_self;
 
 use super::impact_facts::{bare_name, Dependents, ImpactFacts};
 use super::impact_sites::{names_a_callee, SiteGroup};
+use super::impact_value_reads::handed_over_reason;
 
 /// Everything `get_impact` needs about the unresolved `CallSite` nodes that
 /// name a target by its bare identifier: the total (issue #283 (a)) and, when
@@ -109,6 +110,8 @@ pub(super) struct Doubts {
     /// The target has a twin under another gate: the dependents are those of THIS twin, and a caller that names the
     /// item without a gate is recorded on a twin only when the default build decides which one it reaches.
     twin: Option<String>,
+    /// A file reads the name of the target as a value: a call that names nothing may reach it (ADR-0068).
+    handed_over: Option<String>,
 }
 
 impl Doubts {
@@ -132,6 +135,7 @@ impl Doubts {
                 None
             },
             twin: cfg_twin_reason(twins, attribution),
+            handed_over: handed_over_reason(facts, target)?,
         })
     }
 
@@ -139,7 +143,7 @@ impl Doubts {
         Symbol {
             is_dispatched: self.dispatch.is_some(),
             has_a_guessed_edge: self.guessed_edge.is_some(),
-            is_called_openly: self.open_calls.is_some(),
+            is_called_openly: self.open_calls.is_some() || self.handed_over.is_some(),
             is_an_unread_file: self.unread_file.is_some(),
             has_a_twin: self.twin.is_some(),
         }
@@ -153,6 +157,7 @@ impl Doubts {
             self.open_calls,
             self.unread_file,
             self.twin,
+            self.handed_over,
         ];
         found.into_iter().flatten().collect()
     }

@@ -221,7 +221,9 @@ pub(super) fn index_single_file(
     let parser::IndexedParse {
         parsed,
         ts_module_imports,
+        value_reads,
     } = indexed;
+    batch.push_value_reads(rel_path, value_reads);
     if let Some(imports) = ts_module_imports {
         batch.push_ts_module_imports(rel_path, imports);
     }

@@ -2,8 +2,7 @@
 
 use std::collections::{BTreeSet, HashSet};
 
-use super::{cfg_twins::MARKER_TABLE, cypher_str, GraphStore, BULK_BATCH_SIZE};
-use lbug::{LogicalType, Value};
+use super::{cfg_twins::MARKER_TABLE, cypher_str, GraphStore};
 
 // The import resolver also requires a coverage witness for the current
 // facts: v2 binds lexical identity (#624), v3 adds module evaluation (#623).
@@ -28,30 +27,12 @@ impl GraphStore {
         &self,
         rows: &[(String, Vec<String>)],
     ) -> Result<(), String> {
-        let cypher =
-            "UNWIND $rows AS row MATCH (f:File {id: row.id}) SET f.ts_module_imports = row.imports";
-        let fields = [
-            ("id", LogicalType::String),
-            ("imports", LogicalType::String),
-        ];
-        let ty = LogicalType::Struct {
-            fields: fields.map(|(name, ty)| (name.to_owned(), ty)).into(),
+        let encode = |(id, imports): &(String, Vec<String>)| {
+            let imports = serde_json::to_string(imports).map_err(|error| error.to_string())?;
+            Ok((id.clone(), imports))
         };
-        for chunk in rows.chunks(BULK_BATCH_SIZE) {
-            let values = chunk
-                .iter()
-                .map(|(id, imports)| {
-                    let imports =
-                        serde_json::to_string(imports).map_err(|error| error.to_string())?;
-                    Ok(Value::Struct(vec![
-                        ("id".to_owned(), Value::String(id.clone())),
-                        ("imports".to_owned(), Value::String(imports)),
-                    ]))
-                })
-                .collect::<Result<Vec<_>, String>>()?;
-            self.run_prepared(cypher, Value::List(ty.clone(), values))?;
-        }
-        Ok(())
+        let rows: Result<Vec<_>, String> = rows.iter().map(encode).collect();
+        self.write_file_texts("ts_module_imports", &rows?)
     }
 
     pub(crate) fn set_ts_import_coverage(

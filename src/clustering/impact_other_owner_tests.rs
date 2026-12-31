@@ -17,6 +17,8 @@ fn store() -> (tempfile::TempDir, GraphStore) {
         .expect("create temp dir");
     let store = GraphStore::open_or_create(&dir.path().join("testdb")).expect("open_or_create");
     store.create_schema().expect("create_schema");
+    // As a full index leaves it: no file reads a name as a value.
+    store.write_value_reads_marker().expect("marker");
     (dir, store)
 }
 

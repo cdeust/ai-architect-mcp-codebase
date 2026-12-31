@@ -31,12 +31,13 @@
 
 use std::collections::HashSet;
 
-use tree_sitter::{Language as TsLanguage, Node, Parser};
+use tree_sitter::{Language as TsLanguage, Node, Parser, Tree};
 
+use crate::parser::value_reads::value_reads;
 use crate::parser::{
     collect_error_ranges, count_parse_errors, node_field_text, node_text, parse_tree_too_deep,
-    parse_with_timeout, qual, ExtractedNode, ExtractedRef, Language, ParseResult, LABEL_CALL_SITE,
-    LABEL_FUNCTION, LABEL_IMPORT, LABEL_METHOD, LABEL_STRUCT, MAX_TREE_DEPTH,
+    parse_with_timeout, qual, ExtractedNode, ExtractedRef, IndexedParse, Language, ParseResult,
+    LABEL_CALL_SITE, LABEL_FUNCTION, LABEL_IMPORT, LABEL_METHOD, LABEL_STRUCT, MAX_TREE_DEPTH,
 };
 
 /// Qualified-name separator, shared with the deep path's `qual`.
@@ -438,6 +439,28 @@ pub(crate) fn parse_shallow(
     source: &str,
     file_path: &str,
 ) -> Result<ParseResult, String> {
+    parse_tree(spec, source, file_path).map(|(parsed, _)| parsed)
+}
+
+/// The same, with what the indexer keeps out of the public `ParseResult`.
+pub(in crate::parser) fn parse_shallow_for_index(
+    spec: &ShallowSpec,
+    source: &str,
+    file_path: &str,
+) -> Result<IndexedParse, String> {
+    let (parsed, tree) = parse_tree(spec, source, file_path)?;
+    Ok(IndexedParse {
+        parsed,
+        ts_module_imports: None,
+        value_reads: value_reads(spec.language, source, tree.root_node()),
+    })
+}
+
+fn parse_tree(
+    spec: &ShallowSpec,
+    source: &str,
+    file_path: &str,
+) -> Result<(ParseResult, Tree), String> {
     let lang: TsLanguage = (spec.ts_language)();
     let mut parser = Parser::new();
     parser
@@ -463,10 +486,11 @@ pub(crate) fn parse_shallow(
         ctx: &mut ctx,
     }
     .walk(tree.root_node(), file_path, false);
-    Ok(ParseResult {
+    let parsed = ParseResult {
         nodes: ctx.nodes,
         refs: ctx.refs,
         parse_errors: count_parse_errors(tree.root_node()),
         error_ranges: collect_error_ranges(tree.root_node()),
-    })
+    };
+    Ok((parsed, tree))
 }

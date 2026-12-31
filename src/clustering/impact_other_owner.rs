@@ -107,6 +107,11 @@ impl RepoTypes {
         })
     }
 
+    /// True when `name` can only be a type: of the repository, or closed in the standard library.
+    pub(super) fn is_a_type(&self, name: &str) -> bool {
+        !self.is_aliased(name) && (self.names.contains(name) || CLOSED_STD_TYPES.contains(&name))
+    }
+
     fn is_aliased(&self, name: &str) -> bool {
         self.aliases.as_ref().is_none_or(|a| a.contains(name))
     }

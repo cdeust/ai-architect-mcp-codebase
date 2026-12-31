@@ -165,7 +165,7 @@ pub(super) fn reparse_modified_file(
         ""
     };
     let reset = format!(
-        "MATCH (f:File) WHERE f.id = {id} SET f.parse_errors = 0, f.size_bytes = {}{clear_ts}",
+        "MATCH (f:File) WHERE f.id = {id} SET f.parse_errors = 0, f.value_reads = '', f.size_bytes = {}{clear_ts}",
         d.size
     );
     store.execute_query(&reset)?;

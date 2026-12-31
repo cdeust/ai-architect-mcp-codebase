@@ -13,6 +13,7 @@ use super::impact::ImpactNode;
 use super::impact_other_owner::{OtherOwnerFilter, RepoTypes};
 use super::impact_reasons::missing_reference_indexing_reason;
 use super::impact_sites::OpenSites;
+use super::impact_value_reads::{callable_names, is_callable, ValueReads};
 use super::{impact_context, SYMBOL_LABELS};
 use crate::call_evidence::strip_definition_number;
 use crate::epistemic;
@@ -55,6 +56,7 @@ pub(super) struct ImpactFacts<'a> {
     dependents: HashMap<String, Dependents>,
     pub(super) code_context_basis: &'static str,
     pub(super) open_sites: OpenSites,
+    pub(super) value_reads: ValueReads,
     twins: HashMap<String, Vec<TwinRow>>,
     /// `(receiver_type, trait_name)` of the targets that are Rust methods, by node id.
     rust_methods: HashMap<String, (String, String)>,
@@ -89,6 +91,7 @@ impl<'a> ImpactFacts<'a> {
             dependents,
             code_context_basis,
             open_sites: OpenSites::load(store, targets.iter().map(|t| bare_name(t)).collect())?,
+            value_reads: ValueReads::load(store, &callable_names(nodes.iter()))?,
             twins,
             rust_methods: ids
                 .get(NODE_METHOD)
@@ -130,6 +133,13 @@ impl<'a> ImpactFacts<'a> {
         labels.find(|label| SYMBOL_LABELS.contains(label))
     }
 
+    /// The label and the id of the target when it is a function or a method.
+    pub(super) fn callable(&self, target: &str) -> Option<(&'static str, &str)> {
+        let mut nodes = self.nodes_of(target).iter();
+        let found = nodes.find(|(label, _)| is_callable(label));
+        found.map(|(label, id)| (*label, id.as_str()))
+    }
+
     pub(super) fn is_file(&self, target: &str) -> bool {
         let mut nodes = self.nodes_of(target).iter();
         nodes.any(|(label, _)| *label == NODE_FILE)
@@ -154,9 +164,13 @@ impl<'a> ImpactFacts<'a> {
         let Some((receiver, trait_name)) = method else {
             return Ok(None);
         };
-        let types = self.types.get_or_init(|| RepoTypes::load(self.store));
-        let types = types.as_ref().map_err(String::clone)?;
+        let types = self.repo_types()?;
         Ok(OtherOwnerFilter::new(types, receiver, trait_name))
+    }
+
+    pub(super) fn repo_types(&self) -> Result<&RepoTypes, String> {
+        let types = self.types.get_or_init(|| RepoTypes::load(self.store));
+        types.as_ref().map_err(String::clone)
     }
 
     pub(super) fn reference_gap(&self) -> Result<Option<String>, String> {

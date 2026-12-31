@@ -16,6 +16,7 @@ mod impact_facts;
 mod impact_other_owner;
 mod impact_reasons;
 mod impact_sites;
+mod impact_value_reads;
 mod process;
 
 // ---------------------------------------------------------------------------

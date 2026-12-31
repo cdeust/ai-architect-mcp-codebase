@@ -62,6 +62,7 @@ mod history_integration;
 mod iac_indexing;
 mod impact_numbered_symbols;
 mod impact_outside_targets_stdio_318;
+mod impact_value_reads;
 mod import_receiver_373_380;
 mod incremental_index;
 mod installer;
