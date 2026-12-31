@@ -65,6 +65,16 @@ pub(super) fn should_skip(name: &str, dependency_scope: DependencyScope) -> bool
     DEPENDENCY_DIR_NAMES.contains(&name)
 }
 
+/// Whether an entry with the name of a build output is a package of Java sources (ADR-0067).
+pub(super) fn is_source_package(entry: &std::fs::DirEntry) -> bool {
+    let is_named_so = DEPENDENCY_DIR_NAMES
+        .iter()
+        .any(|it| entry.file_name() == *it);
+    is_named_so
+        && entry.file_type().is_ok_and(|it| it.is_dir())
+        && super::java_package::is_package(&entry.path())
+}
+
 /// Build-output / fetched-dependency / cache directory names pruned by the
 /// default walk (`DependencyScope::None`); `PublicApi`/`Full` descend into
 /// them instead. Dot-prefixed entries are redundant with `should_skip`'s
@@ -134,8 +144,8 @@ pub(super) const DEPENDENCY_DIR_NAMES: &[&str] = &[
 
 /// True when `file_path` lives under a directory that `should_skip` would
 /// prune in `DependencyScope::None` mode — i.e. it is a vendored/build
-/// dependency file, not a project file. Pure function of the path; reuses
-/// `should_skip` as the single source of truth for the dependency-directory
+/// dependency file, not a project file. The directories that the package of a
+/// Java source names do not count, as in the walk; reuses `should_skip` as the single source of truth for the dependency-directory
 /// name list instead of duplicating it.
 ///
 /// Used by the indexer to scope the `PublicApi` visibility filter to
@@ -145,8 +155,16 @@ pub(super) const DEPENDENCY_DIR_NAMES: &[&str] = &[
 /// (and therefore no call to `is_dependency_path`) is ever produced for it.
 pub(in crate::indexer) fn is_dependency_path(root: &Path, file_path: &Path) -> bool {
     let rel = file_path.strip_prefix(root).unwrap_or(file_path);
-    rel.parent()
-        .into_iter()
-        .flat_map(|p| p.components())
-        .any(|c| should_skip(&c.as_os_str().to_string_lossy(), DependencyScope::None))
+    let skipped = |it: &std::ffi::OsStr| should_skip(&it.to_string_lossy(), DependencyScope::None);
+    let above: Vec<_> = rel.parent().into_iter().flat_map(Path::iter).collect();
+    if !above.iter().any(|it| skipped(it)) {
+        return false;
+    }
+    let named = if super::java_package::is_java(file_path) {
+        super::java_package::depth_in_package(file_path)
+    } else {
+        0
+    };
+    let outside = above.len().saturating_sub(named);
+    above[..outside].iter().any(|it| skipped(it))
 }

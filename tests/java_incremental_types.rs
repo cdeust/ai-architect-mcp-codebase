@@ -63,6 +63,10 @@ const STEPS: &[Step] = &[
         ("p/Root.java", ""),
     ],
     &[("p/Parser.jj", ""), ("p/Broken.java", "")],
+    // A package with the name of a build output, then a directory that a build wrote.
+    &[("p/out/Port.java", "package p.out;\nclass Port {\n  void t() { new p.Many() {}.iterator(); }\n}\n")],
+    &[("p/out/Port.java", "package other;\nclass Port {\n  void t() { new p.Many() {}.iterator(); }\n}\n")],
+    &[("p/out/Port.java", "")],
     &[("p/Api.java", "")],
 ];
 
@@ -184,4 +188,37 @@ fn an_updated_graph_equals_one_analyzed_at_once() {
     assert_eq!(targets[1].len(), 1);
     assert_ne!(targets[0], targets[1]);
     assert_eq!(targets.last().map(Vec::len), Some(0));
+}
+
+/// A source tells a package from the output of a build, whatever the name of the directory (JLS §7.2.1, §7.4.1).
+#[test]
+fn a_package_with_the_name_of_a_build_output_is_read() {
+    let source = tempfile::tempdir().expect("a directory");
+    let source = source.path();
+    write(
+        source,
+        &[
+            (
+                "src/a/port/out/Save.java",
+                "package a.port.out;\npublic interface Save {\n  void save();\n}\n",
+            ),
+            (
+                "src/a/Run.java",
+                "package a;\nclass Run {\n  void run(a.port.out.Save it) { it.save(); }\n}\n",
+            ),
+            (
+                "build/generated/a/Made.java",
+                "package a;\nclass Made {\n  void run(a.port.out.Save it) { it.save(); }\n}\n",
+            ),
+        ],
+    );
+    let graph = Graph::of(source).store();
+    let query =
+        "MATCH (a:Method)-[r:Calls_Method_Method]->(b:Method) RETURN a.id, b.id, r.confidence";
+    let rows = graph.execute_query(query).expect("the calls").rows;
+    let rows: Vec<String> = rows.into_iter().map(|it| it.join(" ")).collect();
+    assert_eq!(
+        rows,
+        ["src/a/Run.java::Run::run#1 src/a/port/out/Save.java::Save::save#1 1"]
+    );
 }

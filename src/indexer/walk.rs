@@ -327,7 +327,7 @@ fn visit_entry(
             .push((dir_rel(ctx.root, &path), "nested_repository".to_string()));
         return None;
     }
-    if should_skip(&name_str, ctx.opts.dependency_scope) {
+    if should_skip(&name_str, ctx.opts.dependency_scope) && !is_source_package(&entry) {
         // Files are pruned by the same rule as directories (a dot-prefixed
         // name), so both are recorded. Recording only directories left the
         // dot-FILES invisible, which is the same defect one level down.
@@ -443,9 +443,10 @@ fn dir_rel(root: &Path, path: &Path) -> String {
     super::path_identity::repo_key(root, path)
 }
 
+mod java_package;
 mod policy;
 pub(in crate::indexer) use policy::is_dependency_path;
-use policy::{prune_reason, should_skip};
+use policy::{is_source_package, prune_reason, should_skip};
 
 #[cfg(test)]
 mod tests;
