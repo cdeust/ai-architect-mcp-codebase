@@ -90,7 +90,7 @@ pub(super) fn foreign_callers(arguments: &Value, graph_path: &Path, qn: &str) ->
     if siblings.is_empty() {
         return ForeignCallers(None);
     }
-    let answer = bridge::foreign_callers(&siblings, bridge::last_segment(qn));
+    let answer = bridge::foreign_callers(&siblings, &clustering::bare_name(qn));
     ForeignCallers(Some((
         answer.found.iter().map(|f| f.to_json()).collect(),
         answer.skipped,

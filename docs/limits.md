@@ -86,6 +86,14 @@ names the target, and `unresolved_callsites_outside_targets` counts those in
 files outside the compiled Cargo targets. They tell an empty caller list that
 may be short from one in which the server saw no gap.
 
+A call site is compared by its name alone, so the number that ends some
+qualified names (`Shop.java::Shop::pay#3`, `till.py::pay@12`) plays no part in
+it. Overloads therefore share their open call sites, and so do two types that
+have a method of the same name. The label is then `lower-bound` for each of
+them, even for one that nothing else calls. Only for a method of a Rust type are
+the calls that name another type left out;
+`unresolved_callsites_excluded_other_owner` counts them.
+
 ## Language-server pass
 
 With `lsp: true`, `analyze_codebase` reports `lsp_status.state` as `disabled`,

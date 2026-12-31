@@ -14,6 +14,7 @@ use super::impact_other_owner::{OtherOwnerFilter, RepoTypes};
 use super::impact_reasons::missing_reference_indexing_reason;
 use super::impact_sites::OpenSites;
 use super::{impact_context, SYMBOL_LABELS};
+use crate::call_evidence::strip_definition_number;
 use crate::epistemic;
 use crate::graph_store::{
     has_cfg_gate, label_has_qualified_name, strings, strip_cfg_gates, GraphStore, Memberships,
@@ -164,9 +165,10 @@ impl<'a> ImpactFacts<'a> {
     }
 }
 
-/// The name a call site spells for `target`: its last segment, without `#[cfg]` gates.
-pub(super) fn bare_name(target: &str) -> String {
-    crate::bridge::last_segment(&strip_cfg_gates(target)).to_string()
+/// The name a call site spells for `target`: its last segment, without `#[cfg]` gates nor the parser's number.
+pub(crate) fn bare_name(target: &str) -> String {
+    let ungated = strip_cfg_gates(target);
+    strip_definition_number(crate::bridge::last_segment(&ungated)).to_string()
 }
 
 /// The labels a target can have: the symbols, then every other end of a dependency.

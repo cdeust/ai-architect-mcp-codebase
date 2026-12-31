@@ -40,6 +40,7 @@ pub use community::{
 };
 pub use impact::{get_impact, impact_digests, ImpactDigest, ImpactNode, ImpactResult};
 pub use impact_context::summarize as summarize_caller_contexts;
+pub(crate) use impact_facts::bare_name;
 pub use impact_reasons::outside_target_sites_query;
 pub use impact_sites::UnresolvedSite;
 pub use process::{get_processes, trace_processes, ProcessInfo};

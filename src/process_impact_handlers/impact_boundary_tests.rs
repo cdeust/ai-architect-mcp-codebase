@@ -4,11 +4,16 @@ use super::super::impact::{do_get_impact, run_get_impact};
 use super::*;
 use std::path::PathBuf;
 
-/// A repository of one file, indexed and resolved.
+/// A repository of one Rust file, indexed and resolved.
 fn index(root: &Path, name: &str, source: &str) -> PathBuf {
+    index_file(root, name, ("lib.rs", source))
+}
+
+/// A repository of one file, given as its name and its text.
+fn index_file(root: &Path, name: &str, (file, source): (&str, &str)) -> PathBuf {
     let sources = root.join(name).join("src");
     std::fs::create_dir_all(&sources).unwrap();
-    std::fs::write(sources.join("lib.rs"), source).unwrap();
+    std::fs::write(sources.join(file), source).unwrap();
     let graph = root.join(name).join("graph");
     crate::indexer::index_codebase(&sources, &graph).expect("index");
     let store = graph_store::GraphStore::open_or_create(&graph).expect("open");
@@ -55,6 +60,25 @@ fn a_sibling_that_does_not_answer_makes_the_impact_a_lower_bound() {
         assert_eq!(answer["epistemic"], "lower-bound", "{answer}");
         assert!(unanswered(&answer), "{answer}");
     }
+}
+
+/// The id of a Java method ends in a number, which no call of another repository spells.
+#[test]
+fn a_sibling_that_calls_a_numbered_symbol_makes_the_impact_a_lower_bound() {
+    let tmp = tempfile::tempdir().unwrap();
+    let library = "public class Till {\n  public static boolean pay() { return true; }\n}\n";
+    let shop = "class Shop {\n  void sell() { Till.pay(); }\n}\n";
+    let graph = index_file(tmp.path(), "own", ("Till.java", library));
+    let sibling = index_file(tmp.path(), "shop", ("Shop.java", shop));
+    let answer = do_get_impact(&json!({
+        "graph_path": graph,
+        "qualified_name": "Till.java::Till::pay#1",
+        "sibling_graphs": [sibling],
+    }))
+    .expect("impact");
+    assert_eq!(answer["foreign_callers_total"], 1, "{answer}");
+    let crossed = |it: &&str| it.starts_with("1 cross-repo caller(s)");
+    assert!(reasons(&answer).iter().any(crossed), "{answer}");
 }
 
 #[test]
