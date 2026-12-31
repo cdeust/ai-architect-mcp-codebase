@@ -306,3 +306,27 @@ diff --git a/src/lib.rs b/src/lib.rs
         "mutual multi-node dependency cycle must block"
     );
 }
+
+#[test]
+fn an_initializer_of_java_is_no_dead_symbol() {
+    let dir = tempfile::tempdir().expect("a directory");
+    let source = "class A {\n  static int a = make();\n  int b = make();\n  static int make() { return 1; }\n  \
+                  private void unused() {}\n}\n";
+    let (_, graph) = build_lang_snapshot(dir.path(), "java", "A.java", source, Language::Java);
+    let store = GraphStore::open_or_create(&graph).expect("open");
+    let rows = store.execute_query("MATCH (m:Method) RETURN m.qualified_name ORDER BY m.id");
+    let rows = rows.expect("the methods").rows;
+    assert_eq!(rows.len(), 4);
+    let added = rows
+        .into_iter()
+        .map(|mut it| ("Method".to_string(), it.remove(0)));
+    let added: Vec<_> = added.collect();
+    let dead = dead_code::find_new_dead_symbols(&store, &added, 9).expect("an answer");
+    let names: Vec<&str> = dead
+        .findings
+        .rows
+        .iter()
+        .map(|it| it.name.as_str())
+        .collect();
+    assert_eq!(names, ["unused"]);
+}
