@@ -48,7 +48,6 @@ impl<'a> Walk<'_, 'a> {
         Some(Receiver {
             all: super::members::Candidates { list, open: false },
             sure: false,
-            is_implicit: false,
             is_type: false,
             outside: None,
             on,
@@ -74,6 +73,11 @@ impl<'a> Walk<'_, 'a> {
                 let read = list.iter().filter(|it| !matches!(it, Ty::Outside(..)));
                 Ty::Near(read.cloned().collect())
             }
+            // An inherited method gives what its own class knows of, seldom an object of the class that inherits it.
+            Ty::Class(id, _) if self.world.is_project(*id) => match outside {
+                Some(it) => self.world.near(from_ref(it)),
+                None => on.on.clone(),
+            },
             it => it.clone(),
         });
         let given = self.world.near(&from);

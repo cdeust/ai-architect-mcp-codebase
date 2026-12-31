@@ -121,7 +121,9 @@ impl<'w, 'a> Walk<'w, 'a> {
         args: &[Arg],
         written: &Written,
     ) -> Option<Choice> {
-        let found = self.chosen(all, args, (written, false))?;
+        let Some(found) = self.chosen(all, args, (written, false)) else {
+            return self.misread(all, args);
+        };
         let is_doubted = |it: &Arg| match it {
             Arg::Value(it) => !it.sure && it.ty.is_known(),
             Arg::Lambda { gives, .. } => gives.as_ref().is_some_and(|it| !it.sure),

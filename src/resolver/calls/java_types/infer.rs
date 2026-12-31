@@ -210,7 +210,10 @@ impl World<'_> {
         {
             return self.near(list);
         }
-        for it in list {
+        // `completedFuture(null)` leaves open what another value says.
+        let is_open = |it: &&Ty| it.any(&|it| *it == Ty::Free);
+        let closed = list.iter().filter(|it| !is_open(it));
+        for it in closed.chain(list.iter().filter(is_open)) {
             let mut relation = Relation::new(self);
             if list.iter().all(|other| relation.sub(other, it) == Fit::Yes) {
                 return it.clone();

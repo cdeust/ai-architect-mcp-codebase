@@ -31,6 +31,26 @@ impl Walk<'_, '_> {
         })
     }
 
+    /// None of the methods takes these arguments, though the program compiles: a type was misread, and the number of the
+    /// arguments still tells. A supertype that no source shows may declare another one.
+    pub(super) fn misread(&self, all: &Candidates, args: &[Arg]) -> Option<Choice> {
+        let phases = [Phase::Loose, Phase::Variable];
+        let (index, phase) = phases.into_iter().filter(|_| !all.open).find_map(|phase| {
+            let takes = |it: &super::members::Candidate| match phase {
+                Phase::Variable => it.varargs && args.len() + 1 >= it.params.len(),
+                _ => it.params.len() == args.len(),
+            };
+            let all_that = all.list.iter().enumerate().filter(|it| takes(it.1));
+            let fits: Vec<usize> = all_that.map(|it| it.0).collect();
+            Some((self.likeliest(all, &fits, (args, phase))?, phase))
+        })?;
+        Some(Choice {
+            index,
+            phase,
+            sure: false,
+        })
+    }
+
     /// Whether `it` is applicable whenever `rival` is: wherever an argument leaves a doubt, the parameter of `rival` is a
     /// subtype of its own. The program compiles, so that one of the two is.
     fn is_implied(

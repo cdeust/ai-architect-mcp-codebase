@@ -15,7 +15,6 @@ pub(super) struct Receiver {
     /// The type of what stands before the dot, or that of the class around the call.
     pub(super) on: Ty,
     /// Nothing stands before the name.
-    pub(super) is_implicit: bool,
     /// A type stands before the name, not a value.
     pub(super) is_type: bool,
     /// The type without source where the method is, if it is in none that a source shows.
@@ -49,6 +48,9 @@ impl<'w, 'a> Walk<'w, 'a> {
             want,
         };
         if receiver.all.list.is_empty() {
+            if let (true, Ty::Class(id, _)) = (*call.name == *CONSTRUCTOR, &receiver.on) {
+                return self.default_constructor(call, *id, receiver.all.open);
+            }
             match self.likely_receiver(&receiver.on, call) {
                 Some(likely) => receiver = likely,
                 None => return self.unread_call(call, &receiver, &passed.written),
@@ -86,7 +88,6 @@ impl<'w, 'a> Walk<'w, 'a> {
         Receiver {
             outside: self.unread(&value.ty),
             sure: value.sure,
-            is_implicit: false,
             is_type,
             on: value.ty,
             all,
@@ -125,7 +126,6 @@ impl<'w, 'a> Walk<'w, 'a> {
                     outside: self.unread(&on),
                     all,
                     sure,
-                    is_implicit: true,
                     is_type: false,
                     on,
                 };
@@ -150,7 +150,6 @@ impl<'w, 'a> Walk<'w, 'a> {
             all: Candidates::default(),
             sure: true,
             on: self.world.this_type(self.class),
-            is_implicit: true,
             is_type: false,
             outside: None,
         };
@@ -215,11 +214,18 @@ impl<'w, 'a> Walk<'w, 'a> {
         };
         let one = &on.all.list[choice.index];
         let is_self = one.id.class == self.class && Some(one.id.index) == self.method;
-        let is_endless = is_self && on.is_implicit && self.always_runs(site, one.id);
-        if on.all.open && !choice.sure && (is_endless || self.takes_anything(one, passed.args)) {
-            // A method of the unread supertype that names the type of the library is more specific (JLS §15.12.2.5).
+        let is_endless = is_self && self.always_runs(site, one.id);
+        let is_bettered = on.all.open && !choice.sure && self.takes_anything(one, passed.args);
+        if is_bettered || is_endless && !(on.sure && choice.sure) {
+            // The call means what no source shows: no program is written to call itself for ever, and a method of the unread
+            // supertype that names the type of the library is more specific (JLS §15.12.2.5).
             self.read_all(passed.args);
-            self.bind(site, Target::Outside, false);
+            let target = if on.all.open {
+                Target::Outside
+            } else {
+                Target::Unknown
+            };
+            self.bind(site, target, false);
             return Value::of(self.world.near(std::slice::from_ref(&on.on))).doubted(false);
         }
         let mut open = self.open(one, &passed.written);
@@ -420,24 +426,19 @@ impl<'w, 'a> Walk<'w, 'a> {
         value.poly && value.ty.any(&|it| *it == Ty::Free)
     }
 
-    /// Whether a value of a library type goes to a parameter `T` of a method `<T>`.
+    /// Whether nothing but values of library types goes to a method, and one of them to a parameter `T` of its own.
     fn takes_anything(&mut self, one: &super::members::Candidate, args: &[ExprId]) -> bool {
-        let own = |ty: &Ty| {
+        let is_own = |ty: &Ty| {
             matches!(ty, Ty::Var(var) if var.class == one.id.class
                 && var.method == Some(one.id.index)
                 && one.bounds.get(var.index as usize).is_none_or(Vec::is_empty))
         };
-        let any: Vec<ExprId> = one
-            .params
-            .iter()
-            .zip(args)
-            .filter(|it| own(it.0))
-            .map(|it| *it.1)
-            .collect();
+        if !one.params.iter().zip(args).any(|it| is_own(it.0)) {
+            return false;
+        }
         self.quiet += 1;
-        let found = any
-            .iter()
-            .any(|it| matches!(self.eval(*it, None).ty, Ty::Outside(..)));
+        let mut each = args.iter();
+        let found = each.all(|it| matches!(self.eval(*it, None).ty, Ty::Outside(..)));
         self.quiet -= 1;
         found
     }

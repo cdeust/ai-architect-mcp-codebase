@@ -497,3 +497,37 @@ class A implements Api {
     let all = bound(&[("p/A.java", source)]);
     assert_eq!(all, ["6 of -> -?", "6 make -> A.make:7?"]);
 }
+
+/// Each of these stayed open, or was bound to a wrong method, in sources of the Apache foundation whose published classes
+/// say what `javac` chose.
+#[test]
+fn a_type_without_source_does_not_hide_what_the_rest_of_the_call_says() {
+    check(
+        "package com.acme.p;
+import org.lib.*;
+import java.util.concurrent.CompletableFuture;
+class A extends Service {
+  <V, T> void add(A on, V it, Task<T> task) {}
+  public boolean isOpen() { return this.parent().isOpen(); }
+  public String toString() { return Texts.of(this).toString(); }
+  CompletableFuture<Row> row() { return null; }
+  void t(Query q, Task<Page> task, CompletableFuture<Row> rows) {
+    add(this, q, task);
+    rows.thenCompose(r -> { if (r == null) return CompletableFuture.completedFuture(null); return row(); }).thenApply(r -> r.size());
+  }
+}
+class Row { int size() { return 1; } }
+abstract class Base { int x; }
+class Sub extends Base { Sub() { super(); } }",
+        &[
+            "6 isOpen -> ?",
+            "6 parent -> -?",
+            "7 toString -> ?",
+            "7 of -> ?",
+            "10 add -> A.add:5?",
+            "11 row -> A.row:8",
+            "11 size -> Row.size:14",
+            "16 Base -> Base:15",
+        ],
+    );
+}

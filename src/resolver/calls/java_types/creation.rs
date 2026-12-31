@@ -4,7 +4,7 @@ use super::members::Asked;
 use super::select::Written;
 use super::types::{ClassId, MethodId, Ty};
 use super::walk::{Target, Value, Walk};
-use crate::java_unit::{Expr, ExprId, New, CONSTRUCTOR};
+use crate::java_unit::{Call, Expr, ExprId, New, CONSTRUCTOR};
 
 impl<'a> Walk<'_, 'a> {
     /// `this(..)` and `super(..)`.
@@ -22,6 +22,18 @@ impl<'a> Walk<'_, 'a> {
         found
     }
 
+    /// `super()` of a class that declares no constructor (JLS §8.8.9): what the site names is the class.
+    pub(super) fn default_constructor(
+        &mut self,
+        call: &'a Call,
+        class: ClassId,
+        is_open: bool,
+    ) -> Value {
+        self.read_all(&call.args);
+        self.bind(call.site, self.class_target(class), !is_open);
+        Value::unknown()
+    }
+
     fn constructors(&self, ty: &Ty) -> Receiver {
         let asked = Asked {
             name: CONSTRUCTOR,
@@ -30,7 +42,6 @@ impl<'a> Walk<'_, 'a> {
         Receiver {
             all: self.world.methods(ty, asked),
             sure: true,
-            is_implicit: false,
             is_type: false,
             on: ty.clone(),
             outside: self.unread(ty),
