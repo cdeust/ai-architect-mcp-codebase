@@ -72,16 +72,16 @@ declared in the repository.
 
 | Repository | Sites | Found | Recall | Precision |
 |---|---|---|---|---|
-| serilog | 3,020 | 2,882 | 95.4 % | 99.65 % |
+| serilog | 3,020 | 2,902 | 96.1 % | 99.66 % |
 | eShopOnWeb | 196 | 176 | 89.8 % | 100 % |
 | CleanArchitecture | 84 | 63 | 75.0 % | 100 % |
-| Dapper | 773 | 756 | 97.8 % | 100 % |
-| FluentValidation | 6,975 | 6,560 | 94.1 % | 99.98 % |
-| Polly | 2,135 | 1,871 | 87.6 % | 100 % |
-| Newtonsoft.Json | 7,274 | 6,948 | 95.5 % | 98.02 % |
-| All | 20,457 | 19,256 | 94.1 % | 99.2 % |
+| Dapper | 773 | 758 | 98.1 % | 100 % |
+| FluentValidation | 6,975 | 6,561 | 94.1 % | 99.98 % |
+| Polly | 2,135 | 1,874 | 87.8 % | 100 % |
+| Newtonsoft.Json | 7,274 | 6,959 | 95.7 % | 98.01 % |
+| All | 20,457 | 19,293 | 94.3 % | 99.2 % |
 
-13 targets are wrong, most of them the version of a method in the branch of `#if` that Roslyn did not compile. 138 calls
+13 targets are wrong, most of them the version of a method in the branch of `#if` that Roslyn did not compile. 139 calls
 that Roslyn gives to a library are given to the repository, nearly all in Newtonsoft.Json, which carries its own copy of
 LINQ under `#if`.
 
@@ -93,12 +93,12 @@ LINQ under `#if`.
 | | `exact` | wrong |
 |---|---|---|
 | with the rule | 0 | 0 |
-| without it | 974 | 211 |
+| without it | 973 | 211 |
 
 In 202 of the 211, every missing caller that was looked at reads or writes a property. A use of a property is no call
 site of this graph, so nothing in it shows the gap. The other nine are three indexers, one operator, three calls, one
 constructor and one method given by its name. That is why the rule holds for the language, not for some of its symbols.
-The 974 were all on methods without a known caller: an edge that a type decides has a confidence below 1, which already
+The 973 were all on methods without a known caller: an edge that a type decides has a confidence below 1, which already
 makes a `lower-bound`.
 
 ## Consequences

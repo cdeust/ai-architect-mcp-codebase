@@ -206,12 +206,22 @@ impl World {
                 of_result(library::indexed(of))
             }
             // A method of the library, given a function of one element.
-            (Found::Outside, Some(Value::Of(of))) => {
-                let element = library::first_taken(of, name);
+            (Found::Outside | Found::NoReceiver, Some(Value::Of(of))) => {
+                let element = self.first_taken(of, name);
                 of_result(element.map(|it| library::named("Action", vec![it])))
             }
             _ => Value::Unknown,
         }
+    }
+
+    /// `library::first_taken`, of a type or of the library class it derives from.
+    fn first_taken(&self, of: &Type, name: &str) -> Option<Type> {
+        let Type::Known(id, given) = of else {
+            return library::first_taken(of, name);
+        };
+        let levels = self.levels((*id, given.clone()), true);
+        let mut bases = levels.foreign.iter();
+        bases.find_map(|it| library::first_taken(it, name))
     }
 
     fn element(&self, of: &Type) -> Option<Type> {
