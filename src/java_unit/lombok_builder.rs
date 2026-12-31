@@ -1,6 +1,6 @@
 //! The builder classes of Lombok (`@Builder`, `@SuperBuilder`).
 use super::generated::method;
-use super::lombok::{Annotations, Read};
+use super::lombok::{capitalized, Annotations, Read};
 use super::lower::{children, Lower, Place};
 use super::{Method, Mods, Name, TypeId, TypeKind, TypeParam, TypeRef};
 use tree_sitter::Node;
@@ -46,7 +46,10 @@ pub(super) fn apply(
         } else {
             let fields = read.iter().filter(|it| !it.is_static);
             fields
-                .map(|it| part(&it.name, &it.ty, Some(&it.marks)))
+                .map(|it| {
+                    let name = it.base(marks).map_or_else(|| it.name.clone(), Into::into);
+                    part(&name, &it.ty, Some(&it.marks))
+                })
                 .collect()
         };
         let asked = Asked {
@@ -149,8 +152,12 @@ fn write(lower: &mut Lower, id: TypeId, asked: &Asked) {
         lower.add_generated(id, method("toBuilder", Vec::new(), ty.clone()));
     }
     let own = if is_super { TypeRef::named("B") } else { ty };
+    let prefix = text("setterPrefix").unwrap_or_default();
+    if is_super {
+        lower.add_generated(builder, method("self", Vec::new(), own.clone()));
+    }
     for part in &asked.parts {
-        for found in setters(part, &own) {
+        for found in setters(part, &own, prefix) {
             lower.add_generated(builder, found);
         }
     }
@@ -165,9 +172,13 @@ fn write(lower: &mut Lower, id: TypeId, asked: &Asked) {
     lower.add_generated(builder, method("toString", Vec::new(), string));
 }
 
-fn setters(part: &Part, own: &TypeRef) -> Vec<Method> {
+fn setters(part: &Part, own: &TypeRef, prefix: &str) -> Vec<Method> {
+    let named = |name: &str| match prefix {
+        "" => name.to_owned(),
+        prefix => prefix.to_owned() + &capitalized(name),
+    };
     let whole = vec![(part.name.clone(), part.ty.clone())];
-    let mut found = vec![method(&part.name, whole, own.clone())];
+    let mut found = vec![method(&named(&part.name), whole, own.clone())];
     let Some(singular) = &part.singular else {
         return found;
     };
@@ -180,11 +191,8 @@ fn setters(part: &Part, own: &TypeRef) -> Vec<Method> {
         _ => Vec::new(),
     };
     let one = args.into_iter().map(|ty| ("value".into(), ty)).collect();
-    found.push(method(&singular, one, own.clone()));
-    let mut clear = "clear".to_owned();
-    let mut letters = part.name.chars();
-    clear.extend(letters.next().into_iter().flat_map(char::to_uppercase));
-    clear.push_str(letters.as_str());
+    found.push(method(&named(&singular), one, own.clone()));
+    let clear = "clear".to_owned() + &capitalized(&part.name);
     found.push(method(&clear, Vec::new(), own.clone()));
     found
 }

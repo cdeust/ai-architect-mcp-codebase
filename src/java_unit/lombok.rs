@@ -33,6 +33,22 @@ impl Annotations {
         rest.trim_start().strip_prefix('"')?.split('"').next()
     }
 
+    /// The strings of `name = {"a", "b"}`, or of `name = "a"`.
+    fn texts(&self, annotation: &str, name: &str) -> Vec<&str> {
+        let written = self.get(annotation).and_then(|it| it.split_once(name));
+        let value = written.and_then(|it| it.1.trim_start().strip_prefix('='));
+        let Some(value) = value.map(str::trim_start) else {
+            return Vec::new();
+        };
+        match value.strip_prefix('{') {
+            Some(list) => {
+                let list = list.split('}').next().unwrap_or_default();
+                list.split('"').skip(1).step_by(2).collect()
+            }
+            None => value.split('"').skip(1).take(1).collect(),
+        }
+    }
+
     pub(super) fn is_set(&self, annotation: &str, name: &str) -> bool {
         self.get(annotation).is_some_and(|args| {
             let rest = args.split_once(name).map(|it| it.1.trim_start());
@@ -54,6 +70,30 @@ pub(super) struct Read {
     pub(super) is_static: bool,
     is_final: bool,
     has_value: bool,
+}
+
+impl Read {
+    /// The name without the prefix that `@Accessors` gives, and nothing for a field that has none of those prefixes,
+    /// which then gets no accessor.
+    pub(super) fn base(&self, on_type: &Annotations) -> Option<String> {
+        let own = self.marks.texts("Accessors", "prefix");
+        let all = if own.is_empty() {
+            on_type.texts("Accessors", "prefix")
+        } else {
+            own
+        };
+        if all.is_empty() {
+            return Some(self.name.to_string());
+        }
+        all.into_iter().find_map(|prefix| {
+            let rest = self.name.strip_prefix(prefix)?;
+            let ends_a_word = !prefix.ends_with(char::is_alphabetic);
+            let mut letters = rest.chars();
+            let first = letters.next()?;
+            let is_whole = ends_a_word || !first.is_lowercase();
+            is_whole.then(|| first.to_lowercase().collect::<String>() + letters.as_str())
+        })
+    }
 }
 
 /// Adds to the type `id`, which `node` declares, the members that its annotations write.
@@ -167,16 +207,22 @@ fn accessors(lower: &mut Lower, id: TypeId, marks: &Annotations, read: &[Read]) 
     let all_final = marks.has("Value") || marks.is_set("FieldDefaults", "makeFinal");
     for it in read {
         let level = |name| {
-            if it.marks.has("Accessors") {
+            // What the field does not say, its class does.
+            let own = it.marks.get("Accessors");
+            if own.is_some_and(|it| it.contains(name)) {
                 it.marks.is_set("Accessors", name)
             } else {
                 marks.is_set("Accessors", name)
             }
         };
         let (fluent, chain) = (level("fluent"), level("chain"));
+        let Some(base) = it.base(marks) else {
+            continue;
+        };
+        let named = |prefix, fluent| prefixed(prefix, (&base, is_boolean(it)), fluent);
         let on_type = !it.is_static && !it.name.starts_with('$');
         if (it.marks.has("Getter") || all_get && on_type) && !it.marks.refuses("Getter") {
-            let name = getter(it, fluent);
+            let name = named(if is_boolean(it) { "is" } else { "get" }, fluent);
             let mut found = method(&name, Vec::new(), it.ty.clone());
             found.mods = found.mods.when(it.is_static, Mods::STATIC);
             lower.add_generated(id, found);
@@ -189,13 +235,13 @@ fn accessors(lower: &mut Lower, id: TypeId, marks: &Annotations, read: &[Read]) 
             } else {
                 TypeRef::Prim(Prim::Void)
             };
-            let name = prefixed("set", it, fluent);
+            let name = named("set", fluent);
             let mut found = method(&name, vec![(it.name.clone(), it.ty.clone())], result);
             found.mods = found.mods.when(it.is_static, Mods::STATIC);
             lower.add_generated(id, found);
         }
         if (it.marks.has("With") || marks.has("With")) && on_type {
-            let name = prefixed("with", it, false);
+            let name = named("with", false);
             let param = vec![(it.name.clone(), it.ty.clone())];
             lower.add_generated(id, method(&name, param, own.clone()));
         }
@@ -206,32 +252,23 @@ fn is_boolean(it: &Read) -> bool {
     it.ty == TypeRef::Prim(Prim::Boolean)
 }
 
-/// The name of a field without the `is` of a boolean one, and with a first capital.
-fn capitalized(it: &Read) -> String {
-    let name: &str = &it.name;
+/// The name of an accessor. That of a field that is a `boolean` drops the `is` in front.
+fn prefixed(prefix: &str, (name, is_boolean): (&str, bool), fluent: bool) -> String {
+    if fluent {
+        return name.to_owned();
+    }
     let bare = name.strip_prefix("is").filter(|rest| {
-        is_boolean(it)
-            && rest
-                .chars()
-                .next()
-                .is_some_and(|first| !first.is_lowercase())
+        let first = rest.chars().next();
+        is_boolean && first.is_some_and(|it| !it.is_lowercase())
     });
-    let mut letters = bare.unwrap_or(name).chars();
+    prefix.to_owned() + &capitalized(bare.unwrap_or(name))
+}
+
+pub(super) fn capitalized(name: &str) -> String {
+    let mut letters = name.chars();
     letters.next().map_or_else(String::new, |first| {
         first.to_uppercase().collect::<String>() + letters.as_str()
     })
-}
-
-fn getter(it: &Read, fluent: bool) -> String {
-    prefixed(if is_boolean(it) { "is" } else { "get" }, it, fluent)
-}
-
-fn prefixed(prefix: &str, it: &Read, fluent: bool) -> String {
-    if fluent {
-        it.name.to_string()
-    } else {
-        prefix.to_owned() + &capitalized(it)
-    }
 }
 
 fn constructors(lower: &mut Lower, id: TypeId, marks: &Annotations, read: &[Read]) {
@@ -291,7 +328,11 @@ fn object_methods(lower: &mut Lower, id: TypeId, marks: &Annotations) {
     let boolean = || TypeRef::Prim(Prim::Boolean);
     if marks.any(&["Data", "Value", "EqualsAndHashCode"]) {
         lower.add_generated(id, method("equals", object(), boolean()));
-        lower.add_generated(id, method("canEqual", object(), boolean()));
+        let decl = &lower.unit.types[id as usize];
+        let is_final = marks.has("Value") || decl.mods.has(Mods::FINAL);
+        if !is_final || !decl.extends.is_empty() {
+            lower.add_generated(id, method("canEqual", object(), boolean()));
+        }
         let int = TypeRef::Prim(Prim::Int);
         lower.add_generated(id, method("hashCode", Vec::new(), int));
     }

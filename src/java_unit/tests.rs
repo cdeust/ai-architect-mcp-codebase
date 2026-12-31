@@ -113,3 +113,28 @@ fn a_file_that_no_parser_reads_gives_the_names_in_it() {
     assert_eq!(unread(None).mentions, vec![ANY.into()]);
     assert!(embeds_java("jj") && embeds_java("jsp") && !embeds_java("md"));
 }
+
+/// `members.txt` lists what Lombok 1.18.36 wrote for this source, read with `javap -p` on 31 December 2026. It leaves out
+/// what nothing calls by name or what this reader does not hold: the default constructors, the parts of `@SuperBuilder`
+/// that only its own code calls, the methods that `@Delegate` takes from the interface, those of a record and of an enum.
+#[test]
+fn lombok_writes_the_members_that_its_own_compiler_plugin_writes() {
+    let unit = unit(include_str!("tests/lombok/annotations.java"));
+    let mut found = Vec::new();
+    for decl in &unit.types {
+        let mut name = decl.name.to_string();
+        let mut at = decl.parent;
+        while let Some(id) = at {
+            let outer = &unit.types[id as usize];
+            name = format!("{}.{name}", outer.name);
+            at = outer.parent;
+        }
+        let each = decl.methods.iter();
+        found.extend(each.map(|it| format!("{name}.{}/{}", it.name, it.params.len())));
+    }
+    found.sort();
+    let expected = include_str!("tests/lombok/members.txt");
+    assert_eq!(found, expected.lines().collect::<Vec<_>>());
+    let delegating = unit.types.iter().find(|it| &*it.name == "Deleg");
+    assert!(delegating.is_some_and(|it| it.mods.has(Mods::BROKEN)));
+}
