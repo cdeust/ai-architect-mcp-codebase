@@ -5,14 +5,17 @@ use tree_sitter::Node;
 use super::grammars::{Names, Where};
 use super::{Name, Role, Stand, Walk};
 
-/// The list of what a call is given: a field of it, or, in Kotlin and Swift, a child or a child of its suffix.
+/// The list of what a call is given: a field of it, or, in Kotlin and Swift, a child or the first child of one. One pass:
+/// a comment is a child as well, and to ask for each child by its number would walk again those before it.
 fn arguments(call: Node) -> Option<Node> {
-    let list = |node: Node<'_>| (node.kind() == "value_arguments").then_some(node.id());
-    call.child_by_field_name("arguments").or_else(|| {
-        let count = call.named_child_count() as u32;
-        let children = (0..count).filter_map(|i| call.named_child(i));
-        let mut lists = children.flat_map(|c| [Some(c), c.named_child(0)]);
-        lists.find_map(|c| c.filter(|c| list(*c).is_some()))
+    if let Some(list) = call.child_by_field_name("arguments") {
+        return Some(list);
+    }
+    let mut cursor = call.walk();
+    let mut children = call.named_children(&mut cursor);
+    children.find_map(|child| {
+        let mut both = [Some(child), child.named_child(0)].into_iter().flatten();
+        both.find(|node| node.kind() == "value_arguments")
     })
 }
 
@@ -63,17 +66,26 @@ impl Walk<'_> {
         }
     }
 
-    /// `std::thread t(run);` in a body builds a variable from `run`. The grammar takes it for the declaration of a function
-    /// with a parameter of the type `run`, which it is outside of a body.
-    pub(super) fn built_from(&mut self, declaration: Stand) {
-        let node = declaration.node;
-        if node.kind() != "declaration" || !declaration.is_in("compound_statement") {
+    /// `std::thread t(run);` and `static Registrar r(run);` in C++ build a variable from `run`. The grammar takes each for
+    /// the declaration of a function with a parameter of the type `run`, which it can be too. One that gives back a type
+    /// of the language itself (`void f(run);`) builds nothing that calls.
+    pub(super) fn built_from(&mut self, node: Node) {
+        if !self.grammar.builds_by_declaration || node.kind() != "declaration" {
             return;
         }
-        let built = node.child_by_field_name("declarator");
-        let Some(list) = built.and_then(|it| it.child_by_field_name("parameters")) else {
+        let of = node.child_by_field_name("type");
+        if of.is_none_or(|of| of.kind() == "primitive_type") {
             return;
-        };
+        }
+        let mut cursor = node.walk();
+        for built in node.children_by_field_name("declarator", &mut cursor) {
+            if let Some(list) = built.child_by_field_name("parameters") {
+                self.given_to_build(list);
+            }
+        }
+    }
+
+    fn given_to_build(&mut self, list: Node) {
         let mut cursor = list.walk();
         for given in list.named_children(&mut cursor) {
             let name = given.child_by_field_name("type");

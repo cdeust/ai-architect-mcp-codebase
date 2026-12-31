@@ -30,6 +30,7 @@ use tree_sitter::Node;
 
 use super::Language;
 use grammars::ValueGrammar;
+use lookups::is_named_by_its_labels;
 use names::Name;
 pub(crate) use names::SWIFT_ONLY;
 use renames::Renames;
@@ -182,7 +183,7 @@ impl<'a> Walk<'a> {
             });
         }
         self.looked_up_by_name(node);
-        self.built_from(stand);
+        self.built_from(node);
         self.children(stand, role);
         if is_scope {
             self.close_scope();
@@ -231,7 +232,9 @@ impl<'a> Walk<'a> {
             // A name that is called or assigned is not read. What it is a member of still is.
             (Some(Role::Member), Role::Callee | Role::Bind | Role::Name) => Role::Skip,
             (Some(Role::Bind), _) if self.names_a_function(of) => Role::Skip,
-            (Some(Role::Callee), _) if lookups::is_named_by_its_labels(of) => Role::Read,
+            (Some(Role::Callee), _) if self.grammar.labels_name && is_named_by_its_labels(of) => {
+                Role::Read
+            }
             (Some(Role::Apart), Role::Name) => Role::Read,
             (Some(told), _) => told,
             (None, Role::Bind | Role::Name) if !is_expression => role,

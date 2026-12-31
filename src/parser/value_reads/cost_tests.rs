@@ -11,6 +11,10 @@ type Parts = [&'static str; 3];
 
 const COPIES: usize = 20_000;
 
+/// A comment is a child of what it stands in, whatever that is. Five for each copy: a node is small, and 20,000 looks at
+/// each child before it take two seconds only.
+const COMMENTS: &str = "/**/ /**/ /**/ /**/ /**/ ";
+
 /// The slowest of these takes under a second in a debug build. A walk that looks at the siblings of each copy takes
 /// minutes: 12 seconds for 4,000 decorators.
 const BOUND: Duration = Duration::from_secs(10);
@@ -55,6 +59,9 @@ const LONG: &[(Language, &str, &[Parts])] = &[
         &[
             ["void f() {", "run(&K::g);\n", "}"],
             ["void f() { run<", "a, ", "g>(); }"],
+            ["void f() { T ", "a(g), ", "b(g); }"],
+            ["void f() { T a(", "g, ", "g); }"],
+            ["void f() { T a", COMMENTS, "(g); }"],
         ],
     ),
     (Language::C, "a.c", &[["F t[] = {", "a, ", "g};"]]),
@@ -74,6 +81,8 @@ const LONG: &[(Language, &str, &[Parts])] = &[
             ["const [", "a, ", "b] = g;"],
             ["const {", "a: b, ", "c} = g;"],
             ["class A { ", "@g ", "f() {} }"],
+            ["export default ", COMMENTS, "f; run(g);"],
+            ["f ", COMMENTS, "(g);"],
         ],
     ),
     (
@@ -84,7 +93,19 @@ const LONG: &[(Language, &str, &[Parts])] = &[
     (
         Language::Swift,
         "a.swift",
-        &[["func f() {", "run(a.b)\n", "}"]],
+        &[
+            ["func f() {", "run(a.b)\n", "}"],
+            ["func f() { run", COMMENTS, "(g) }"],
+            ["func f() { NSSelectorFromString", COMMENTS, "(\"g\") }"],
+        ],
+    ),
+    (
+        Language::Kotlin,
+        "a.kt",
+        &[
+            ["fun f() { o.getMethod", COMMENTS, "(\"g\") }"],
+            ["fun f() { o.getMethod(", COMMENTS, "\"g\") }"],
+        ],
     ),
 ];
 

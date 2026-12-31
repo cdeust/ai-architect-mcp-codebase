@@ -229,6 +229,10 @@ const HANDED_OVER: &[(Language, &[&str])] = &[
             "void f() { std::thread t(target); }",
             "void f() { std::thread t(1, ns::target); }",
             "void f() { std::thread t(ns::target, other); }",
+            "void f() { std::thread t(g), u(target); }",
+            "void f(int i) { switch (i) { case 1: std::thread t(target); } }",
+            "static Registrar r(target);",
+            "namespace { ns::Registrar r(1), s(target); }",
             "auto g = static_cast<F>(target);",
             "void f() { ns::run<ns::target>(); }",
         ],
@@ -329,6 +333,8 @@ const NOT_HANDED_OVER: &[(Language, &[&str])] = &[
         &[
             "void f(target a) { target(1); a.target = 1; b->target = 1; }",
             "void f(int target) { a[target] = target; }",
+            "void f(void) { extern void g(target); T h(target); }",
+            "T g(target);",
         ],
     ),
     (
@@ -341,6 +347,7 @@ const NOT_HANDED_OVER: &[(Language, &[&str])] = &[
             "template <typename target> struct K { W<target> w; };",
             "template <class... target> void f() { run<W<target>>(); }",
             "template <typename target = int> void f() { run<target>(); }",
+            "static int f(target); void g() { extern void f(target); }",
             "void f(target); struct K { K(target); void g(target); };",
             "void f() { EXPECT(ns::target<int>()); ns::target<int>(1); }",
         ],

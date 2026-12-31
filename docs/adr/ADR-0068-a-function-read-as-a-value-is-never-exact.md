@@ -107,6 +107,10 @@ more, by an import of a `.tsx` file that this change reads right.
   `using One = K; One a(1);` and `auto make() -> K { return {1}; }` call `K::K(int)` in the object file of `g++`, and no
   call site of the graph spells `K`. Without the read, the answer for that constructor is `exact` with no caller. An
   alias that nobody uses costs a useless doubt.
+- **What a declaration of C++ builds.** The grammar takes `static Registrar r(save);` and `std::thread t(a), u(save);`
+  for declarations of functions with a parameter of the type `save`. They are read as constructions as well, at the level
+  of a file too, unless what they give back is a type of the language (`void f(save);`). C has no such construction, and
+  nothing is read there.
 - **Where an import stands.** A function runs after its file is read, so the import that gives `getattr` another name can
   stand below the function that calls it. The names that the imports give are kept before the walk, in the files that
   spell a finder.
@@ -117,8 +121,10 @@ more, by an import of a `.tsx` file that this change reads right.
   or one around it (`use self::first as second`); `use api::first as second` names something of `api`.
 - **What a hostile file costs.** Each decorator of Python looked at every sibling after it, so 4,000 of them took 12
   seconds, after the deadline of the parser. The walk now carries the place of a node and never asks the tree for a
-  parent or a sibling, which the tree finds by a walk of its own. 20,000 copies of each of 27 constructs take under a
-  second in a debug build, and a test holds it.
+  parent or a sibling, which the tree finds by a walk of its own. 20,000 copies of each of 36 constructs take under a
+  second in a debug build, and a test holds it. A comment is a child of what it stands in, so what a call is given is
+  looked for in one pass: 100,000 comments after `export default` took more than five minutes when each child was asked
+  for by its number.
 - **Cost**, of the first version. Three indexes each, alternated, on a shared machine: 8.1 to 10.5 s for ripgrep (7.9 to
   10.0 s before), 21.1 to 27.8 s for commons-lang (20.0 to 27.3 s), so no difference shows. The graph of zod grows by 0.2 %, that of ripgrep
   by 0.1 %. A question costs more, for it searches the names of every file: over 300 symbols asked in turn, the median

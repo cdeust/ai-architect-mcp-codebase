@@ -46,6 +46,7 @@ pub(super) static CPP: ValueGrammar = ValueGrammar {
     binds_in_order: true,
     classes: &["class_specifier", "struct_specifier", "union_specifier"],
     class_names_its_methods: true,
+    builds_by_declaration: true,
     skipped: &["using_declaration"],
     expressions: EXPRESSIONS,
     transparent: &["parenthesized_expression", "template_function"],

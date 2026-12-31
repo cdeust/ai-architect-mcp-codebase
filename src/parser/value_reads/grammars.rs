@@ -82,6 +82,10 @@ pub(super) struct ValueGrammar {
     pub classes: Kinds,
     /// Whether a function of a class names the methods of it by their bare name.
     pub class_names_its_methods: bool,
+    /// Whether a declaration can build a variable from a function (`thread t(run);`).
+    pub builds_by_declaration: bool,
+    /// Whether a function is named by the labels that a call gives it (`add(_:to:)`).
+    pub labels_name: bool,
     /// What stands around a callee and changes nothing to it.
     pub transparent: Kinds,
     /// The values that make a declared name the name of a function.
@@ -113,6 +117,8 @@ pub(super) const NOTHING: ValueGrammar = ValueGrammar {
     closed_scopes: &[],
     classes: &[],
     class_names_its_methods: false,
+    builds_by_declaration: false,
+    labels_name: false,
     transparent: &["parenthesized_expression"],
     function_values: &[],
     roles: &[],
@@ -376,6 +382,7 @@ static KOTLIN: ValueGrammar = ValueGrammar {
 static SWIFT: ValueGrammar = ValueGrammar {
     names: &["simple_identifier"],
     bare_is_member: true,
+    labels_name: true,
     expressions: &["call_expression"],
     strings: &["line_str_text"],
     finders: &[("NSSelectorFromString", At(0)), ("Selector", At(0))],
