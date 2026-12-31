@@ -100,8 +100,16 @@ more, by an import of a `.tsx` file that this change reads right.
   key of a map in Go (`map[int]string{keep(save): 1}`) and `object.save` in C++. All are read now, and the list is a test, with a second one of names that are no value. The table above does not change.
   jq goes from 35 to 109 of 573: the 74 more are functions of its table `function_list`, which it fills through a macro,
   and they were `exact` with no caller. sinatra goes from 99 to 101, two methods called by `%i[encode generate].each`.
-  fmt goes from 112 to 144: the constructors of the types that a template is given, which it can build
+  fmt goes from 112 to 145: the constructors of the types that a template is given, which it can build
   (`std::make_unique<Impl>()`).
+- **Why the type of an alias and the one behind `->` are read in C++.** They stand where a template takes a type, and a
+  review asked to leave them out, as they build nothing by themselves. What they name is built without its name:
+  `using One = K; One a(1);` and `auto make() -> K { return {1}; }` call `K::K(int)` in the object file of `g++`, and no
+  call site of the graph spells `K`. Without the read, the answer for that constructor is `exact` with no caller. An
+  alias that nobody uses costs a useless doubt.
+- **Where an import stands.** A function runs after its file is read, so the import that gives `getattr` another name can
+  stand below the function that calls it. The names that the imports give are kept before the walk, in the files that
+  spell a finder.
 - **What stands between two names in Rust.** An invocation of a macro can take any token, so a name between `::<` and `>`
   there is read as any other (`register!(route::<save>)`). Only in the definition of a macro, which is written as code
   is, is it a type. A type that such an invocation names costs the `exact` of a function of the same name, and of no

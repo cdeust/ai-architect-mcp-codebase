@@ -84,6 +84,7 @@ pub(crate) fn value_reads(language: Language, source: &str, root: Node) -> BTree
         renames: Renames::default(),
         in_macro: false,
     };
+    walk.renamed_before(root);
     walk.visit(Stand::root(root), Role::Read);
     walk.add_imported_names();
     let spelled = walk.found.into_iter().flat_map(Name::spelled);

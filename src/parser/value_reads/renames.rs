@@ -62,6 +62,27 @@ fn is_here(module: &str) -> bool {
 }
 
 impl Walk<'_> {
+    /// Keeps the names that the imports give before the walk starts: a function can call by its alias a finder that the
+    /// file imports below it. A file that spells no finder gives none another name, and is not walked twice.
+    pub(super) fn renamed_before(&mut self, root: Node) {
+        let mut finders = self.grammar.finders.iter();
+        if self.grammar.renames.is_empty() || !finders.any(|(name, _)| self.source.contains(name)) {
+            return;
+        }
+        let mut cursor = root.walk();
+        loop {
+            self.renamed_in(cursor.node());
+            if cursor.goto_first_child() {
+                continue;
+            }
+            while !cursor.goto_next_sibling() {
+                if !cursor.goto_parent() {
+                    return;
+                }
+            }
+        }
+    }
+
     /// Keeps the names that `import`, a statement of the kinds that rename, gives.
     pub(super) fn renamed_in(&mut self, import: Node) {
         let mut rows = self.grammar.renames.iter();

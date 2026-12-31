@@ -224,6 +224,27 @@ fn a_finder_reads_the_argument_that_is_a_name() {
     assert_eq!(reads(Language::Swift, swift), ".a:b: @swift.a a:b:");
 }
 
+/// A function runs after the whole file is read, so the import that names its finder can stand below it. Another import
+/// of the same name, or one of what finds nothing, does not make a string the name of a member.
+#[test]
+fn a_finder_is_known_by_its_alias_wherever_the_import_stands() {
+    let call = "def ask(o): lookup(o, 'found')\n";
+    let import = |name: &str| format!("from builtins import {name} as lookup\n");
+    for source in [
+        import("getattr") + call,
+        call.to_string() + &import("getattr"),
+    ] {
+        assert_eq!(reads(Language::Python, &source), ".found found", "{source}");
+    }
+    let nested =
+        "if a():\n  def ask(o): lookup(o, 'found')\n  from builtins import getattr as lookup\n";
+    assert_eq!(reads(Language::Python, nested), ".found found");
+    for source in [import("max") + call, call.to_string() + &import("max")] {
+        let source = source + "getattr\nfrom builtins import getattr as other\n";
+        assert_eq!(reads(Language::Python, &source), "getattr", "{source}");
+    }
+}
+
 /// The arguments of the type stand between `::` and the name, and are no name themselves.
 #[test]
 fn java_reads_a_method_reference_with_type_arguments() {

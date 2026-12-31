@@ -64,7 +64,9 @@ pub(super) static CPP: ValueGrammar = ValueGrammar {
     roles: &[
         &[
             ("qualified_identifier", Field("scope"), Skip),
-            // `run<f>()`: where a type can stand too, the grammar takes the name for one.
+            // `run<f>()`: where a type can stand too, the grammar takes the name for one. The type of an alias and the
+            // one behind `->` are read as well: `A a(1)` after `using A = K;`, and `return {1};`, call the constructor of
+            // `K` and do not name it.
             ("type_descriptor", Only("type"), Given),
             ("qualified_identifier", Field("name"), Member),
             // `k.save` is a function when `save` is static.

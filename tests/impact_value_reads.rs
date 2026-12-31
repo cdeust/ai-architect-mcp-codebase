@@ -242,6 +242,19 @@ const BEHIND_ANOTHER_NAME: &[Case] = &[
                  var table = map[int]string{keep(probeKey): \"x\"}\nvar other = map[int]K{keep(probeIndex): K{idle: 1}}\n",
     },
     Case {
+        file: "a.py",
+        source: "class K:\n    def probe_late(self): pass\n    def idle(self): pass\n\n\
+                 def ask(o):\n    find(o, 'probe_late')()\n    other(o, 'idle')\n\n\
+                 def ask_again(o):\n    find(o, 'probe_too')()\n\ndef probe_too(): pass\n\n\
+                 from builtins import getattr as find, max as other\nask(K())\n",
+    },
+    // `One a(1)` and `return {1};` call a constructor that they do not name (ISO/IEC 14882:2017, 11.6).
+    Case {
+        file: "b.cpp",
+        source: "struct ProbeAlias {\n  ProbeAlias(int a) {}\n};\nstruct ProbeBack {\n  ProbeBack(int a) {}\n};\nvoid idle() {}\n\
+                 using One = ProbeAlias;\nvoid run() { One a(1); }\nauto make() -> ProbeBack { return {1}; }\n",
+    },
+    Case {
         file: "a.cpp",
         source: "struct K {\n  static void probe_dot() {}\n  static void probe_arrow() {}\n  static void idle() {}\n};\n\
                  void run(K k, K* p) { auto f = k.probe_dot; f(); f = p->probe_arrow; f(); k.idle = 1; }\n",
