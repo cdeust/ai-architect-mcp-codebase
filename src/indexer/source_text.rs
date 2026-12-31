@@ -33,8 +33,9 @@ pub(in crate::indexer) fn read(path: &Path) -> SourceText {
     content_of(path, false)
 }
 
-/// The text of a prose file. An old encoding costs the words that hold a byte of it, not the document.
-pub(crate) fn read_prose(path: &Path) -> SourceText {
+/// The text of a file whose encoding is set outside of it: a prose file, or a Java source, which a build decodes by a
+/// setting of its own (JLS §3.1). An old encoding costs the words that hold a byte of it, not the document.
+pub(crate) fn read_mended(path: &Path) -> SourceText {
     content_of(path, true)
 }
 
@@ -118,7 +119,7 @@ mod tests {
         let file = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(file.path(), [0xff, 0xfe]).unwrap();
         assert!(matches!(read(file.path()), SourceText::Unreadable(why) if why.contains("utf-8")));
-        assert!(matches!(read_prose(file.path()), SourceText::Text(_)));
+        assert!(matches!(read_mended(file.path()), SourceText::Text(_)));
         assert!(matches!(
             read(Path::new("/nonexistent/file")),
             SourceText::Unreadable(_)

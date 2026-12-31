@@ -1,0 +1,124 @@
+//! Functional interfaces (JLS §9.8, §9.9).
+use super::types::{ClassId, Ty};
+use super::world::World;
+use crate::java_unit::Mods;
+
+/// The one abstract method of a functional interface, in the variables of the interface.
+#[derive(Debug, Clone)]
+pub(super) struct Function {
+    pub(super) params: Vec<Ty>,
+    pub(super) result: Ty,
+    /// False when these types come from a choice, or from a value, that is only likely.
+    pub(super) sure: bool,
+}
+
+impl World<'_> {
+    /// The function type of `ty`; none for a type that is no functional interface, or that no source shows.
+    pub(super) fn function(&self, ty: &Ty) -> Option<Function> {
+        match ty {
+            Ty::Class(id, args) => {
+                let found = self.function_of(*id)?;
+                let args = self.without_wildcards(*id, args);
+                let through = |it: &Ty| self.opened(it.with_args(*id, &args));
+                Some(Function {
+                    params: found.params.iter().map(through).collect(),
+                    result: through(&found.result),
+                    sure: true,
+                })
+            }
+            Ty::All(list) => list.iter().find_map(|it| self.function(it)),
+            Ty::Extends(it) | Ty::Super(it) => self.function(it),
+            _ => None,
+        }
+    }
+
+    /// JLS §9.9: the parameterization that a wildcard stands for.
+    fn without_wildcards(&self, id: ClassId, args: &[Ty]) -> Vec<Ty> {
+        if args.is_empty() {
+            let params = self.decl(id).params.len();
+            return vec![self.object.clone(); params];
+        }
+        let bounds = self.class_bounds(id);
+        let args = args.iter().enumerate();
+        args.map(|(i, it)| match it {
+            Ty::Extends(it) | Ty::Super(it) => (**it).clone(),
+            Ty::Any => {
+                let bound = bounds.get(i).and_then(|it| it.first());
+                bound.unwrap_or(&self.object).clone()
+            }
+            it => it.clone(),
+        })
+        .collect()
+    }
+
+    fn function_of(&self, id: ClassId) -> Option<&Function> {
+        let slot = &self.facts[id.0 as usize].function;
+        if slot.get().is_none() {
+            let _ = slot.set(self.find_function(id));
+        }
+        slot.get().and_then(Option::as_ref)
+    }
+
+    fn find_function(&self, id: ClassId) -> Option<Function> {
+        let ancestry = self.ancestry(id);
+        if !self.is_interface(id) || !ancestry.outside.is_empty() {
+            return None;
+        }
+        let (mut found, mut concrete) = (Vec::<(&str, Function)>::new(), Vec::new());
+        for (class, args) in &ancestry.all {
+            if Ty::plain(*class) == self.object {
+                continue;
+            }
+            let signatures = self.signatures(*class);
+            for (method, signature) in self.decl(*class).methods.iter().zip(signatures) {
+                let name = method.name.as_ref();
+                let params: Vec<Ty> = signature
+                    .params
+                    .iter()
+                    .map(|it| it.with_args(*class, args))
+                    .collect();
+                let same = |other: &(&str, Function)| {
+                    other.0 == name && self.same_erasure(&other.1.params, &params)
+                };
+                if method.mods.has(Mods::STATIC.with(Mods::PRIVATE))
+                    || self.is_of_object(name, &params)
+                    || found.iter().any(same)
+                    || concrete.iter().any(same)
+                {
+                    continue;
+                }
+                let result = signature.result.with_args(*class, args);
+                let function = Function {
+                    params,
+                    result,
+                    sure: true,
+                };
+                if method.mods.has(Mods::ABSTRACT) {
+                    found.push((name, function));
+                } else {
+                    concrete.push((name, function));
+                }
+            }
+        }
+        let only = found.pop()?;
+        found.is_empty().then_some(only.1)
+    }
+
+    fn same_erasure(&self, a: &[Ty], b: &[Ty]) -> bool {
+        a.len() == b.len() && a.iter().zip(b).all(|(a, b)| self.erases_to(a, b))
+    }
+
+    /// An interface declares again a public method of `Object` without making it a part of its function (JLS §9.8).
+    fn is_of_object(&self, name: &str, params: &[Ty]) -> bool {
+        let Ty::Class(object, _) = &self.object else {
+            return false;
+        };
+        let methods = self.decl(*object).methods.iter();
+        let mut same = methods.zip(self.signatures(*object));
+        same.any(|(method, signature)| {
+            method.name.as_ref() == name
+                && method.mods.has(Mods::PUBLIC)
+                && self.same_erasure(&signature.params, params)
+        })
+    }
+}

@@ -207,6 +207,8 @@ pub(super) const NODE_TABLE_SCHEMAS: &[(&str, &str)] = &[
         // version of the `#[cfg]` gates in twin ids. Not a code node: it is in no
         // node-label list, so no count or query over symbols sees it.
         (super::cfg_twins::MARKER_TABLE, "id STRING, value STRING"),
+        // What the Java type resolver reads of one file (ADR-0067). No code node either.
+        (super::java_units::TABLE, super::java_units::COLUMNS),
 ];
 
 pub(crate) fn node_table_ddl() -> Vec<String> {

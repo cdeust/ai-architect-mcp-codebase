@@ -195,8 +195,18 @@ pub(super) fn stage_call_edge(
     // The per-site row (issue #335) records the same resolution at call-site
     // granularity. It is not a second reference: `tally` stays untouched so
     // `total_edges` keeps counting resolved references, not rows.
-    if let Some(site_rel) = call_site_rel_table(&target.label) {
+    if let Some(site_rel) = site_table(matched) {
         buf.add(site_rel, site.cs_id, &target.id, matched.confidence, method);
     }
     *tally.resolved += 1;
+}
+
+/// The per-site table of a resolved call. The constructor of a Java enum without source stands for its enum.
+fn site_table(matched: &MatchedCall) -> Option<&'static str> {
+    use ambiguity_policy::Evidence::{PartialTypes, StaticTypes};
+    let is_typed = matches!(matched.evidence, StaticTypes | PartialTypes);
+    if is_typed && matched.target.label == "Enum" {
+        return Some(crate::graph_store::CALLS_CALLSITE_ENUM);
+    }
+    call_site_rel_table(&matched.target.label)
 }

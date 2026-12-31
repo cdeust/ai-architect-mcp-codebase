@@ -1,0 +1,345 @@
+//! The members of a type (JLS §8.2, §9.2, §10.7) as a place in the program can use them (§6.6).
+use super::names::At;
+use super::types::{ClassId, MethodId, Ty};
+use super::world::{Signature, World};
+use crate::java_unit::{Mods, CONSTRUCTOR};
+use std::sync::Arc;
+
+/// A policy value: how many classes an unread member is tried with.
+const NEAREST: usize = 6;
+
+/// One method that a call may mean, its types seen through the receiver.
+#[derive(Debug, Clone)]
+pub(super) struct Candidate {
+    pub(super) id: MethodId,
+    pub(super) params: Vec<Ty>,
+    pub(super) result: Ty,
+    pub(super) bounds: Vec<Vec<Ty>>,
+    pub(super) varargs: bool,
+}
+
+#[derive(Debug, Default)]
+pub(super) struct Candidates {
+    pub(super) list: Vec<Candidate>,
+    /// A supertype that no source shows may declare another one.
+    pub(super) open: bool,
+}
+
+/// What a name selects, asked from `from`.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Asked<'n> {
+    pub(super) name: &'n str,
+    pub(super) from: ClassId,
+}
+
+/// The type of a field; whether a supertype that no source shows may declare one of that name nearer.
+pub(super) struct FieldFound {
+    pub(super) ty: Ty,
+    pub(super) sure: bool,
+}
+
+impl World<'_> {
+    pub(super) fn signatures(&self, class: ClassId) -> &[Signature] {
+        let slot = &self.facts[class.0 as usize].signatures;
+        if let Some(found) = slot.get() {
+            return found;
+        }
+        let methods = &self.decl(class).methods;
+        let all = methods.iter().enumerate().map(|(index, method)| {
+            let at = At {
+                file: self.file(class),
+                class: Some(class),
+                method: Some(index as u32),
+                header_of: None,
+            };
+            let params = method.params.iter().map(|it| self.resolve(&it.1, &at));
+            let of = |it: &crate::java_unit::TypeParam| -> Vec<Ty> {
+                it.bounds.iter().map(|it| self.resolve(it, &at)).collect()
+            };
+            Signature {
+                params: params.collect(),
+                result: self.resolve(&method.result, &at),
+                bounds: method.type_params.iter().map(of).collect(),
+            }
+        });
+        let _ = slot.set(all.collect());
+        slot.get().map_or(&[], Vec::as_slice)
+    }
+
+    fn inside(&self, class: ClassId) -> At {
+        At {
+            file: self.file(class),
+            class: Some(class),
+            method: None,
+            header_of: None,
+        }
+    }
+
+    pub(super) fn class_bounds(&self, class: ClassId) -> &[Vec<Ty>] {
+        let slot = &self.facts[class.0 as usize].bounds;
+        if let Some(found) = slot.get() {
+            return found;
+        }
+        let at = self.inside(class);
+        let of = |it: &crate::java_unit::TypeParam| -> Vec<Ty> {
+            it.bounds.iter().map(|it| self.resolve(it, &at)).collect()
+        };
+        let _ = slot.set(self.decl(class).params.iter().map(of).collect());
+        slot.get().map_or(&[], Vec::as_slice)
+    }
+
+    fn field_types(&self, class: ClassId) -> &[Ty] {
+        let slot = &self.facts[class.0 as usize].fields;
+        if let Some(found) = slot.get() {
+            return found;
+        }
+        let at = self.inside(class);
+        let fields = self.decl(class).fields.iter();
+        let _ = slot.set(fields.map(|it| self.resolve(&it.ty, &at)).collect());
+        slot.get().map_or(&[], Vec::as_slice)
+    }
+
+    /// The arguments through which the members of a type are seen: those written, or for a raw type the erasure of its
+    /// parameters (JLS §4.8).
+    fn seen_through(&self, class: ClassId, args: &Arc<[Ty]>) -> Arc<[Ty]> {
+        let params = self.decl(class).params.len();
+        if params == 0 {
+            return args.clone();
+        }
+        let bounds = self.class_bounds(class).iter();
+        let bound = |it: &Vec<Ty>| it.first().unwrap_or(&self.object).clone();
+        if args.is_empty() {
+            return bounds.map(|it| self.erased(&bound(it))).collect();
+        }
+        if !args.contains(&Ty::Any) {
+            return args.clone();
+        }
+        // The capture of `?` has the bound that the class declares (JLS §5.1.10); one that names a parameter names a `?`.
+        let own = vec![Ty::Any; params];
+        let captured = |it: &Vec<Ty>| Ty::Extends(Arc::new(bound(it).with_args(class, &own)));
+        let pairs = args.iter().zip(bounds);
+        pairs
+            .map(|(arg, it)| match arg {
+                Ty::Any => captured(it),
+                _ => arg.clone(),
+            })
+            .collect()
+    }
+
+    /// Whether the members of `Ty::Class(class, args)` lose every type argument (JLS §4.8).
+    fn is_raw(&self, class: ClassId, args: &[Ty]) -> bool {
+        args.is_empty() && !self.decl(class).params.is_empty()
+    }
+
+    /// The field `name` of the class (JLS §8.3), its own first, then those it inherits.
+    pub(super) fn field(&self, class: ClassId, args: &Arc<[Ty]>, name: &str) -> Option<FieldFound> {
+        let ancestry = self.ancestry(class);
+        for (id, its) in &ancestry.all {
+            let mut fields = self.decl(*id).fields.iter();
+            let Some(index) = fields.position(|it| it.name.as_ref() == name) else {
+                continue;
+            };
+            if *id != class && self.decl(*id).fields[index].mods.has(Mods::PRIVATE) {
+                continue;
+            }
+            let ty = self.field_types(*id).get(index)?;
+            let seen = self.seen_through(class, args);
+            let ty = ty.with_args(*id, its).with_args(class, &seen);
+            return Some(FieldFound {
+                ty,
+                sure: *id == class || ancestry.outside.is_empty(),
+            });
+        }
+        None
+    }
+
+    /// The type of a value whose declared type is a wildcard: capture, then its upper bound (JLS §5.1.10, §4.10.5).
+    pub(super) fn opened(&self, ty: Ty) -> Ty {
+        match ty {
+            Ty::Extends(it) => self.opened((*it).clone()),
+            Ty::Super(_) | Ty::Any => self.object.clone(),
+            it => it,
+        }
+    }
+
+    /// The classes of the project among the types and their arguments, as what an unread member of them may give. None: a
+    /// library cannot name a class of the project.
+    pub(super) fn near(&self, types: &[Ty]) -> Ty {
+        let mut found = Vec::new();
+        for it in types {
+            self.gather(it, &mut found);
+        }
+        Ty::Near(found.into())
+    }
+
+    fn gather(&self, ty: &Ty, into: &mut Vec<Ty>) {
+        match ty {
+            Ty::Class(id, _) if self.is_project(*id) => {
+                // `class A extends Base<A>` comes back to itself.
+                if into.len() == NEAREST || into.contains(ty) {
+                    return;
+                }
+                into.push(ty.clone());
+                for it in &self.ancestry(*id).outside {
+                    self.gather(it, into);
+                }
+            }
+            _ => ty.parts().iter().for_each(|it| self.gather(it, into)),
+        }
+    }
+
+    /// Every method `name` of a type, without those that another one overrides.
+    pub(super) fn methods(&self, on: &Ty, asked: Asked) -> Candidates {
+        match on {
+            Ty::Class(id, args) => self.class_methods(*id, args, asked),
+            Ty::Var(var) => self.of_all(self.var_bounds(*var), asked),
+            Ty::All(list) => self.of_all(list, asked),
+            Ty::Extends(it) => self.methods(it, asked),
+            Ty::Array(_) => {
+                let mut found = self.methods(&self.object, asked);
+                // JLS §10.7: `clone` of an array returns its own type.
+                if asked.name == "clone" {
+                    for it in &mut found.list {
+                        it.result = on.clone();
+                    }
+                }
+                found
+            }
+            _ => Candidates {
+                list: Vec::new(),
+                open: true,
+            },
+        }
+    }
+
+    fn of_all(&self, list: &[Ty], asked: Asked) -> Candidates {
+        let mut found = Candidates::default();
+        for it in list {
+            let more = self.methods(it, asked);
+            found.open |= more.open;
+            for it in more.list {
+                if !found.list.iter().any(|other| self.overrides(other, &it)) {
+                    found.list.push(it);
+                }
+            }
+        }
+        found
+    }
+
+    fn class_methods(&self, class: ClassId, args: &Arc<[Ty]>, asked: Asked) -> Candidates {
+        let ancestry = self.ancestry(class);
+        let of_class_alone = asked.name == CONSTRUCTOR;
+        let mut found = Candidates {
+            list: Vec::new(),
+            open: !of_class_alone && !ancestry.outside.is_empty()
+                || self.decl(class).mods.has(Mods::BROKEN),
+        };
+        let mut seen: Option<Arc<[Ty]>> = None;
+        let is_raw = self.is_raw(class, args);
+        for (id, its) in &ancestry.all {
+            if of_class_alone && *id != class {
+                break;
+            }
+            for (index, method) in self.decl(*id).methods.iter().enumerate() {
+                if method.name.as_ref() != asked.name || !self.can_use(*id, index, (class, asked)) {
+                    continue;
+                }
+                let seen = seen.get_or_insert_with(|| self.seen_through(class, args));
+                let Some(mut it) = self.candidate(*id, index, (its, class, seen)) else {
+                    continue;
+                };
+                if (is_raw || self.is_raw(*id, its)) && !method.mods.has(Mods::STATIC) {
+                    it.params.iter_mut().for_each(|it| *it = self.erased(it));
+                    it.result = self.erased(&it.result);
+                    it.bounds.clear();
+                }
+                if !found.list.iter().any(|other| self.overrides(other, &it)) {
+                    found.list.push(it);
+                }
+            }
+        }
+        found
+    }
+
+    fn candidate(
+        &self,
+        id: ClassId,
+        index: usize,
+        (its, class, seen): (&Arc<[Ty]>, ClassId, &Arc<[Ty]>),
+    ) -> Option<Candidate> {
+        let signature = self.signatures(id).get(index)?;
+        let its = self.seen_through(id, its);
+        let through = |it: &Ty| it.with_args(id, &its).with_args(class, seen);
+        let bounds = signature.bounds.iter();
+        Some(Candidate {
+            id: MethodId {
+                class: id,
+                index: index as u32,
+            },
+            params: signature.params.iter().map(through).collect(),
+            result: through(&signature.result),
+            bounds: bounds.map(|it| it.iter().map(through).collect()).collect(),
+            varargs: self.decl(id).methods[index].mods.has(Mods::VARARGS),
+        })
+    }
+
+    /// Whether the method is a member of `class` that the asking place can reach (JLS §6.6, §8.4.8).
+    fn can_use(&self, id: ClassId, index: usize, (class, asked): (ClassId, Asked)) -> bool {
+        let mods = self.decl(id).methods[index].mods;
+        if mods.has(Mods::PRIVATE) {
+            // A private member is not inherited, and the whole top level class can reach it.
+            return id == class && self.outermost(id) == self.outermost(asked.from);
+        }
+        if id != class && mods.has(Mods::STATIC) && self.is_interface(id) {
+            return false;
+        }
+        mods.has(Mods::PUBLIC.with(Mods::PROTECTED)) || self.package(id) == self.package(asked.from)
+    }
+
+    /// Whether `a`, found first, overrides or hides `b` (JLS §8.4.2, §8.4.8.1).
+    fn overrides(&self, a: &Candidate, b: &Candidate) -> bool {
+        if a.params.len() != b.params.len() || a.id.class == b.id.class {
+            return false;
+        }
+        let pairs = a.params.iter().zip(&b.params);
+        let mut pairs = pairs.map(|(x, y)| (x, y.map(&|it| renamed(it, b.id, a.id))));
+        pairs.all(|(x, y)| *x == y || self.erases_to(x, &y))
+    }
+
+    /// Whether two parameter types have one erasure (JLS §4.6).
+    pub(super) fn erases_to(&self, a: &Ty, b: &Ty) -> bool {
+        match (self.erased(a), self.erased(b)) {
+            (Ty::Class(a, _), Ty::Class(b, _)) => self.is_same(a, b),
+            (Ty::Array(a), Ty::Array(b)) => self.erases_to(&a, &b),
+            (a, b) => a.is_known() && a == b,
+        }
+    }
+
+    /// The erasure of a type (JLS §4.6).
+    pub(super) fn erased(&self, ty: &Ty) -> Ty {
+        match ty {
+            Ty::Class(id, _) => Ty::plain(*id),
+            Ty::Var(var) => self
+                .var_bounds(*var)
+                .first()
+                .map_or_else(|| self.object.clone(), |it| self.erased(it)),
+            Ty::All(list) => list.first().map_or(Ty::Unknown, |it| self.erased(it)),
+            Ty::Extends(it) => self.erased(it),
+            Ty::Any | Ty::Super(_) => self.object.clone(),
+            Ty::Array(it) => Ty::array_of(self.erased(it)),
+            _ => ty.clone(),
+        }
+    }
+}
+
+/// The variables of one method read as those of the other, at the same positions.
+fn renamed(ty: &Ty, from: MethodId, to: MethodId) -> Option<Ty> {
+    match ty {
+        Ty::Var(var) if var.class == from.class && var.method == Some(from.index) => {
+            let mut var = *var;
+            (var.class, var.method) = (to.class, Some(to.index));
+            Some(Ty::Var(var))
+        }
+        _ => None,
+    }
+}

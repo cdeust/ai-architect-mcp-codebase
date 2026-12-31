@@ -140,6 +140,7 @@ fn emit_def(
     let seq = ctx.next_seq();
     let base_qn = spec.conventions.def_qn(scope, &name, seq);
     let qn = ctx.dedup(base_qn, start_line);
+    ctx.note_java_declaration(node, &qn);
 
     let mut props = spec.conventions.function_props(ctx.source, node);
     if !decorators.is_empty() {
@@ -265,6 +266,7 @@ fn emit_class(spec: &LangSpec, ctx: &mut WalkCtx, node: Node, scope: &str, label
     // (Go/Python/Java) keep the label `class_like_label` already chose.
     let label = spec.conventions.refine_class_label(ctx.source, node, label);
     let qn = qual(scope, &name);
+    ctx.note_java_declaration(node, &qn);
     let mut inheritance = spec.conventions.class_inheritance(ctx.source, spec, node);
     if spec.language == crate::parser::Language::Java {
         if let Some(owner) = super::java_static::type_key(&mut ctx.java_static, ctx.source, node) {
@@ -296,6 +298,9 @@ fn emit_class(spec: &LangSpec, ctx: &mut WalkCtx, node: Node, scope: &str, label
     }
     if let Some(body) = class_body_of(spec, node) {
         walk_defs(spec, ctx, body, &qn, Some(&qn));
+        if spec.language == crate::parser::Language::Java {
+            super::java_initializers::walk(spec, ctx, body, &qn);
+        }
     }
 }
 

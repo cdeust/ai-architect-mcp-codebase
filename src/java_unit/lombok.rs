@@ -1,0 +1,334 @@
+//! The members that Lombok writes, from the annotations that the source shows. Lombok is a compiler plugin: a program
+//! calls `getName()` where no source declares it, and the type of that call decides the next one. Each such member is
+//! marked as generated, so that no answer ever gives it a source.
+//! source: projectlombok.org/features, read as of Lombok 1.18 (GetterSetter, Constructor, Data, Value, Builder, With,
+//! Log, Accessors, EqualsAndHashCode, ToString, Delegate).
+use super::generated::{constructor, method};
+use super::lower::{child, children, fields, Lower};
+use super::{Field, Method, Mods, Name, Prim, TypeId, TypeKind, TypeRef, CONSTRUCTOR};
+use tree_sitter::Node;
+
+/// The annotations of Lombok on one declaration, each with the text of its arguments.
+#[derive(Debug, Default, Clone)]
+pub(super) struct Annotations(Vec<(String, String)>);
+
+impl Annotations {
+    pub(super) fn has(&self, name: &str) -> bool {
+        self.get(name).is_some()
+    }
+
+    pub(super) fn get(&self, name: &str) -> Option<&str> {
+        let found = self.0.iter().find(|it| it.0 == name)?;
+        Some(&found.1)
+    }
+
+    fn any(&self, names: &[&str]) -> bool {
+        names.iter().any(|it| self.has(it))
+    }
+
+    /// `name = "value"` among the arguments of `annotation`.
+    pub(super) fn text(&self, annotation: &str, name: &str) -> Option<&str> {
+        let (_, rest) = self.get(annotation)?.split_once(name)?;
+        let rest = rest.trim_start().strip_prefix('=')?;
+        rest.trim_start().strip_prefix('"')?.split('"').next()
+    }
+
+    pub(super) fn is_set(&self, annotation: &str, name: &str) -> bool {
+        self.get(annotation).is_some_and(|args| {
+            let rest = args.split_once(name).map(|it| it.1.trim_start());
+            let value = rest.and_then(|it| it.strip_prefix('='));
+            value.is_some_and(|it| it.trim_start().starts_with("true"))
+        })
+    }
+
+    fn refuses(&self, annotation: &str) -> bool {
+        self.get(annotation).is_some_and(|it| it.contains("NONE"))
+    }
+}
+
+/// One instance or static field as Lombok reads it.
+pub(super) struct Read {
+    pub(super) name: Name,
+    pub(super) ty: TypeRef,
+    pub(super) marks: Annotations,
+    pub(super) is_static: bool,
+    is_final: bool,
+    has_value: bool,
+}
+
+/// Adds to the type `id`, which `node` declares, the members that its annotations write.
+pub(super) fn apply(lower: &mut Lower, id: TypeId, node: Node) {
+    let uses = |path: &str| path == "lombok" || path.starts_with("lombok.");
+    if !lower.unit.imports.iter().any(|it| uses(&it.path)) {
+        return;
+    }
+    let marks = lower.annotations(node);
+    let read = lower.read_fields(node);
+    if read.iter().any(|it| it.marks.has("Delegate")) {
+        let mods = &mut lower.unit.types[id as usize].mods;
+        *mods = mods.with(Mods::BROKEN);
+    }
+    if lower.unit.types[id as usize].kind != TypeKind::Record {
+        accessors(lower, id, &marks, &read);
+        constructors(lower, id, &marks, &read);
+    }
+    object_methods(lower, id, &marks);
+    logger(lower, id, &marks);
+    super::lombok_builder::apply(lower, id, (&marks, &read), node);
+}
+
+impl Lower<'_> {
+    pub(super) fn annotations(&self, node: Node) -> Annotations {
+        let list = child(node, "modifiers").map_or_else(Vec::new, children);
+        let mut found = Vec::new();
+        for it in list {
+            let name = self.field_text(it, "name");
+            if let Some(name) = self.lombok_name(&name) {
+                found.push((name, self.field_text(it, "arguments").into()));
+            }
+        }
+        Annotations(found)
+    }
+
+    /// The simple name of an annotation that this file takes from Lombok.
+    fn lombok_name(&self, written: &str) -> Option<String> {
+        let simple = written.rsplit('.').next().unwrap_or(written);
+        let imported = self.unit.imports.iter().any(|it| {
+            let from = it.path.as_ref();
+            let package = if it.on_demand {
+                Some(from)
+            } else {
+                let first = written.split('.').next();
+                from.rsplit_once('.')
+                    .filter(|it| Some(it.1) == first)
+                    .map(|it| it.0)
+            };
+            package.is_some_and(|it| it == "lombok" || it.starts_with("lombok."))
+        });
+        (imported || written.starts_with("lombok.")).then(|| simple.to_owned())
+    }
+
+    fn read_fields(&self, node: Node) -> Vec<Read> {
+        let Some(body) = node.child_by_field_name("body") else {
+            return Vec::new();
+        };
+        let mut members = children(body);
+        if let Some(more) = child(body, "enum_body_declarations") {
+            members.extend(children(more));
+        }
+        let mut found = Vec::new();
+        for it in members {
+            if it.kind() != "field_declaration" {
+                continue;
+            }
+            let marks = self.annotations(it);
+            let mods = child(it, "modifiers");
+            let has = |word| mods.is_some_and(|it| child(it, word).is_some());
+            let ty = it.child_by_field_name("type");
+            let ty = ty.map_or(TypeRef::Inferred, |it| self.type_ref(it));
+            for variable in fields(it, "declarator") {
+                found.push(Read {
+                    name: self.field_text(variable, "name"),
+                    ty: ty.clone(),
+                    marks: marks.clone(),
+                    is_static: has("static"),
+                    is_final: has("final"),
+                    has_value: variable.child_by_field_name("value").is_some(),
+                });
+            }
+        }
+        found
+    }
+
+    /// Adds `method` unless the source declares one of that name (GetterSetter: "no method is generated if any method
+    /// already exists with the same name, case insensitive").
+    pub(super) fn add_generated(&mut self, id: TypeId, method: Method) {
+        let methods = &mut self.unit.types[id as usize].methods;
+        let written = |it: &Method| {
+            it.name.eq_ignore_ascii_case(&method.name) && !it.mods.has(Mods::GENERATED)
+        };
+        if !methods.iter().any(written) {
+            methods.push(method);
+        }
+    }
+
+    /// The type `id` with its own parameters as arguments.
+    pub(super) fn own_type(&self, id: TypeId) -> TypeRef {
+        let decl = &self.unit.types[id as usize];
+        let args = decl.params.iter().map(|it| TypeRef::named(&it.name));
+        TypeRef::Named(vec![(decl.name.clone(), args.collect())])
+    }
+}
+
+fn accessors(lower: &mut Lower, id: TypeId, marks: &Annotations, read: &[Read]) {
+    let own = lower.own_type(id);
+    let all_get = marks.any(&["Getter", "Data", "Value"]) && !marks.refuses("Getter");
+    let all_set = marks.any(&["Setter", "Data"]) && !marks.refuses("Setter");
+    let all_final = marks.has("Value") || marks.is_set("FieldDefaults", "makeFinal");
+    for it in read {
+        let level = |name| {
+            if it.marks.has("Accessors") {
+                it.marks.is_set("Accessors", name)
+            } else {
+                marks.is_set("Accessors", name)
+            }
+        };
+        let (fluent, chain) = (level("fluent"), level("chain"));
+        let on_type = !it.is_static && !it.name.starts_with('$');
+        if (it.marks.has("Getter") || all_get && on_type) && !it.marks.refuses("Getter") {
+            let name = getter(it, fluent);
+            let mut found = method(&name, Vec::new(), it.ty.clone());
+            found.mods = found.mods.when(it.is_static, Mods::STATIC);
+            lower.add_generated(id, found);
+        }
+        let settable = !it.is_final && !all_final;
+        if (it.marks.has("Setter") || all_set && on_type) && settable && !it.marks.refuses("Setter")
+        {
+            let result = if chain || fluent {
+                own.clone()
+            } else {
+                TypeRef::Prim(Prim::Void)
+            };
+            let name = prefixed("set", it, fluent);
+            let mut found = method(&name, vec![(it.name.clone(), it.ty.clone())], result);
+            found.mods = found.mods.when(it.is_static, Mods::STATIC);
+            lower.add_generated(id, found);
+        }
+        if (it.marks.has("With") || marks.has("With")) && on_type {
+            let name = prefixed("with", it, false);
+            let param = vec![(it.name.clone(), it.ty.clone())];
+            lower.add_generated(id, method(&name, param, own.clone()));
+        }
+    }
+}
+
+fn is_boolean(it: &Read) -> bool {
+    it.ty == TypeRef::Prim(Prim::Boolean)
+}
+
+/// The name of a field without the `is` of a boolean one, and with a first capital.
+fn capitalized(it: &Read) -> String {
+    let name: &str = &it.name;
+    let bare = name.strip_prefix("is").filter(|rest| {
+        is_boolean(it)
+            && rest
+                .chars()
+                .next()
+                .is_some_and(|first| !first.is_lowercase())
+    });
+    let mut letters = bare.unwrap_or(name).chars();
+    letters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().collect::<String>() + letters.as_str()
+    })
+}
+
+fn getter(it: &Read, fluent: bool) -> String {
+    prefixed(if is_boolean(it) { "is" } else { "get" }, it, fluent)
+}
+
+fn prefixed(prefix: &str, it: &Read, fluent: bool) -> String {
+    if fluent {
+        it.name.to_string()
+    } else {
+        prefix.to_owned() + &capitalized(it)
+    }
+}
+
+fn constructors(lower: &mut Lower, id: TypeId, marks: &Annotations, read: &[Read]) {
+    let written = lower.unit.types[id as usize]
+        .methods
+        .iter()
+        .any(|it| it.name.as_ref() == CONSTRUCTOR);
+    let asked = [
+        "NoArgsConstructor",
+        "AllArgsConstructor",
+        "RequiredArgsConstructor",
+    ];
+    let all_final = marks.has("Value") || marks.is_set("FieldDefaults", "makeFinal");
+    let instance = || read.iter().filter(|it| !it.is_static);
+    let all = || instance().filter(|it| !((it.is_final || all_final) && it.has_value));
+    let needed =
+        |it: &&Read| !it.has_value && (it.is_final || all_final || it.marks.has("NonNull"));
+    let implicit = !written && !marks.any(&asked);
+    let choices = [
+        (asked[0], false, Vec::new()),
+        (
+            asked[1],
+            implicit && marks.any(&["Value", "Builder", "SuperBuilder"]),
+            all().collect::<Vec<_>>(),
+        ),
+        (
+            asked[2],
+            implicit && marks.has("Data") && !marks.any(&["Value", "Builder", "SuperBuilder"]),
+            instance().filter(needed).collect(),
+        ),
+    ];
+    for (name, implied, params) in choices {
+        if !marks.has(name) && !implied {
+            continue;
+        }
+        let params: Vec<_> = params
+            .into_iter()
+            .map(|it| (it.name.clone(), it.ty.clone()))
+            .collect();
+        let named = marks.text(name, "staticName");
+        let named = named.or_else(|| marks.text("Data", "staticConstructor").filter(|_| implied));
+        if let Some(factory) = named {
+            let own = lower.own_type(id);
+            let mut found = method(factory, params.clone(), own);
+            found.mods = found.mods.with(Mods::STATIC);
+            found.type_params = lower.unit.types[id as usize].params.clone();
+            lower.add_generated(id, found);
+        }
+        lower.unit.types[id as usize]
+            .methods
+            .push(constructor(params));
+    }
+}
+
+fn object_methods(lower: &mut Lower, id: TypeId, marks: &Annotations) {
+    let object = || vec![("o".into(), TypeRef::qualified("java.lang.Object"))];
+    let boolean = || TypeRef::Prim(Prim::Boolean);
+    if marks.any(&["Data", "Value", "EqualsAndHashCode"]) {
+        lower.add_generated(id, method("equals", object(), boolean()));
+        lower.add_generated(id, method("canEqual", object(), boolean()));
+        let int = TypeRef::Prim(Prim::Int);
+        lower.add_generated(id, method("hashCode", Vec::new(), int));
+    }
+    if marks.any(&["Data", "Value", "ToString"]) {
+        let string = TypeRef::qualified("java.lang.String");
+        lower.add_generated(id, method("toString", Vec::new(), string));
+    }
+}
+
+/// Log: the static field `log` and its type, one for each annotation.
+const LOGGERS: [(&str, &str); 8] = [
+    ("Slf4j", "org.slf4j.Logger"),
+    ("XSlf4j", "org.slf4j.ext.XLogger"),
+    ("Log4j", "org.apache.log4j.Logger"),
+    ("Log4j2", "org.apache.logging.log4j.Logger"),
+    ("CommonsLog", "org.apache.commons.logging.Log"),
+    ("Log", "java.util.logging.Logger"),
+    ("JBossLog", "org.jboss.logging.Logger"),
+    ("Flogger", "com.google.common.flogger.FluentLogger"),
+];
+
+fn logger(lower: &mut Lower, id: TypeId, marks: &Annotations) {
+    let Some((_, ty)) = LOGGERS.iter().find(|it| marks.has(it.0)) else {
+        return;
+    };
+    let fields = &mut lower.unit.types[id as usize].fields;
+    let name = if marks.has("Flogger") {
+        "logger"
+    } else {
+        "log"
+    };
+    if !fields.iter().any(|it| it.name.as_ref() == name) {
+        fields.push(Field {
+            name: name.into(),
+            ty: TypeRef::qualified(ty),
+            mods: Mods::PRIVATE.with(Mods::STATIC).with(Mods::GENERATED),
+            init: None,
+        });
+    }
+}

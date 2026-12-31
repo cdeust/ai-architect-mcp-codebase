@@ -189,7 +189,12 @@ pub(super) fn index_single_file(
         None => return ParseOutcome::Indexed,
     };
     // source: H2 fix — per-file parse cap, 1 MB is sufficient for all real code.
-    let source = match source_text::read(abs_path) {
+    let read = if lang == Language::Java {
+        source_text::read_mended(abs_path)
+    } else {
+        source_text::read(abs_path)
+    };
+    let source = match read {
         SourceText::Text(text) => text,
         SourceText::Oversized(size) => return ParseOutcome::Skipped(source_text::oversized(size)),
         SourceText::Unreadable(why) => return ParseOutcome::Skipped(why),
@@ -222,8 +227,15 @@ pub(super) fn index_single_file(
         parsed,
         ts_module_imports,
         value_reads,
+        java_unit,
     } = indexed;
     batch.push_value_reads(rel_path, value_reads);
+    if let Some(unit) = java_unit {
+        match crate::java_unit::pack(&unit) {
+            Ok(packed) => batch.push_java_unit(rel_path, packed),
+            Err(error) => return ParseOutcome::Skipped(error),
+        }
+    }
     if let Some(imports) = ts_module_imports {
         batch.push_ts_module_imports(rel_path, imports);
     }

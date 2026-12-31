@@ -152,7 +152,8 @@ impl LanguageConventions for JavaDeclarativeConventions {
     }
 
     fn call_callee(&self, source: &str, call_node: Node) -> Option<String> {
-        JAVA_DECLARATIVE_CONVENTIONS.call_callee(source, call_node)
+        super::java_callee::callee(source, call_node)
+            .or_else(|| JAVA_DECLARATIVE_CONVENTIONS.call_callee(source, call_node))
     }
 
     fn call_entry(
@@ -194,7 +195,14 @@ static JAVA_DECLARATIVE_CONVENTIONS_WRAPPER: JavaDeclarativeConventions =
 pub(crate) static JAVA_SPEC: LangSpec = LangSpec {
     language: Language::Java,
     skip_node_kinds: &["package_declaration"],
-    function_node_kinds: &["method_declaration", "constructor_declaration"],
+    // The compact constructor of a record (JLS §8.10.4.2) and the element of an annotation (JLS §9.6.1) are called as the
+    // others are.
+    function_node_kinds: &[
+        "method_declaration",
+        "constructor_declaration",
+        "compact_constructor_declaration",
+        "annotation_type_element_declaration",
+    ],
     method_node_kinds: &[],
     class_node_kinds: &["class_declaration", "record_declaration"],
     interface_node_kinds: &["interface_declaration", "annotation_type_declaration"],
@@ -220,7 +228,15 @@ pub(crate) static JAVA_SPEC: LangSpec = LangSpec {
     variable_declarator_kind: Some("variable_declarator"),
     import_node_kinds: &["import_declaration"],
     import_spec_kinds: &[],
-    call_node_kinds: &["method_invocation", "object_creation_expression"],
+    // A constructor is called by `new`, by `this(..)` and `super(..)`, and by each enum constant (JLS §8.8, §8.9.1); a
+    // method reference names a method that its receiver calls (JLS §15.13): see `java_callee` (ADR-0067).
+    call_node_kinds: &[
+        "method_invocation",
+        "object_creation_expression",
+        "explicit_constructor_invocation",
+        "method_reference",
+        "enum_constant",
+    ],
     // Not adopted (issue #92): `new T()` is already an `object_creation_expression`
     // CallSite the resolver turns into a Uses edge.
     type_construction_kinds: &[],

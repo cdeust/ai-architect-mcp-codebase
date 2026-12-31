@@ -1,0 +1,166 @@
+//! The supertypes of a class (JLS §8.1.4, §8.1.5, §9.1.3).
+use super::names::At;
+use super::types::{ClassId, Ty};
+use super::world::{Ancestry, World};
+use crate::java_unit::TypeKind;
+use std::sync::Arc;
+
+/// A policy value: the nesting of names and supertypes past which a class is read as one of unknown supertypes, so that a
+/// cycle, which no compiler accepts, ends.
+const DEEPEST: usize = 64;
+
+/// Computes the ancestry of a class of the project, and first those of its supertypes. Sequential: the resolution of the
+/// name of a supertype may read the ancestry of an enclosing class.
+pub(super) fn fill(world: &World, class: ClassId) {
+    let mut open = Vec::new();
+    of(world, class, &mut open);
+}
+
+impl World<'_> {
+    pub(super) fn ancestry(&self, class: ClassId) -> &Ancestry {
+        const NONE: Ancestry = Ancestry {
+            all: Vec::new(),
+            outside: Vec::new(),
+        };
+        static EMPTY: Ancestry = NONE;
+        if let Some(found) = self.facts[class.0 as usize].ancestry.get() {
+            return found;
+        }
+        if self.is_project(class) {
+            // Asked while it is computed: a cycle, or the name of a supertype of an enclosing class.
+            return &EMPTY;
+        }
+        of(self, class, &mut Vec::new());
+        self.facts[class.0 as usize]
+            .ancestry
+            .get()
+            .unwrap_or(&EMPTY)
+    }
+
+    /// The arguments with which `class` is a `target`, in the variables of `class`.
+    pub(super) fn ancestor(&self, class: ClassId, target: ClassId) -> Option<&Arc<[Ty]>> {
+        let all = self.ancestry(class).all.iter();
+        let mut found = all.filter(|it| self.is_same(it.0, target));
+        found.next().map(|it| &it.1)
+    }
+
+    /// The arguments with which a type is a `target`; empty when they are erased.
+    pub(super) fn as_super(&self, ty: &Ty, target: ClassId) -> Option<Vec<Ty>> {
+        match ty {
+            Ty::Class(id, args) => {
+                let with = self.ancestor(*id, target)?;
+                if args.is_empty() && !self.decl(*id).params.is_empty() {
+                    return Some(Vec::new());
+                }
+                Some(with.iter().map(|it| it.with_args(*id, args)).collect())
+            }
+            Ty::Var(var) => {
+                let mut bounds = self.var_bounds(*var).iter();
+                bounds.find_map(|it| self.as_super(it, target))
+            }
+            Ty::All(list) => list.iter().find_map(|it| self.as_super(it, target)),
+            Ty::Extends(it) => self.as_super(it, target),
+            _ => None,
+        }
+    }
+
+    /// The superclass of a class, as it is written.
+    pub(super) fn superclass(&self, class: ClassId) -> Ty {
+        let mut supers = self.direct(class).into_iter();
+        let is_class = |it: &Ty| !matches!(it, Ty::Class(id, _) if self.is_interface(*id));
+        supers.find(is_class).unwrap_or_else(|| self.object.clone())
+    }
+
+    /// The direct supertypes, superclass first.
+    pub(super) fn direct(&self, class: ClassId) -> Vec<Ty> {
+        let decl = self.decl(class);
+        let at = At {
+            file: self.file(class),
+            class: self.parent(class),
+            method: decl.within,
+            header_of: Some(class),
+        };
+        let written = decl.extends.iter().chain(&decl.implements);
+        let mut found: Vec<Ty> = written.map(|it| self.resolve(it, &at)).collect();
+        match decl.kind {
+            TypeKind::Enum => {
+                let own = Arc::new([Ty::plain(class)]);
+                if let Some(base) = self.find("java.lang.Enum", 0) {
+                    found.insert(0, Ty::Class(base, own));
+                }
+            }
+            TypeKind::Record => found.insert(0, self.named("java.lang.Record")),
+            TypeKind::Annotation => found.push(self.named("java.lang.annotation.Annotation")),
+            _ => {}
+        }
+        found
+    }
+}
+
+fn of(world: &World, class: ClassId, open: &mut Vec<ClassId>) {
+    let slot = &world.facts[class.0 as usize].ancestry;
+    if slot.get().is_some() || open.contains(&class) || open.len() > DEEPEST {
+        return;
+    }
+    open.push(class);
+    // The supertypes of the enclosing classes come first: a member type that they inherit may be named here.
+    if let Some(parent) = world.parent(class) {
+        of(world, parent, open);
+    }
+    let direct = world.direct(class);
+    for it in &direct {
+        if let Ty::Class(id, _) = it {
+            of(world, *id, open);
+        }
+    }
+    open.pop();
+    let _ = slot.set(merge(world, class, &direct));
+}
+
+fn merge(world: &World, class: ClassId, direct: &[Ty]) -> Ancestry {
+    let Ty::Class(_, own) = world.this_type(class) else {
+        return Ancestry::default();
+    };
+    let mut found = Ancestry {
+        all: vec![(class, own)],
+        outside: Vec::new(),
+    };
+    let mut interfaces = Vec::new();
+    for it in direct {
+        let Ty::Class(id, args) = it else {
+            found.outside.push(it.clone());
+            continue;
+        };
+        let above = world.facts[id.0 as usize].ancestry.get();
+        let Some(above) = above else {
+            found.outside.push(Ty::Unknown);
+            continue;
+        };
+        let raw = args.is_empty() && !world.decl(*id).params.is_empty();
+        for (ancestor, its) in &above.all {
+            let its: Arc<[Ty]> = if raw {
+                Arc::new([])
+            } else {
+                its.iter().map(|it| it.with_args(*id, args)).collect()
+            };
+            let list = if world.is_interface(*ancestor) {
+                &mut interfaces
+            } else {
+                &mut found.all
+            };
+            list.push((*ancestor, its));
+        }
+        found.outside.extend(above.outside.iter().cloned());
+    }
+    found.all.append(&mut interfaces);
+    if let Ty::Class(object, none) = &world.object {
+        // Object comes last: an interface declares its public members again (JLS §9.2).
+        found.all.retain(|it| it.0 != *object || class == *object);
+        if class != *object {
+            found.all.push((*object, none.clone()));
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    found.all.retain(|it| seen.insert(it.0));
+    found
+}

@@ -30,6 +30,7 @@ mod defs;
 mod embedded;
 mod http_contract;
 mod imports;
+mod java_initializers;
 mod java_static;
 mod objc;
 mod rust;
@@ -96,6 +97,8 @@ pub(crate) struct WalkCtx<'a> {
     /// Java package, import and body facts scoped to this tree.
     java_static: java_static::JavaStaticProofs,
     http_contracts: http_contract::HttpContracts,
+    /// The ids given to the declarations and the call sites of a Java file that is being indexed.
+    java_ids: Option<crate::java_unit::GraphIds>,
 }
 
 impl<'a> WalkCtx<'a> {
@@ -121,6 +124,7 @@ impl<'a> WalkCtx<'a> {
             rust: None,
             java_static: java_static::JavaStaticProofs::default(),
             http_contracts: http_contract::HttpContracts::default(),
+            java_ids: None,
         }
     }
 }
@@ -129,6 +133,20 @@ impl WalkCtx<'_> {
     pub(super) fn next_seq(&mut self) -> u64 {
         self.next_seq += 1;
         self.next_seq
+    }
+
+    /// Notes the id of a declaration of a Java file that is being indexed.
+    pub(super) fn note_java_declaration(&mut self, node: Node, qn: &str) {
+        if let Some(ids) = &mut self.java_ids {
+            ids.declarations.insert(node.id(), qn.into());
+        }
+    }
+
+    /// Notes the number of a call site of a Java file that is being indexed.
+    pub(super) fn note_java_site(&mut self, node: Node, seq: u64) {
+        if let Some(ids) = &mut self.java_ids {
+            ids.sites.insert(node.id(), seq as u32);
+        }
     }
 
     /// Returns a unique QN: the input if unseen, else `qn@{start_line}` so every
@@ -228,6 +246,8 @@ fn parse_with_spec_mode(
     let mut ctx = WalkCtx::new(source, file_path, gates, HashMap::new());
     let rust = |_| RustFile::of(source, tree.root_node());
     ctx.rust = spec.rust_family.map(rust);
+    let is_java = matches!(mode, ParseMode::Index) && spec.language == Language::Java;
+    ctx.java_ids = is_java.then(Default::default);
     walk_defs(spec, &mut ctx, tree.root_node(), file_path, None);
     // Issue #353: a second walk only when the first found twins, so a file
     // without twins produces exactly the output it always did.
@@ -247,7 +267,9 @@ fn indexed_parse(
     mode: ParseMode,
 ) -> IndexedParse {
     let is_index = matches!(mode, ParseMode::Index);
+    let java_unit = ctx.java_ids.as_ref();
     IndexedParse {
+        java_unit: java_unit.map(|ids| crate::java_unit::lower(ctx.source, root, ids)),
         parsed: ParseResult {
             nodes: ctx.nodes,
             refs: ctx.refs,

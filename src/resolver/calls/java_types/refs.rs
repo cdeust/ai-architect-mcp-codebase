@@ -1,0 +1,239 @@
+//! Method references (JLS §15.13).
+use super::exprs::Head;
+use super::functions::Function;
+use super::members::{Asked, Candidates};
+use super::relate::{sure, Fit, Phase};
+use super::select::{Arg, Choice, Written};
+use super::types::Ty;
+use super::walk::{Target, Value, Walk};
+use crate::java_unit::{MethodRef, Mods, RefTarget, CONSTRUCTOR};
+
+/// The methods that a reference may mean, for the choice of the method that takes it.
+pub(super) struct RefShape {
+    /// How many arguments each one takes, a receiver included, and whether it takes more.
+    arities: Vec<(usize, bool)>,
+    /// The result, when only one method has the name (JLS §15.13.1: an exact reference).
+    exact: Option<Ty>,
+    /// Nothing is known of the methods.
+    open: bool,
+}
+
+impl RefShape {
+    pub(super) fn fits(&self, function: &Function) -> Fit {
+        if self.open {
+            return Fit::Maybe;
+        }
+        let count = function.params.len();
+        let mut arities = self.arities.iter();
+        let takes = arities.any(|(n, more)| *n == count || *more && count + 1 >= *n);
+        let gives = function.result.is_void() || !self.exact.as_ref().is_some_and(Ty::is_void);
+        sure(takes && gives)
+    }
+
+    pub(super) fn exact_result(&self) -> Option<Ty> {
+        self.exact.clone()
+    }
+}
+
+/// The receiver of a reference and the methods of its name there.
+struct Selected {
+    on: Value,
+    /// `Type::name`: an instance method takes its receiver as the first argument.
+    of_type: bool,
+    all: Candidates,
+}
+
+impl<'a> Walk<'_, 'a> {
+    fn selected(&mut self, it: &'a MethodRef, first: Option<&Ty>) -> Selected {
+        let (mut on, of_type) = match &it.on {
+            RefTarget::Type(ty) => (Value::of(self.world.resolve(ty, &self.at())), true),
+            RefTarget::Expr(id) => match self.head(*id) {
+                Head::Value(value) => (value, false),
+                Head::Type(ty) => (Value::of(ty), true),
+                Head::Package(name) => (Value::of(Ty::outside(&name)), true),
+            },
+        };
+        // JLS §15.13.1: a raw type takes the arguments of the first parameter.
+        if let (true, Ty::Class(id, args), Some(first)) = (of_type, &on.ty, first) {
+            if args.is_empty() && !self.world.decl(*id).params.is_empty() {
+                if let Some(args) = self.world.as_super(first, *id) {
+                    on.ty = Ty::Class(*id, args.into());
+                }
+            }
+        }
+        let asked = Asked {
+            name: &it.name,
+            from: self.class,
+        };
+        let all = self.world.methods(&on.ty, asked);
+        Selected { on, of_type, all }
+    }
+
+    pub(super) fn ref_shape(&mut self, it: &'a MethodRef) -> RefShape {
+        let found = self.selected(it, None);
+        if let (true, Ty::Array(_)) = (it.name.as_ref() == CONSTRUCTOR, &found.on.ty) {
+            return RefShape {
+                arities: vec![(1, false)],
+                exact: Some(found.on.ty),
+                open: false,
+            };
+        }
+        let is_new = it.name.as_ref() == CONSTRUCTOR;
+        let mut arities = Vec::new();
+        for one in &found.all.list {
+            let is_static = self.world.method(one.id).mods.has(Mods::STATIC);
+            let takes_receiver = found.of_type && !is_static && !is_new;
+            let count = one.params.len() + usize::from(takes_receiver);
+            arities.push((count, one.varargs));
+        }
+        if is_new && arities.is_empty() {
+            arities.push((0, false));
+        }
+        let exact = match found.all.list.as_slice() {
+            [one] if !one.varargs && one.bounds.is_empty() => Some(if is_new {
+                found.on.ty.clone()
+            } else {
+                one.result.clone()
+            }),
+            _ => None,
+        };
+        RefShape {
+            arities,
+            exact,
+            open: found.all.open,
+        }
+    }
+
+    /// Binds a reference under its function type, and gives the result of the method.
+    pub(super) fn method_ref(&mut self, it: &'a MethodRef, function: Option<&Function>) -> Value {
+        let first = function.and_then(|it| it.params.first());
+        let found = self.selected(it, first);
+        let is_new = it.name.as_ref() == CONSTRUCTOR;
+        if is_new && !matches!(found.on.ty, Ty::Class(..)) {
+            let (target, proved) = self.outside(&found.on.ty);
+            self.bind(it.site, target, proved);
+            return found.on;
+        }
+        if let (true, true, Ty::Class(id, _)) = (is_new, found.all.list.is_empty(), &found.on.ty) {
+            self.bind(it.site, self.class_target(*id), !found.all.open);
+            return found.on;
+        }
+        let Some((choice, skipped)) = self.choose_ref(&found, function, is_new) else {
+            let (target, proved) = if found.all.list.is_empty() {
+                self.outside(&found.on.ty)
+            } else {
+                (Target::Unknown, false)
+            };
+            self.bind(it.site, target, proved);
+            return Value::unknown();
+        };
+        let one = &found.all.list[choice.index];
+        let away = self.is_away(&found.all, self.unread(&found.on.ty).as_ref());
+        self.bind(
+            it.site,
+            self.target(one.id),
+            (choice.sure || away) && found.on.sure,
+        );
+        if is_new {
+            return self.new_type(&found);
+        }
+        let params = function.map_or(&[][..], |it| &it.params);
+        let given = params.get(skipped..).unwrap_or_default();
+        let mut open = self.open(one, &Written::default());
+        for (i, ty) in given.iter().enumerate() {
+            let param = open.param(i, choice.phase);
+            open.relation.converts(ty, &param, Phase::Loose);
+        }
+        let ty = self.world.opened(open.relation.concluded(&open.result));
+        Value {
+            ty: self.localized(ty),
+            sure: choice.sure && found.on.sure,
+            poly: false,
+        }
+    }
+
+    /// What an exact reference says of the parameters of a function whose types are still open (JLS §18.2.1).
+    pub(super) fn exact_params(&mut self, it: &'a MethodRef) -> Option<Vec<Ty>> {
+        let found = self.selected(it, None);
+        let [one] = found.all.list.as_slice() else {
+            return None;
+        };
+        if one.varargs || !one.bounds.is_empty() || found.all.open {
+            return None;
+        }
+        let is_static = self.world.method(one.id).mods.has(Mods::STATIC);
+        let is_new = it.name.as_ref() == CONSTRUCTOR;
+        let receiver = (found.of_type && !is_static && !is_new).then_some(found.on.ty);
+        Some(
+            receiver
+                .into_iter()
+                .chain(one.params.iter().cloned())
+                .collect(),
+        )
+    }
+
+    /// `ArrayList::new`: its missing type arguments are inferred from the target.
+    fn new_type(&self, found: &Selected) -> Value {
+        match &found.on.ty {
+            Ty::Class(id, args) if args.is_empty() => {
+                let count = self.world.decl(*id).params.len();
+                let args = vec![Ty::Free; count];
+                Value::of(Ty::Class(*id, args.into()))
+            }
+            _ => found.on.clone(),
+        }
+    }
+
+    /// The two searches of JLS §15.13.1; and how many parameters of the function are no arguments.
+    fn choose_ref(
+        &self,
+        found: &Selected,
+        function: Option<&Function>,
+        is_new: bool,
+    ) -> Option<(Choice, usize)> {
+        let all = &found.all;
+        let Some(function) = function else {
+            return (all.list.len() == 1).then_some((
+                Choice {
+                    index: 0,
+                    phase: Phase::Strict,
+                    sure: !all.open,
+                },
+                0,
+            ));
+        };
+        let values = |from: usize| -> Vec<Arg> {
+            let params = function.params.iter().skip(from);
+            params
+                .map(|it| Arg::Value(Value::of(it.clone()).doubted(function.sure)))
+                .collect()
+        };
+        let is_static = |it: &Choice| {
+            is_new
+                || self
+                    .world
+                    .method(all.list[it.index].id)
+                    .mods
+                    .has(Mods::STATIC)
+        };
+        let written = Written::default();
+        let whole = self.choose(all, &values(0), &written);
+        if !found.of_type || is_new {
+            return whole.map(|it| (it, 0));
+        }
+        let whole = whole.filter(is_static);
+        let rest = if function.params.is_empty() {
+            None
+        } else {
+            let found = self.choose(all, &values(1), &written);
+            found.filter(|it| !is_static(it))
+        };
+        match (whole, rest) {
+            (Some(it), None) => Some((it, 0)),
+            (None, Some(it)) => Some((it, 1)),
+            // A compiler refuses a reference that both searches answer: one of the two was not read in full.
+            (Some(it), Some(_)) => Some((Choice { sure: false, ..it }, 0)),
+            (None, None) => None,
+        }
+    }
+}

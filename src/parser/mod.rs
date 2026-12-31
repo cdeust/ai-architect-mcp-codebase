@@ -147,6 +147,8 @@ pub(crate) struct IndexedParse {
     pub(crate) ts_module_imports: Option<Vec<String>>,
     /// The names that the file reads as values (`value_reads`).
     pub(crate) value_reads: std::collections::BTreeSet<String>,
+    /// What the Java type resolver reads of a Java file (ADR-0067).
+    pub(crate) java_unit: Option<crate::java_unit::Unit>,
 }
 
 pub struct ExtractedNode {

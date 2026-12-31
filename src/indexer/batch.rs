@@ -41,6 +41,8 @@ pub(super) struct SymbolBatch {
     ts_module_imports: Vec<(String, Vec<String>)>,
     value_reads: Vec<(String, BTreeSet<String>)>,
     value_read_bytes: usize,
+    /// The file and the packed facts of each Java file (ADR-0067).
+    java_units: Vec<(String, Vec<u8>)>,
     pub(super) node_row_count: usize,
 }
 
@@ -58,6 +60,10 @@ impl SymbolBatch {
         let bytes = names.iter().map(|name| name.len() + BYTES_BESIDE_A_NAME);
         self.value_read_bytes += bytes.sum::<usize>();
         self.value_reads.push((rel.to_owned(), names));
+    }
+
+    pub(super) fn push_java_unit(&mut self, rel: &str, packed: Vec<u8>) {
+        self.java_units.push((rel.to_owned(), packed));
     }
 
     pub(super) fn reaches_flush_threshold(&self) -> bool {
@@ -94,6 +100,7 @@ impl SymbolBatch {
         store.write_value_reads(&self.value_reads)?;
         self.value_reads.clear();
         self.value_read_bytes = 0;
+        store.write_java_units(&mut self.java_units)?;
         self.node_row_count = 0;
         Ok(())
     }

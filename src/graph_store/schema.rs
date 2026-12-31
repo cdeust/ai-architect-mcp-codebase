@@ -216,6 +216,7 @@ pub const REL_TABLES: &[(&str, &str, &str)] = &[
     // A call naming a type (`Tier(1)`, a class instantiation) resolves to a
     // Struct; its symbol-level twin stays `Uses_*_Struct` (issue #356).
     ("Calls_CallSite_Struct", NODE_CALL_SITE, NODE_STRUCT),
+    (CALLS_CALLSITE_ENUM, NODE_CALL_SITE, NODE_ENUM),
     // Implements — source: stages/stage-3b.md §2, §3
     ("Implements_Struct_Trait", NODE_STRUCT, NODE_TRAIT),
     ("Implements_Enum_Trait", NODE_ENUM, NODE_TRAIT),
@@ -458,6 +459,9 @@ pub fn call_rel_table(caller_label: &str, target_label: &str) -> Option<String> 
         _ => None,
     }
 }
+
+/// The row of a site that builds an enum without written constructor: its constants (ADR-0067).
+pub(crate) const CALLS_CALLSITE_ENUM: &str = "Calls_CallSite_Enum";
 
 /// The per-site twin of a resolved call's `Calls_*` edge: the table holding
 /// one row from the `CallSite` itself to the same target (issue #335). `None`

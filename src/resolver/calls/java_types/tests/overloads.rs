@@ -1,0 +1,143 @@
+//! JLS §15.12.2: applicable and most specific methods.
+use super::check;
+
+#[test]
+fn subtyping_wins_over_boxing_and_boxing_over_a_variable_arity() {
+    check(
+        "package p;
+class A {
+  void m(long x) {}
+  void m(Integer x) {}
+  void m(int... x) {}
+  void n(Object x) {}
+  void n(int... x) {}
+  void t(Integer i, short s) {
+    m(1); m(i); m(1, 2); m(); m(s);
+    n(1); n(1, 2); n('c');
+  }
+}",
+        &[
+            "9 m -> A.m:3",
+            "9 m -> A.m:4",
+            "9 m -> A.m:5",
+            "9 m -> A.m:5",
+            "9 m -> A.m:3",
+            "10 n -> A.n:6",
+            "10 n -> A.n:7",
+            "10 n -> A.n:6",
+        ],
+    );
+}
+
+#[test]
+fn the_most_specific_of_the_applicable_methods_is_chosen() {
+    check(
+        "package p;
+class A {
+  void m(Object x) {}
+  void m(CharSequence x) {}
+  void m(String x) {}
+  void m(char[] x) {}
+  void t(StringBuilder b, char[] c, Iterable<?> i) {
+    m(\"\"); m(b); m(i); m(c);
+    m(String.format(\"\", b));
+  }
+  void v(final String format, final Object... objs) { m(String.format(format, objs)); m(objs); }
+}",
+        &[
+            "8 m -> A.m:5",
+            "8 m -> A.m:4",
+            "8 m -> A.m:3",
+            "8 m -> A.m:6",
+            "9 m -> A.m:5",
+            "11 m -> A.m:5",
+            "11 m -> A.m:3",
+        ],
+    );
+}
+
+#[test]
+fn a_type_that_no_source_shows_leaves_a_doubt_only_where_it_decides() {
+    check(
+        "package p;
+import q.B;
+class A {
+  void m(Object x) {}
+  void m(CharSequence x) {}
+  void one(B x) {}
+  void c(CharSequence s, int a) {}
+  void c(String s, int a) {}
+  void t(B b, String s) { m(b); one(b.get()); c(s, b.size()); m(b.get()); }
+}",
+        &[
+            "9 m -> A.m:4?",
+            "9 one -> A.one:6",
+            "9 c -> A.c:8",
+            "9 m -> A.m:5?",
+        ],
+    );
+}
+
+#[test]
+fn a_raw_type_has_erased_members() {
+    check(
+        "package p;
+class A<T extends Number> {
+  A(java.util.List<T> list, T one) {}
+  private A(String s) {}
+  void m(T x) {}
+  void m(String x) {}
+  static void t(java.util.List<String> list, A raw, Integer i) {
+    new A(list, i); raw.m(i); raw.m(\"\");
+  }
+}",
+        &["8 A -> A.A:3", "8 m -> A.m:5", "8 m -> A.m:6"],
+    );
+}
+
+#[test]
+fn a_lambda_fits_by_its_shape_and_by_what_it_gives() {
+    check(
+        "package p;
+import java.util.function.*;
+class A {
+  void r(Runnable r) {}
+  <T> void r(java.util.concurrent.Callable<T> r) {}
+  void f(Function<String, String> f) {}
+  void f(BiFunction<String, String, String> f) {}
+  void p(ToIntFunction<String> f) {}
+  void p(ToLongFunction<String> f) {}
+  void t() {
+    r(() -> {}); r(() -> 1); r(() -> { throw new RuntimeException(); });
+    f(x -> x); f((x, y) -> x); f(String::trim);
+    p((String s) -> s.length());
+  }
+}",
+        &[
+            "11 r -> A.r:4",
+            "11 r -> A.r:5",
+            "11 r -> A.r:5",
+            "12 f -> A.f:6",
+            "12 f -> A.f:7",
+            "12 f -> A.f:6",
+            "13 p -> A.p:8",
+        ],
+    );
+}
+
+#[test]
+fn the_likely_type_of_a_sum_chooses_without_proving() {
+    check(
+        "package p;
+import q.B;
+class A {
+  void m(CharSequence x) {}
+  void m(int x) {}
+  void c(CharSequence s, int a, int b) {}
+  void c(String s, int a, int b) {}
+  void c(String s, Object... o) {}
+  void t(B b, String s) { m(b.size() + 1); c(s, 0, b.size()); }
+}",
+        &["9 m -> A.m:5?", "9 c -> A.c:7?"],
+    );
+}

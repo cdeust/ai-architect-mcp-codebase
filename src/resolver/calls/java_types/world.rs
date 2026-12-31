@@ -1,0 +1,288 @@
+//! Every class that a source shows, and what each one inherits.
+use super::library::Library;
+use super::types::{box_name, ClassId, MethodId, Ty, VarId, BOXED};
+use crate::java_unit::{Method, Prim, TypeDecl, TypeKind, Unit};
+use std::collections::HashMap;
+use std::sync::{Arc, OnceLock};
+
+/// One Java file of the graph.
+pub(super) struct File {
+    pub(super) path: String,
+    pub(super) unit: Unit,
+}
+
+/// The types of the signature of one method.
+#[derive(Debug, Clone)]
+pub(super) struct Signature {
+    pub(super) params: Vec<Ty>,
+    pub(super) result: Ty,
+    /// The bounds of each type parameter.
+    pub(super) bounds: Vec<Vec<Ty>>,
+}
+
+/// A class with all its supertypes, itself first, then its superclasses, then the interfaces.
+#[derive(Debug, Default)]
+pub(super) struct Ancestry {
+    /// Each with its arguments, in the variables of the class.
+    pub(super) all: Vec<(ClassId, Arc<[Ty]>)>,
+    /// The supertypes that no source shows: they may declare any member.
+    pub(super) outside: Vec<Ty>,
+}
+
+/// What is computed once for each class.
+#[derive(Default)]
+pub(super) struct Facts {
+    pub(super) ancestry: OnceLock<Ancestry>,
+    pub(super) signatures: OnceLock<Vec<Signature>>,
+    pub(super) fields: OnceLock<Vec<Ty>>,
+    pub(super) bounds: OnceLock<Vec<Vec<Ty>>>,
+    pub(super) function: OnceLock<Option<super::functions::Function>>,
+}
+
+pub(super) struct World<'a> {
+    pub(super) files: &'a [File],
+    pub(super) library: &'a Library,
+    /// The first class of each file.
+    pub(super) starts: Vec<u32>,
+    /// The file of each class of the project.
+    pub(super) file_of: Vec<u32>,
+    pub(super) names: HashMap<String, Vec<ClassId>>,
+    /// The first two identifiers of each package of the project.
+    pub(super) packages: std::collections::HashSet<String>,
+    /// The first class of the same full name: two copies of a class are one type for the compiler of each.
+    pub(super) same_as: Vec<ClassId>,
+    /// The classes that have a copy, by the first of them.
+    pub(super) copies: HashMap<ClassId, Vec<ClassId>>,
+    /// The directory that holds the packages of each file.
+    pub(super) roots: Vec<&'a str>,
+    pub(super) facts: Vec<Facts>,
+    pub(super) object: Ty,
+    pub(super) string: Ty,
+    /// The class of each boxed primitive type.
+    pub(super) boxes: Vec<(Prim, Ty)>,
+}
+
+impl<'a> World<'a> {
+    pub(super) fn new(files: &'a [File], library: &'a Library) -> Self {
+        let mut world = World {
+            files,
+            library,
+            starts: Vec::with_capacity(files.len()),
+            file_of: Vec::new(),
+            names: HashMap::new(),
+            packages: Default::default(),
+            same_as: Vec::new(),
+            copies: HashMap::new(),
+            roots: files.iter().map(root_of).collect(),
+            facts: Vec::new(),
+            object: Ty::Unknown,
+            string: Ty::Unknown,
+            boxes: Vec::new(),
+        };
+        for (index, file) in files.iter().enumerate() {
+            world.add_file(index as u32, file);
+        }
+        let copied = world.names.values().filter(|it| it.len() > 1);
+        world.copies = copied.map(|it| (it[0], it.clone())).collect();
+        let count = world.file_of.len() + library.len();
+        world.facts.resize_with(count, Facts::default);
+        world.object = world.named("java.lang.Object");
+        world.string = world.named("java.lang.String");
+        let boxes = BOXED.map(|it| (it, world.named(box_name(it))));
+        world.boxes = boxes.to_vec();
+        for class in 0..world.file_of.len() as u32 {
+            super::ancestry::fill(&world, ClassId(class));
+        }
+        world
+    }
+
+    fn add_file(&mut self, index: u32, file: &File) {
+        let start = self.file_of.len() as u32;
+        self.starts.push(start);
+        self.packages.insert(owner(&file.unit.package).to_owned());
+        let mut names: Vec<Option<String>> = Vec::with_capacity(file.unit.types.len());
+        for (i, decl) in file.unit.types.iter().enumerate() {
+            let id = ClassId(start + i as u32);
+            self.file_of.push(index);
+            let outer = match decl.parent {
+                _ if decl.is_local => None,
+                None => Some(file.unit.package.to_string()),
+                Some(parent) => names.get(parent as usize).cloned().flatten(),
+            };
+            let name = outer.map(|it| join(&it, &decl.name));
+            let same = name.as_ref().map_or(id, |name| {
+                let list = self.names.entry(name.clone()).or_default();
+                list.push(id);
+                list[0]
+            });
+            self.same_as.push(same);
+            names.push(name);
+        }
+    }
+
+    pub(super) fn is_project(&self, class: ClassId) -> bool {
+        (class.0 as usize) < self.file_of.len()
+    }
+
+    pub(super) fn file(&self, class: ClassId) -> Option<u32> {
+        self.file_of.get(class.0 as usize).copied()
+    }
+
+    pub(super) fn unit(&self, class: ClassId) -> &'a Unit {
+        match self.file(class) {
+            Some(file) => &self.files[file as usize].unit,
+            None => {
+                let library: &'a Library = self.library;
+                library.unit(class.0 - self.file_of.len() as u32)
+            }
+        }
+    }
+
+    fn index(&self, class: ClassId) -> usize {
+        let start = self.file(class).map(|file| self.starts[file as usize]);
+        start.map_or(0, |start| (class.0 - start) as usize)
+    }
+
+    pub(super) fn decl(&self, class: ClassId) -> &'a TypeDecl {
+        &self.unit(class).types[self.index(class)]
+    }
+
+    pub(super) fn method(&self, id: MethodId) -> &'a Method {
+        &self.decl(id.class).methods[id.index as usize]
+    }
+
+    /// The class that holds `class`. The classes of the API stand alone: their signatures name everything in full.
+    pub(super) fn parent(&self, class: ClassId) -> Option<ClassId> {
+        let start = self.starts[self.file(class)? as usize];
+        self.decl(class).parent.map(|it| ClassId(start + it))
+    }
+
+    pub(super) fn outermost(&self, class: ClassId) -> ClassId {
+        let mut at = class;
+        while let Some(parent) = self.parent(at) {
+            at = parent;
+        }
+        at
+    }
+
+    pub(super) fn package(&self, class: ClassId) -> &str {
+        if self.is_project(class) {
+            return &self.unit(class).package;
+        }
+        let name = self.library.name(class.0 - self.file_of.len() as u32);
+        let of_type = |it: &str| it.starts_with(char::is_uppercase);
+        let end = name.split('.').take_while(|it| !of_type(it));
+        let length: usize = end.map(|it| it.len() + 1).sum();
+        &name[..length.saturating_sub(1)]
+    }
+
+    /// The class of that full name, as the file `from` sees it.
+    pub(super) fn find(&self, name: &str, from: u32) -> Option<ClassId> {
+        if let Some(list) = self.names.get(name) {
+            return Some(self.nearest(list, from).0);
+        }
+        let found = self.library.find(name)?;
+        Some(ClassId(self.file_of.len() as u32 + found))
+    }
+
+    /// Among classes of one name, the one that shares the source root of `from`, else the longest path; and whether no
+    /// other is as near.
+    fn nearest(&self, list: &[ClassId], from: u32) -> (ClassId, bool) {
+        if list.len() == 1 {
+            return (list[0], true);
+        }
+        let near = |id: &ClassId| {
+            let file = self.file_of[id.0 as usize];
+            if file == from {
+                return usize::MAX;
+            }
+            let (a, b) = (self.roots[file as usize], self.roots[from as usize]);
+            if a == b {
+                return usize::MAX - 1;
+            }
+            let pairs = a.split('/').zip(b.split('/'));
+            pairs.take_while(|(a, b)| a == b).count()
+        };
+        let best = list.iter().map(near).max().unwrap_or(0);
+        let mut found = list.iter().filter(|it| near(it) == best);
+        let first = found.next().copied().unwrap_or(list[0]);
+        (first, found.next().is_none() && best >= usize::MAX - 1)
+    }
+
+    /// Whether the file `from` can only mean this copy of the class.
+    pub(super) fn is_the_one(&self, class: ClassId, from: u32) -> bool {
+        let outer = self.outermost(class);
+        let first = self.same_as.get(outer.0 as usize);
+        let copies = first.and_then(|first| self.copies.get(first));
+        copies.is_none_or(|list| self.nearest(list, from) == (outer, true))
+    }
+
+    pub(super) fn is_same(&self, a: ClassId, b: ClassId) -> bool {
+        let first = |it: ClassId| self.same_as.get(it.0 as usize).copied().unwrap_or(it);
+        a == b || first(a) == first(b)
+    }
+
+    pub(super) fn is_interface(&self, class: ClassId) -> bool {
+        matches!(
+            self.decl(class).kind,
+            TypeKind::Interface | TypeKind::Annotation
+        )
+    }
+
+    /// Whether a class without source belongs to a library, and not to code that a build generates from the project: its
+    /// full name is known, and no package of the project shares its first two identifiers.
+    pub(super) fn is_foreign(&self, name: &str) -> bool {
+        !name.starts_with('?') && name.contains('.') && !self.packages.contains(owner(name))
+    }
+
+    /// Whether a package of the project starts with this identifier.
+    pub(super) fn starts_a_package(&self, name: &str) -> bool {
+        let mut packages = self.packages.iter();
+        packages.any(|it| it.split('.').next() == Some(name))
+    }
+
+    /// The type of `this` in `class`: its own variables are its arguments.
+    pub(super) fn this_type(&self, class: ClassId) -> Ty {
+        let count = self.decl(class).params.len() as u16;
+        let vars = (0..count).map(|index| {
+            Ty::Var(VarId {
+                class,
+                method: None,
+                index,
+            })
+        });
+        Ty::Class(class, vars.collect())
+    }
+
+    pub(super) fn named(&self, name: &str) -> Ty {
+        self.find(name, 0).map_or(Ty::Unknown, Ty::plain)
+    }
+
+    /// The full name of a class of the Java API; "" for one of the project.
+    pub(super) fn api_name(&self, class: ClassId) -> &str {
+        let index = (class.0 as usize).checked_sub(self.file_of.len());
+        index.map_or("", |it| self.library.name(it as u32))
+    }
+}
+
+/// `com.acme` of `com.acme.shop.Cart`.
+fn owner(name: &str) -> &str {
+    let second = name.match_indices('.').nth(1);
+    second.map_or(name, |it| &name[..it.0])
+}
+
+pub(super) fn join(package: &str, name: &str) -> String {
+    if package.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{package}.{name}")
+    }
+}
+
+/// `m/src/main/java` for `m/src/main/java/a/b/C.java` in the package `a.b`.
+fn root_of(file: &File) -> &str {
+    let directory = file.path.rsplit_once('/').map_or("", |it| it.0);
+    let package = file.unit.package.replace('.', "/");
+    let root = directory.strip_suffix(package.as_str());
+    root.map_or(directory, |it| it.trim_end_matches('/'))
+}

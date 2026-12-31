@@ -1,0 +1,243 @@
+//! The builder classes of Lombok (`@Builder`, `@SuperBuilder`).
+use super::generated::method;
+use super::lombok::{Annotations, Read};
+use super::lower::{children, Lower, Place};
+use super::{Method, Mods, Name, TypeId, TypeKind, TypeParam, TypeRef};
+use tree_sitter::Node;
+
+/// What one annotation asks for.
+struct Asked<'a> {
+    marks: &'a Annotations,
+    annotation: &'static str,
+    /// What `build()` returns, and its simple name.
+    built: TypeRef,
+    name: String,
+    params: Vec<TypeParam>,
+    parts: Vec<Part>,
+}
+
+/// One value that the builder takes.
+struct Part {
+    name: Name,
+    ty: TypeRef,
+    /// `@Singular`: the name of the method that adds one element, "" where Lombok derives it.
+    singular: Option<String>,
+}
+
+pub(super) fn apply(
+    lower: &mut Lower,
+    id: TypeId,
+    (marks, read): (&Annotations, &[Read]),
+    node: Node,
+) {
+    let annotation = ["Builder", "SuperBuilder"]
+        .into_iter()
+        .find(|it| marks.has(it));
+    if let Some(annotation) = annotation {
+        let decl = &lower.unit.types[id as usize];
+        let part = |name: &Name, ty: &TypeRef, marks: Option<&Annotations>| Part {
+            name: name.clone(),
+            ty: ty.clone(),
+            singular: marks.and_then(singular),
+        };
+        let parts = if decl.kind == TypeKind::Record {
+            let fields = decl.fields.iter().filter(|it| it.mods.has(Mods::GENERATED));
+            fields.map(|it| part(&it.name, &it.ty, None)).collect()
+        } else {
+            let fields = read.iter().filter(|it| !it.is_static);
+            fields
+                .map(|it| part(&it.name, &it.ty, Some(&it.marks)))
+                .collect()
+        };
+        let asked = Asked {
+            marks,
+            annotation,
+            built: lower.own_type(id),
+            name: decl.name.to_string(),
+            params: decl.params.clone(),
+            parts,
+        };
+        write(lower, id, &asked);
+    }
+    for member in node
+        .child_by_field_name("body")
+        .map_or_else(Vec::new, children)
+    {
+        on_member(lower, id, member);
+    }
+}
+
+/// `@Builder` on a constructor or on a static method: its parameters are the parts.
+fn on_member(lower: &mut Lower, id: TypeId, node: Node) {
+    let is_constructor = node.kind() == "constructor_declaration";
+    if !is_constructor && node.kind() != "method_declaration" {
+        return;
+    }
+    let marks = lower.annotations(node);
+    if !marks.has("Builder") {
+        return;
+    }
+    let built = if is_constructor {
+        lower.own_type(id)
+    } else {
+        let ty = node.child_by_field_name("type");
+        ty.map_or(TypeRef::Inferred, |it| lower.type_ref(it))
+    };
+    let name = match &built {
+        TypeRef::Named(parts) => parts.last().map(|it| it.0.to_string()),
+        _ => None,
+    };
+    let list = node.child_by_field_name("parameters");
+    let list = list.map_or_else(Vec::new, children);
+    let written = list
+        .into_iter()
+        .filter(|it| it.kind() == "formal_parameter");
+    let parts: Vec<Part> = lower
+        .params(node)
+        .0
+        .into_iter()
+        .zip(written)
+        .map(|((name, ty), it)| Part {
+            name,
+            ty,
+            singular: singular(&lower.annotations(it)),
+        })
+        .collect();
+    let params = if is_constructor {
+        lower.unit.types[id as usize].params.clone()
+    } else {
+        lower.type_params(node)
+    };
+    let asked = Asked {
+        marks: &marks,
+        annotation: "Builder",
+        built,
+        name: name.unwrap_or_default(),
+        params,
+        parts,
+    };
+    write(lower, id, &asked);
+}
+
+fn singular(marks: &Annotations) -> Option<String> {
+    let args = marks.get("Singular")?;
+    let written = args.split('"').nth(1).unwrap_or_default();
+    Some(written.to_owned())
+}
+
+/// Writes the builder class, and the method that gives one.
+fn write(lower: &mut Lower, id: TypeId, asked: &Asked) {
+    let text = |name| asked.marks.text(asked.annotation, name);
+    let class =
+        text("builderClassName").map_or_else(|| asked.name.clone() + "Builder", str::to_owned);
+    let is_super = asked.annotation == "SuperBuilder";
+    let builder = builder_class(lower, id, asked, &class);
+    let args = asked.params.iter().map(|it| TypeRef::named(&it.name));
+    let mut args: Vec<TypeRef> = args.collect();
+    if is_super {
+        args.extend([TypeRef::Extends(None), TypeRef::Extends(None)]);
+    }
+    let ty = TypeRef::Named(vec![(class.as_str().into(), args)]);
+    let start = text("builderMethodName").unwrap_or("builder");
+    if !start.is_empty() {
+        let mut found = method(start, Vec::new(), ty.clone());
+        found.mods = found.mods.with(Mods::STATIC);
+        found.type_params = asked.params.clone();
+        lower.add_generated(id, found);
+    }
+    if asked.marks.is_set(asked.annotation, "toBuilder") {
+        lower.add_generated(id, method("toBuilder", Vec::new(), ty.clone()));
+    }
+    let own = if is_super { TypeRef::named("B") } else { ty };
+    for part in &asked.parts {
+        for found in setters(part, &own) {
+            lower.add_generated(builder, found);
+        }
+    }
+    let built = if is_super {
+        TypeRef::named("C")
+    } else {
+        asked.built.clone()
+    };
+    let end = text("buildMethodName").unwrap_or("build");
+    lower.add_generated(builder, method(end, Vec::new(), built));
+    let string = TypeRef::qualified("java.lang.String");
+    lower.add_generated(builder, method("toString", Vec::new(), string));
+}
+
+fn setters(part: &Part, own: &TypeRef) -> Vec<Method> {
+    let whole = vec![(part.name.clone(), part.ty.clone())];
+    let mut found = vec![method(&part.name, whole, own.clone())];
+    let Some(singular) = &part.singular else {
+        return found;
+    };
+    let singular = match singular.as_str() {
+        "" => part.name.strip_suffix('s').unwrap_or(&part.name).to_owned(),
+        written => written.to_owned(),
+    };
+    let args = match &part.ty {
+        TypeRef::Named(parts) => parts.last().map_or_else(Vec::new, |it| it.1.clone()),
+        _ => Vec::new(),
+    };
+    let one = args.into_iter().map(|ty| ("value".into(), ty)).collect();
+    found.push(method(&singular, one, own.clone()));
+    let mut clear = "clear".to_owned();
+    let mut letters = part.name.chars();
+    clear.extend(letters.next().into_iter().flat_map(char::to_uppercase));
+    clear.push_str(letters.as_str());
+    found.push(method(&clear, Vec::new(), own.clone()));
+    found
+}
+
+/// The nested class of that name, which the source may have begun.
+fn builder_class(lower: &mut Lower, id: TypeId, asked: &Asked, name: &str) -> TypeId {
+    let written = lower
+        .unit
+        .types
+        .iter()
+        .position(|it| it.parent == Some(id) && !it.is_local && it.name.as_ref() == name);
+    if let Some(found) = written {
+        return found as TypeId;
+    }
+    let before = std::mem::replace(
+        &mut lower.place,
+        Place {
+            of: Some(id),
+            method: None,
+        },
+    );
+    let mut decl = lower.empty_type(name.into(), TypeKind::Class);
+    lower.place = before;
+    decl.mods = Mods::PUBLIC.with(Mods::STATIC).with(Mods::GENERATED);
+    decl.params = asked.params.clone();
+    if asked.annotation == "SuperBuilder" {
+        let own = TypeRef::Named(vec![(
+            name.into(),
+            vec![TypeRef::named("C"), TypeRef::named("B")],
+        )]);
+        decl.params.push(TypeParam {
+            name: "C".into(),
+            bounds: vec![asked.built.clone()],
+        });
+        decl.params.push(TypeParam {
+            name: "B".into(),
+            bounds: vec![own],
+        });
+        decl.extends = parent_builder(&lower.unit.types[id as usize].extends);
+    }
+    lower.push_type(decl)
+}
+
+/// `Parent.ParentBuilder<C, B>` for a class that extends `Parent`.
+fn parent_builder(extends: &[TypeRef]) -> Vec<TypeRef> {
+    let Some(TypeRef::Named(parts)) = extends.first() else {
+        return Vec::new();
+    };
+    let Some((last, _)) = parts.last() else {
+        return Vec::new();
+    };
+    let args = vec![TypeRef::named("C"), TypeRef::named("B")];
+    let mut path: Vec<_> = parts.iter().map(|it| (it.0.clone(), Vec::new())).collect();
+    path.push((format!("{last}Builder").into(), args));
+    vec![TypeRef::Named(path)]
+}

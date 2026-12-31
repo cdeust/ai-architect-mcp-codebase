@@ -44,6 +44,7 @@ pub(super) fn emit_call_sites(spec: &LangSpec, ctx: &mut WalkCtx, n: Node, calle
         return;
     };
     let seq = ctx.next_seq();
+    ctx.note_java_site(n, seq);
     if let Some(file) = &ctx.rust {
         for entry in RustConventions::call_entries(file, n, caller_qn, &callee) {
             push_call(ctx, entry, caller_qn);

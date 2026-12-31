@@ -1,0 +1,352 @@
+//! Statements, and the scope of the variables that they declare (JLS §6.3).
+use super::types::ClassId;
+use super::types::Ty;
+use super::walk::{Results, Slot, Value, Walk};
+use crate::java_unit::{
+    Arm, Expr, ExprId, For, ForEach, Op, Pattern, Stmt, StmtId, Switch, Try, TypeRef,
+};
+
+/// The pattern variables that a condition introduces (JLS §6.3.1).
+#[derive(Default)]
+pub(super) struct Bindings<'a> {
+    when_true: Vec<(&'a str, Value)>,
+    when_false: Vec<(&'a str, Value)>,
+}
+
+impl<'a> Walk<'_, 'a> {
+    pub(super) fn declare(&mut self, variables: &[(&'a str, Value)]) {
+        for (name, value) in variables {
+            self.env.push(Slot::Var(name, value.clone()));
+        }
+    }
+
+    pub(super) fn stmt(&mut self, id: StmtId) {
+        match self.unit.stmt(id) {
+            Stmt::Block(list) => self.block(list),
+            // Of a statement alone, only the variables that a block declares stay in scope: `block` keeps them.
+            _ => {
+                let mark = self.env.len();
+                self.step(id);
+                self.env.truncate(mark);
+            }
+        }
+    }
+
+    fn block(&mut self, list: &'a [StmtId]) {
+        let mark = self.env.len();
+        for it in list {
+            self.step(*it);
+        }
+        self.env.truncate(mark);
+    }
+
+    /// One statement of a block. What it declares for the statements after it stays in scope.
+    fn step(&mut self, id: StmtId) {
+        match self.unit.stmt(id) {
+            Stmt::Block(list) => self.block(list),
+            Stmt::Local(ty, variables) => self.local(ty, variables),
+            Stmt::Expr(it) => {
+                self.statement = Some(*it);
+                self.eval(*it, None);
+            }
+            Stmt::Throw(it) => {
+                self.eval(*it, None);
+            }
+            Stmt::If(condition, then, other) => self.if_else(*condition, *then, *other),
+            Stmt::While(condition, body) => {
+                let scope = self.condition(*condition);
+                self.within(&scope.when_true, *body);
+                self.declare(&scope.when_false);
+            }
+            Stmt::DoWhile(body, condition) => {
+                self.stmt(*body);
+                let scope = self.condition(*condition);
+                self.declare(&scope.when_false);
+            }
+            Stmt::For(it) => self.for_loop(it),
+            Stmt::ForEach(it) => self.for_each(it),
+            Stmt::Try(it) => self.try_catch(it),
+            Stmt::Return(value) => self.give(*value, false),
+            Stmt::Yield(value) => self.give(Some(*value), true),
+            Stmt::Break { .. } | Stmt::Continue => {}
+            Stmt::Type(index) => {
+                let start = self.world.starts[self.file as usize];
+                self.class_body(ClassId(start + index));
+            }
+            Stmt::Parts(exprs, stmts) => {
+                for it in exprs {
+                    self.eval(*it, None);
+                }
+                for it in stmts {
+                    self.stmt(*it);
+                }
+            }
+        }
+    }
+
+    fn within(&mut self, scope: &[(&'a str, Value)], body: StmtId) {
+        let mark = self.env.len();
+        self.declare(scope);
+        self.stmt(body);
+        self.env.truncate(mark);
+    }
+
+    fn local(&mut self, ty: &TypeRef, variables: &'a [crate::java_unit::Declarator]) {
+        for it in variables {
+            let written = self.world.resolve(ty, &self.at());
+            let written = (0..it.dimensions).fold(written, |ty, _| Ty::array_of(ty));
+            let is_var = *ty == TypeRef::Inferred;
+            let want = (!is_var).then_some(&written);
+            let given = it.init.map(|init| self.eval(init, want));
+            let value = match given {
+                Some(given) if is_var => given,
+                _ => Value::of(written),
+            };
+            self.env.push(Slot::Var(&it.name, value));
+        }
+    }
+
+    fn if_else(&mut self, condition: ExprId, then: StmtId, other: Option<StmtId>) {
+        let scope = self.condition(condition);
+        self.within(&scope.when_true, then);
+        if let Some(other) = other {
+            self.within(&scope.when_false, other);
+        }
+        // JLS §6.3.2.2.
+        let then_completes = self.unit.completes(then);
+        let other_completes = other.is_none_or(|it| self.unit.completes(it));
+        if !then_completes && other_completes {
+            self.declare(&scope.when_false);
+        } else if then_completes && !other_completes {
+            self.declare(&scope.when_true);
+        }
+    }
+
+    fn for_loop(&mut self, it: &'a For) {
+        let mark = self.env.len();
+        for init in &it.init {
+            self.step(*init);
+        }
+        let scope = it.condition.map(|it| self.condition(it));
+        let scope = scope.unwrap_or_default();
+        let inside = self.env.len();
+        self.declare(&scope.when_true);
+        for update in &it.update {
+            self.statement = Some(*update);
+            self.eval(*update, None);
+        }
+        self.stmt(it.body);
+        self.env.truncate(inside);
+        self.env.truncate(mark);
+        self.declare(&scope.when_false);
+    }
+
+    fn for_each(&mut self, it: &'a ForEach) {
+        let over = self.eval(it.over, None);
+        let value = if it.ty == TypeRef::Inferred {
+            Value {
+                ty: self.element(&over.ty),
+                ..over
+            }
+        } else {
+            Value::of(self.world.resolve(&it.ty, &self.at()))
+        };
+        self.within(&[(&it.name, value)], it.body);
+    }
+
+    /// What a loop over `ty` gives (JLS §14.14.2).
+    fn element(&self, ty: &Ty) -> Ty {
+        if let Ty::Array(it) = ty {
+            return (**it).clone();
+        }
+        let Some(iterable) = self.world.find("java.lang.Iterable", self.file) else {
+            return Ty::Unknown;
+        };
+        match self.world.as_super(ty, iterable) {
+            Some(args) => match args.first() {
+                Some(it) => self.world.opened(it.clone()),
+                None => self.world.object.clone(),
+            },
+            None => self.world.near(std::slice::from_ref(ty)),
+        }
+    }
+
+    /// JLS §14.20: the parameter of a `catch` is a `Throwable`, whatever its own source says.
+    fn caught(&self, ty: &TypeRef) -> Ty {
+        let throwable = self.world.named("java.lang.Throwable");
+        match self.world.resolve(ty, &self.at()) {
+            it @ Ty::Outside(..) => Ty::All([it, throwable].into()),
+            it if !it.is_known() => throwable,
+            it => it,
+        }
+    }
+
+    fn try_catch(&mut self, it: &'a Try) {
+        let mark = self.env.len();
+        for resource in &it.resources {
+            self.step(*resource);
+        }
+        self.stmt(it.body);
+        self.env.truncate(mark);
+        for (ty, name, body) in &it.catches {
+            let value = Value::of(self.caught(ty));
+            self.within(&[(name, value)], *body);
+        }
+        if let Some(finally) = it.finally {
+            self.stmt(finally);
+        }
+    }
+
+    fn give(&mut self, value: Option<ExprId>, to_switch: bool) {
+        let Some(value) = value else {
+            return;
+        };
+        let frame = self
+            .results
+            .iter()
+            .rposition(|it| it.is_switch == to_switch);
+        let want = frame.and_then(|it| self.results[it].want.clone());
+        let found = self.eval(value, want.as_ref());
+        if let Some(frame) = frame {
+            self.results[frame].values.push(found);
+        }
+    }
+
+    /// Reads a condition, and gives the pattern variables that it introduces.
+    pub(super) fn condition(&mut self, id: ExprId) -> Bindings<'a> {
+        match self.unit.expr(id) {
+            Expr::Binary(Op::And, left, right) => {
+                let mut scope = self.condition(*left);
+                let more = self.condition_within(&scope.when_true, *right);
+                scope.when_true.extend(more.when_true);
+                scope.when_false.clear();
+                scope
+            }
+            Expr::Binary(Op::Or, left, right) => {
+                let mut scope = self.condition(*left);
+                let more = self.condition_within(&scope.when_false, *right);
+                scope.when_false.extend(more.when_false);
+                scope.when_true.clear();
+                scope
+            }
+            Expr::Not(it) => {
+                let scope = self.condition(*it);
+                Bindings {
+                    when_true: scope.when_false,
+                    when_false: scope.when_true,
+                }
+            }
+            Expr::Is(value, pattern) => {
+                let value = self.eval(*value, None);
+                let mut scope = Bindings::default();
+                self.pattern(pattern, &value.ty, &mut scope.when_true);
+                scope
+            }
+            _ => {
+                self.eval(id, Some(&Ty::BOOLEAN));
+                Bindings::default()
+            }
+        }
+    }
+
+    fn condition_within(&mut self, scope: &[(&'a str, Value)], id: ExprId) -> Bindings<'a> {
+        let mark = self.env.len();
+        self.declare(scope);
+        let found = self.condition(id);
+        self.env.truncate(mark);
+        found
+    }
+
+    /// `c ? a : b`, each side with the variables that the condition introduces for it.
+    pub(super) fn conditional(
+        &mut self,
+        parts: (ExprId, ExprId, ExprId),
+        want: Option<&Ty>,
+    ) -> Value {
+        let scope = self.condition(parts.0);
+        let mut values = Vec::new();
+        for (scope, side) in [(&scope.when_true, parts.1), (&scope.when_false, parts.2)] {
+            let mark = self.env.len();
+            self.declare(scope);
+            values.push(self.eval(side, want));
+            self.env.truncate(mark);
+        }
+        self.joined(values).unwrap_or_else(|| Value::of(Ty::Null))
+    }
+
+    fn pattern(&mut self, pattern: &'a Pattern, on: &Ty, into: &mut Vec<(&'a str, Value)>) {
+        match pattern {
+            Pattern::Any => {}
+            Pattern::Type(ty, name) => {
+                let Some(name) = name else {
+                    return;
+                };
+                let ty = if *ty == TypeRef::Inferred {
+                    on.clone()
+                } else {
+                    self.world.resolve(ty, &self.at())
+                };
+                into.push((name, Value::of(ty)));
+            }
+            Pattern::Record(ty, inner) => {
+                let ty = self.world.resolve(ty, &self.at());
+                for (i, it) in inner.iter().enumerate() {
+                    let component = self.component(&ty, i);
+                    self.pattern(it, &component, into);
+                }
+            }
+        }
+    }
+
+    fn component(&self, ty: &Ty, index: usize) -> Ty {
+        let Ty::Class(id, args) = ty else {
+            return Ty::Unknown;
+        };
+        let fields = &self.world.decl(*id).fields;
+        let found = fields.get(index);
+        let found = found.and_then(|it| self.world.field(*id, args, &it.name));
+        // Without arguments they are inferred from the value (JLS §18.5.5), which is not read here.
+        let is_raw = args.is_empty() && !self.world.decl(*id).params.is_empty();
+        found.filter(|_| !is_raw).map_or(Ty::Unknown, |it| it.ty)
+    }
+
+    pub(super) fn switch(&mut self, it: &'a Switch, want: Option<&Ty>) -> Value {
+        let on = self.eval(it.on, None);
+        self.results.push(Results {
+            values: Vec::new(),
+            want: want.cloned(),
+            is_switch: true,
+        });
+        let mark = self.env.len();
+        for arm in &it.arms {
+            self.arm(arm, &on.ty, want);
+            if arm.arrow {
+                self.env.truncate(mark);
+            }
+        }
+        self.env.truncate(mark);
+        let values = self.results.pop().map_or_else(Vec::new, |it| it.values);
+        self.joined(values).unwrap_or_else(Value::unknown)
+    }
+
+    fn arm(&mut self, arm: &'a Arm, on: &Ty, want: Option<&Ty>) {
+        let mut scope = Vec::new();
+        for it in &arm.patterns {
+            self.pattern(it, on, &mut scope);
+        }
+        self.declare(&scope);
+        if let Some(guard) = arm.guard {
+            let more = self.condition(guard);
+            self.declare(&more.when_true);
+        }
+        if let Some(value) = arm.value {
+            let found = self.eval(value, want);
+            if let Some(frame) = self.results.last_mut() {
+                frame.values.push(found);
+            }
+        }
+        for it in &arm.body {
+            self.step(*it);
+        }
+    }
+}

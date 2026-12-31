@@ -140,17 +140,19 @@ impl GraphStore {
 mod tests {
     use super::*;
     use crate::graph_store::schema::{
-        call_site_rel_table, NODE_FUNCTION, NODE_METHOD, NODE_STDLIB_SYMBOL, NODE_STRUCT,
+        call_site_rel_table, CALLS_CALLSITE_ENUM, NODE_FUNCTION, NODE_METHOD, NODE_STDLIB_SYMBOL,
+        NODE_STRUCT,
     };
 
     /// The writer side (`call_site_rel_table`) and the counter must agree on
-    /// which tables are per-site rows, in both directions, so a table added
+    /// which tables are per-site rows (that of Java enums has its own writer), in both directions, so a table added
     /// to one side cannot be counted as an edge by the other.
     #[test]
     fn per_site_tables_written_and_per_site_tables_counted_are_the_same_set() {
         let mut written: Vec<&str> = [NODE_FUNCTION, NODE_METHOD, NODE_STDLIB_SYMBOL, NODE_STRUCT]
             .into_iter()
             .filter_map(call_site_rel_table)
+            .chain([CALLS_CALLSITE_ENUM])
             .collect();
         let mut counted: Vec<&str> = REL_TABLES
             .iter()

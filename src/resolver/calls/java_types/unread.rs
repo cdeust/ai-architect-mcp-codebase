@@ -1,0 +1,116 @@
+//! Calls on what no source shows: a method of a library, or of generated code. Nothing here proves a binding. The types that
+//! the program writes around such a call (its type arguments, `User.class`, the result of a lambda) say which classes of
+//! the project its value may be, and a later call can then find its likely method there.
+use super::calls::Receiver;
+use super::functions::Function;
+use super::members::{Asked, Candidate};
+use super::select::Written;
+use super::types::{MethodId, Ty};
+use super::walk::{Target, Value, Walk};
+use crate::java_unit::{Call, Expr, ExprId};
+use std::slice::from_ref;
+
+impl<'a> Walk<'_, 'a> {
+    pub(super) fn read_all(&mut self, args: &[ExprId]) {
+        for it in args {
+            self.eval(*it, None);
+        }
+    }
+
+    /// The one class near an unknown receiver that has a method of the name for as many arguments.
+    pub(super) fn likely_receiver(&self, on: &Ty, call: &Call) -> Option<Receiver> {
+        let Ty::Near(list) = on else {
+            return None;
+        };
+        let asked = Asked {
+            name: &call.name,
+            from: self.class,
+        };
+        let count = call.args.len();
+        let takes = |it: &Candidate| {
+            let params = it.params.len();
+            self.world.is_project(it.id.class)
+                && (params == count || it.varargs && count + 1 >= params)
+        };
+        let mut found: Option<(Ty, Vec<Candidate>)> = None;
+        for it in list.iter() {
+            let mut all = self.world.methods(it, asked).list;
+            all.retain(|it| takes(it));
+            let ids = |list: &[Candidate]| list.iter().map(|it| it.id).collect::<Vec<MethodId>>();
+            match &found {
+                _ if all.is_empty() => {}
+                None => found = Some((it.clone(), all)),
+                Some(before) if ids(&before.1) == ids(&all) => {}
+                Some(_) => return None,
+            }
+        }
+        let (on, list) = found?;
+        Some(Receiver {
+            all: super::members::Candidates { list, open: false },
+            sure: false,
+            outside: None,
+            on,
+        })
+    }
+
+    pub(super) fn unread_call(
+        &mut self,
+        call: &'a Call,
+        on: &Receiver,
+        written: &Written,
+    ) -> Value {
+        let outside = on.outside.as_ref();
+        let (target, proved) = outside.map_or((Target::Unknown, false), |it| self.outside(it));
+        self.bind(call.site, target, proved && on.sure);
+        let mut from: Vec<Ty> = written.type_args.clone();
+        from.push(on.on.clone());
+        let given = self.world.near(&from);
+        let (mut results, mut values) = (Vec::new(), Vec::new());
+        for it in &call.args {
+            let (value, is_result) = self.unread_arg(*it, &given);
+            let into = if is_result { &mut results } else { &mut values };
+            into.push(value.ty);
+        }
+        Value::of(self.unread_result(results, (from, values))).doubted(false)
+    }
+
+    /// The value of an argument, or for a lambda the one that it gives.
+    fn unread_arg(&mut self, id: ExprId, given: &Ty) -> (Value, bool) {
+        let function = |count: usize| Function {
+            params: vec![given.clone(); count],
+            result: Ty::Unknown,
+            sure: false,
+        };
+        match self.unit.expr(id) {
+            Expr::Lambda(it) => {
+                let value = self.lambda(it, Some(&function(it.params.len())));
+                (value.unwrap_or_else(Value::unknown), true)
+            }
+            Expr::MethodRef(it) if given.is_near() => {
+                (self.method_ref(it, Some(&function(1))), true)
+            }
+            _ => (self.eval(id, None), false),
+        }
+    }
+
+    fn unread_result(&self, mut results: Vec<Ty>, (from, values): (Vec<Ty>, Vec<Ty>)) -> Ty {
+        let named: Vec<Ty> = values.iter().filter_map(|it| self.class_of(it)).collect();
+        if !named.is_empty() {
+            return self.world.near(&named);
+        }
+        results.extend(from);
+        results.extend(values);
+        self.world.near(&results)
+    }
+
+    /// `User` for a value of the type `Class<User>`.
+    fn class_of(&self, ty: &Ty) -> Option<Ty> {
+        match ty {
+            Ty::Class(id, args) if self.world.api_name(*id) == "java.lang.Class" => {
+                let near = self.world.near(from_ref(args.first()?));
+                near.is_near().then(|| args[0].clone())
+            }
+            _ => None,
+        }
+    }
+}

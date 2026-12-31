@@ -25,6 +25,7 @@ mod declarative_rules;
 mod families;
 mod go;
 mod java;
+mod java_callee;
 mod java_inheritance;
 mod kotlin;
 mod kotlin_conventions;

@@ -1,0 +1,125 @@
+//! JLS §6, §8 and §15.12.1: scopes, members and the class to search.
+use super::{bound, check};
+
+#[test]
+fn a_call_without_receiver_searches_the_innermost_class_that_has_the_name() {
+    check(
+        "package p;
+class A {
+  void m() {}
+  void m(int x) {}
+  class B {
+    void m(String s) {}
+    void t() { m(\"\"); A.this.m(1); n(); }
+  }
+  void n() {}
+  Runnable r = new Runnable() { public void run() { m(1); run(); } };
+}",
+        &[
+            "7 m -> A.B.m:6",
+            "7 m -> A.m:4",
+            "7 n -> A.n:9",
+            "10 m -> A.m:4",
+            // The graph has no node for a method of an anonymous class.
+            "10 run -> -?",
+        ],
+    );
+}
+
+#[test]
+fn constructors_are_bound_by_new_this_super_and_enum_constants() {
+    check(
+        "package p;
+class A {
+  A(int x) { this(\"\"); }
+  A(String x) {}
+  static class B extends A { B() { super(1); } }
+  static class C {}
+  enum E { ONE, TWO(2) { void x() {} }; E() {} E(int x) {} }
+  void t() { new A(1); new C(); new A(\"\") {}; new p.A(2); }
+  java.util.function.Supplier<C> c = C::new;
+  java.util.function.Function<String, A> a = A::new;
+}",
+        &[
+            "3 A -> A.A:4",
+            "5 A -> A.A:3",
+            "7 E -> A.E.E:7",
+            "7 E -> A.E.E:7",
+            "8 A -> A.A:3",
+            "8 C -> A.C:6",
+            "8 A -> A.A:4",
+            "8 A -> A.A:3",
+            "9 C -> A.C:6",
+            "10 A -> A.A:4",
+        ],
+    );
+}
+
+#[test]
+fn a_static_import_names_a_method_of_another_file() {
+    let found = bound(&[
+        ("m/src/p/A.java", "package p;\nimport static q.B.f;\nimport static q.B.C.*;\nclass A { void t() { f(1); g(); } }"),
+        ("m/src/q/B.java", "package q;\npublic class B {\n public static void f(int x) {}\n public static class C {\n  public static void g() {}\n } }"),
+    ]);
+    assert_eq!(found, ["4 f -> B.f:3", "4 g -> B.C.g:5"]);
+}
+
+#[test]
+fn a_supertype_without_source_leaves_every_choice_likely() {
+    check(
+        "package p;
+class A extends q.Base {
+  void m(Object x) {}
+  void one() {}
+  private void s(String x) {}
+  void t() { m(\"\"); one(); other(); s(\"\"); }
+}",
+        &["6 m -> A.m:3?", "6 one -> A.one:4", "6 s -> A.s:5"],
+    );
+}
+
+#[test]
+fn a_pattern_binds_its_variable_where_the_test_holds() {
+    check(
+        "package p;
+class A {
+  record P(String s, Object o) {}
+  void m(Object o) {}
+  void m(String o) {}
+  void t(Object o) {
+    if (!(o instanceof String s)) { return; }
+    m(s);
+    if (o instanceof P(String a, var b) && a.isEmpty()) { m(a); m(b); }
+    switch (o) { case String x when x.isEmpty() -> m(x); case P p -> m(p.s()); default -> m(o); }
+  }
+}",
+        &[
+            "8 m -> A.m:5",
+            "9 m -> A.m:5",
+            "9 m -> A.m:4",
+            "10 m -> A.m:5",
+            "10 m -> A.m:5",
+            "10 s -> generated",
+            "10 m -> A.m:4",
+        ],
+    );
+}
+
+#[test]
+fn an_inherited_method_is_the_one_that_no_nearer_class_overrides() {
+    check(
+        "package p;
+interface I<T> { void m(T x); default void d() {} }
+abstract class A implements I<String> {
+  public void m(String x) {}
+  static class B extends A { public void d() {} void t(I<String> i, A a) { m(\"\"); i.m(\"\"); a.d(); d(); super.d(); } }
+}",
+        &[
+            "5 m -> A.m:4",
+            "5 m -> I.m:2",
+            "5 d -> I.d:2",
+            "5 d -> A.B.d:5",
+            "5 d -> I.d:2",
+        ],
+    );
+}

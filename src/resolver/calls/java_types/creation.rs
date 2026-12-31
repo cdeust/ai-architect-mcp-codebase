@@ -1,0 +1,135 @@
+//! Instance creations, and the calls between constructors (JLS §15.9, §8.8.7).
+use super::calls::{Passed, Receiver};
+use super::members::Asked;
+use super::select::Written;
+use super::types::{ClassId, MethodId, Ty};
+use super::walk::{Target, Value, Walk};
+use crate::java_unit::{Expr, ExprId, New, CONSTRUCTOR};
+
+impl<'a> Walk<'_, 'a> {
+    /// `this(..)` and `super(..)`.
+    pub(super) fn explicit_constructor(&self, on: ExprId) -> Receiver {
+        if !matches!(self.unit.expr(on), Expr::This(_)) {
+            return self.constructors(&self.world.superclass(self.class));
+        }
+        let mut found = self.constructors(&self.world.this_type(self.class));
+        // JLS §8.8.7: no constructor invokes itself.
+        let own = self.method.map(|index| MethodId {
+            class: self.class,
+            index,
+        });
+        found.all.list.retain(|it| Some(it.id) != own);
+        found
+    }
+
+    fn constructors(&self, ty: &Ty) -> Receiver {
+        let asked = Asked {
+            name: CONSTRUCTOR,
+            from: self.class,
+        };
+        Receiver {
+            all: self.world.methods(ty, asked),
+            sure: true,
+            on: ty.clone(),
+            outside: self.unread(ty),
+        }
+    }
+
+    pub(super) fn new_object(&mut self, new: &'a New, want: Option<&Ty>) -> Value {
+        let outer = new.outer.map(|it| self.eval(it, None));
+        let mut ty = self.world.resolve(&new.ty, &self.at());
+        if let Some(Ty::Class(outer, _)) = outer.map(|it| it.ty) {
+            ty = self.inner_type(outer, new, ty);
+        }
+        let value = self.created(new, &ty, want);
+        if let Some(body) = new.body {
+            let start = self.world.starts[self.file as usize];
+            self.class_body(ClassId(start + body));
+        }
+        value
+    }
+
+    /// `outer.new Inner()`: the name is that of a member of the type of `outer` (JLS §15.9.1).
+    fn inner_type(&self, outer: ClassId, new: &New, ty: Ty) -> Ty {
+        let crate::java_unit::TypeRef::Named(parts) = &new.ty else {
+            return ty;
+        };
+        let inner = parts
+            .first()
+            .and_then(|it| self.world.member_type(outer, &it.0));
+        inner.map_or(ty, Ty::plain)
+    }
+
+    fn created(&mut self, new: &'a New, ty: &Ty, want: Option<&Ty>) -> Value {
+        let Ty::Class(id, args) = ty else {
+            self.read_all(&new.args);
+            let (target, proved) = self.outside(ty);
+            self.bind(new.site, target, proved);
+            // `new Page<>(..)` takes its arguments from its target.
+            let same =
+                |want: &&Ty| matches!((want, ty), (Ty::Outside(a, _), Ty::Outside(b, _)) if a == b);
+            return Value::of(want.filter(same).unwrap_or(ty).clone());
+        };
+        let on = if new.diamond {
+            self.world.this_type(*id)
+        } else {
+            ty.clone()
+        };
+        let receiver = self.constructors(&on);
+        if receiver.all.list.is_empty() {
+            self.read_all(&new.args);
+            // The default constructor: what the site names is the class.
+            self.bind(new.site, self.class_target(*id), !receiver.all.open);
+            let ty = match want {
+                Some(Ty::Class(_, args)) if new.diamond && args.len() == self.arity(*id) => {
+                    Ty::Class(*id, args.clone())
+                }
+                _ if new.diamond => Ty::Class(*id, vec![Ty::Free; self.arity(*id)].into()),
+                _ => ty.clone(),
+            };
+            return Value {
+                poly: new.diamond,
+                ..Value::of(ty)
+            };
+        }
+        let passed = Passed {
+            args: &new.args,
+            written: Written {
+                type_args: Vec::new(),
+                diamond: new.diamond.then_some(*id),
+            },
+            want: want.filter(|_| new.diamond),
+        };
+        let mut receiver = receiver;
+        for it in &mut receiver.all.list {
+            it.result = Ty::Class(
+                *id,
+                if new.diamond {
+                    diamond_args(&on)
+                } else {
+                    args.clone()
+                },
+            );
+        }
+        self.invoke(new.site, &receiver, &passed)
+    }
+
+    fn arity(&self, id: ClassId) -> usize {
+        self.world.decl(id).params.len()
+    }
+
+    pub(super) fn class_target(&self, id: ClassId) -> Target {
+        if self.world.is_project(id) {
+            Target::Class(id)
+        } else {
+            Target::Outside
+        }
+    }
+}
+
+fn diamond_args(on: &Ty) -> std::sync::Arc<[Ty]> {
+    match on {
+        Ty::Class(_, args) => args.clone(),
+        _ => std::sync::Arc::new([]),
+    }
+}

@@ -9,7 +9,8 @@
 // The expected records below ARE the hand-written walker's exact output (full
 // 7-tuple per node — label, name, qn, start/end line, visibility, ordered
 // properties — and full ref triples), so per-EdgeKind F1(new-vs-groundtruth) =
-// 1.0 == F1(old-vs-groundtruth).
+// 1.0 == F1(old-vs-groundtruth). One addition since (ADR-0067): each enum constant
+// calls the constructor of its enum, from the class initializer `<clinit>`.
 //
 // It parses through the crate's public `parse_file`, so it also covers the Java
 // dispatch arm and prints the per-EdgeKind precision/recall/F1 the PR parity
@@ -107,9 +108,12 @@ fn ref_triple(e: &ExtractedRef) -> (String, String, String) {
 
 fn expected_node_records() -> Vec<&'static str> {
     vec![
-        "CallSite|Config|com/app/Demo.java::Dog::greet#7::call@38:20#9|38|38|package|[(\"callee_name\", \"Config\"), (\"lsp_col\", \"19\")]",
-        "CallSite|helper|com/app/Demo.java::Dog::greet#7::call@39:9#8|39|39|package|[(\"callee_name\", \"helper\"), (\"lsp_col\", \"8\")]",
-        "CallSite|requireNonNull|com/app/Demo.java::Dog::Dog#5::call@34:9#6|34|34|package|[(\"callee_name\", \"requireNonNull\"), (\"lsp_col\", \"8\")]",
+        "CallSite|Color|com/app/Demo.java::Color::<clinit>#4::call@18:10#6|18|18|package|[(\"callee_name\", \"Color\"), (\"lsp_col\", \"9\")]",
+        "CallSite|Color|com/app/Demo.java::Color::<clinit>#4::call@18:17#7|18|18|package|[(\"callee_name\", \"Color\"), (\"lsp_col\", \"16\")]",
+        "CallSite|Color|com/app/Demo.java::Color::<clinit>#4::call@18:5#5|18|18|package|[(\"callee_name\", \"Color\"), (\"lsp_col\", \"4\")]",
+        "CallSite|Config|com/app/Demo.java::Dog::greet#11::call@38:20#13|38|38|package|[(\"callee_name\", \"Config\"), (\"lsp_col\", \"19\")]",
+        "CallSite|helper|com/app/Demo.java::Dog::greet#11::call@39:9#12|39|39|package|[(\"callee_name\", \"helper\"), (\"lsp_col\", \"8\")]",
+        "CallSite|requireNonNull|com/app/Demo.java::Dog::Dog#9::call@34:9#10|34|34|package|[(\"callee_name\", \"requireNonNull\"), (\"lsp_col\", \"8\")]",
         "Constant|KIND|com/app/Demo.java::Dog::KIND|30|30|package|[]",
         "Constant|age|com/app/Demo.java::Dog::age|29|29|private|[]",
         "Constant|code|com/app/Demo.java::Color::code|20|20|package|[]",
@@ -117,13 +121,14 @@ fn expected_node_records() -> Vec<&'static str> {
         "Enum|Color|com/app/Demo.java::Color|17|21|package|[(\"java_owner\", \"com.app:Color\")]",
         "Import|Config|com/app/Demo.java::import:com.app.Config|3|3|package|[(\"path\", \"com.app.Config\")]",
         "Import|requireNonNull|com/app/Demo.java::import:java.util.Objects.requireNonNull|4|4|package|[(\"path\", \"java.util.Objects.requireNonNull\")]",
-        "Method|Dog|com/app/Demo.java::Dog::Dog#5|32|35|public|[(\"receiver_type\", \"com/app/Demo.java::Dog\")]",
-        "Method|breathe|com/app/Demo.java::Animal::breathe#4|24|24|package|[(\"receiver_type\", \"com/app/Demo.java::Animal\")]",
-        "Method|greet|com/app/Demo.java::Dog::greet#7|37|41|public|[(\"receiver_type\", \"com/app/Demo.java::Dog\")]",
+        "Method|<clinit>|com/app/Demo.java::Color::<clinit>#4|18|18|private|[(\"receiver_type\", \"com/app/Demo.java::Color\")]",
+        "Method|Dog|com/app/Demo.java::Dog::Dog#9|32|35|public|[(\"receiver_type\", \"com/app/Demo.java::Dog\")]",
+        "Method|breathe|com/app/Demo.java::Animal::breathe#8|24|24|package|[(\"receiver_type\", \"com/app/Demo.java::Animal\")]",
+        "Method|greet|com/app/Demo.java::Dog::greet#11|37|41|public|[(\"receiver_type\", \"com/app/Demo.java::Dog\")]",
         "Method|greet|com/app/Demo.java::Greeter::greet#1|7|7|package|[(\"receiver_type\", \"com/app/Demo.java::Greeter\")]",
-        "Method|helper|com/app/Demo.java::Dog::helper#11|45|45|protected|[(\"receiver_type\", \"com/app/Demo.java::Dog\")]",
+        "Method|helper|com/app/Demo.java::Dog::helper#15|45|45|protected|[(\"receiver_type\", \"com/app/Demo.java::Dog\")]",
         "Method|shade|com/app/Demo.java::Color::shade#3|19|19|package|[(\"receiver_type\", \"com/app/Demo.java::Color\")]",
-        "Method|walk|com/app/Demo.java::Dog::walk#10|43|43|public|[(\"receiver_type\", \"com/app/Demo.java::Dog\")]",
+        "Method|walk|com/app/Demo.java::Dog::walk#14|43|43|public|[(\"receiver_type\", \"com/app/Demo.java::Dog\")]",
         "Method|walk|com/app/Demo.java::Walker::walk#2|11|11|package|[(\"receiver_type\", \"com/app/Demo.java::Walker\")]",
         "Struct|Animal|com/app/Demo.java::Animal|23|25|package|[(\"java_owner\", \"com.app:Animal\")]",
         "Struct|Dog|com/app/Demo.java::Dog|27|46|public|[(\"bases\", \"Animal\"), (\"implements\", \"Greeter,Walker\"), (\"java_owner\", \"com.app:Dog\")]",
@@ -148,9 +153,15 @@ fn expected_refs() -> Vec<(&'static str, &'static str, &'static str)> {
 
 fn expected_refs_part0() -> Vec<(&'static str, &'static str, &'static str)> {
     vec![
-        ("Calls", "com/app/Demo.java::Dog::Dog#5", "requireNonNull"),
-        ("Calls", "com/app/Demo.java::Dog::greet#7", "Config"),
-        ("Calls", "com/app/Demo.java::Dog::greet#7", "helper"),
+        ("Calls", "com/app/Demo.java::Color::<clinit>#4", "Color"),
+        (
+            "HasMethod",
+            "com/app/Demo.java::Color",
+            "com/app/Demo.java::Color::<clinit>#4",
+        ),
+        ("Calls", "com/app/Demo.java::Dog::Dog#9", "requireNonNull"),
+        ("Calls", "com/app/Demo.java::Dog::greet#11", "Config"),
+        ("Calls", "com/app/Demo.java::Dog::greet#11", "helper"),
         (
             "Defines",
             "com/app/Demo.java::Color",
@@ -187,7 +198,7 @@ fn expected_refs_part1() -> Vec<(&'static str, &'static str, &'static str)> {
         (
             "HasMethod",
             "com/app/Demo.java::Animal",
-            "com/app/Demo.java::Animal::breathe#4",
+            "com/app/Demo.java::Animal::breathe#8",
         ),
         (
             "HasMethod",
@@ -197,17 +208,17 @@ fn expected_refs_part1() -> Vec<(&'static str, &'static str, &'static str)> {
         (
             "HasMethod",
             "com/app/Demo.java::Dog",
-            "com/app/Demo.java::Dog::Dog#5",
+            "com/app/Demo.java::Dog::Dog#9",
         ),
         (
             "HasMethod",
             "com/app/Demo.java::Dog",
-            "com/app/Demo.java::Dog::greet#7",
+            "com/app/Demo.java::Dog::greet#11",
         ),
         (
             "HasMethod",
             "com/app/Demo.java::Dog",
-            "com/app/Demo.java::Dog::helper#11",
+            "com/app/Demo.java::Dog::helper#15",
         ),
     ]
 }
@@ -217,7 +228,7 @@ fn expected_refs_part2() -> Vec<(&'static str, &'static str, &'static str)> {
         (
             "HasMethod",
             "com/app/Demo.java::Dog",
-            "com/app/Demo.java::Dog::walk#10",
+            "com/app/Demo.java::Dog::walk#14",
         ),
         (
             "HasMethod",

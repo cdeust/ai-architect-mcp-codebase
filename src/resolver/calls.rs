@@ -13,6 +13,7 @@ mod declarations;
 mod gates;
 mod includes;
 mod java_static;
+mod java_types;
 mod member_calls;
 mod python_imported;
 mod reason;
@@ -139,6 +140,7 @@ struct CallFacts<'a> {
     includes: IncludeGraph,
     cpp: cpp_classes::CppClasses,
     java: java_static::JavaStatics,
+    java_types: java_types::JavaTypes,
     python: python_imported::PythonMethods,
     typescript: ts_imported::TsMethods,
 }
@@ -180,6 +182,11 @@ impl<'a> CallFacts<'a> {
             } else {
                 Default::default()
             },
+            java_types: if java {
+                java_types::JavaTypes::load(store)?
+            } else {
+                Default::default()
+            },
             java: if java {
                 java_static::JavaStatics::load(store)?
             } else {
@@ -200,6 +207,7 @@ impl<'a> CallFacts<'a> {
             includes: &self.includes,
             cpp: &self.cpp,
             java: &self.java,
+            java_types: &self.java_types,
             python: &self.python,
             typescript: &self.typescript,
         }
@@ -253,8 +261,9 @@ fn resolve_one_call_site(
     };
     let resolved_before = *tally.resolved;
     let gated = graph
-        .java
+        .java_types
         .resolve(&ctx, &site, &file_id)
+        .or_else(|| graph.java.resolve(&ctx, &site, &file_id))
         .or_else(|| graph.python.resolve(&ctx, &site, &file_id))
         .or_else(|| graph.typescript.resolve(&ctx, &site, &file_id))
         .or_else(|| member_calls::open_call(row.language, row.callee_shape, row.receiver_hint_via))
@@ -328,6 +337,7 @@ struct GraphContext<'a> {
     includes: &'a IncludeGraph,
     cpp: &'a cpp_classes::CppClasses,
     java: &'a java_static::JavaStatics,
+    java_types: &'a java_types::JavaTypes,
     python: &'a python_imported::PythonMethods,
     typescript: &'a ts_imported::TsMethods,
 }

@@ -25,6 +25,7 @@ pub(crate) mod held;
 mod http_contract;
 pub mod import_roots;
 pub(crate) mod java_facts;
+pub(crate) mod java_units;
 mod macro_reset;
 pub(crate) use columns::{callee_shape::*, hint_via::*};
 pub(crate) use columns::{

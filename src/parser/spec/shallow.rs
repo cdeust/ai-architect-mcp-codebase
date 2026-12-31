@@ -452,6 +452,7 @@ pub(in crate::parser) fn parse_shallow_for_index(
     Ok(IndexedParse {
         parsed,
         ts_module_imports: None,
+        java_unit: None,
         value_reads: value_reads(spec.language, source, tree.root_node()),
     })
 }

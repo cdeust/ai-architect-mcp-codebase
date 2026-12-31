@@ -50,6 +50,7 @@ mod cli;
 mod decisions;
 mod graph_cache;
 mod graph_freshness;
+mod java_unit;
 mod mcp_prompts;
 mod stdio_frame;
 mod tool_profile;

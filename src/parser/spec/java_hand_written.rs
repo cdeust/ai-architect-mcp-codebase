@@ -73,6 +73,9 @@ impl LanguageConventions for JavaConventions {
     }
 
     fn call_callee(&self, source: &str, call_node: Node) -> Option<String> {
+        if let Some(callee) = super::java_callee::callee(source, call_node) {
+            return Some(callee);
+        }
         // `method_invocation` carries the callee in its `name` field; an
         // `object_creation_expression` (`new Foo()`) carries the class in its
         // `type` field instead. Prefer `name`, fall back to `type`.
