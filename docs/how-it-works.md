@@ -55,7 +55,7 @@ What the graph cannot hold is in [limits.md](limits.md), and every tool in
    - query\_graph: Ask the graph a question of your own. It can only read.
    - detect\_changes: What does this change touch?
 7. **Say what the map does not show**. An empty answer can mean that nobody calls a function, or that a caller was not seen. The answer names the gaps that the server saw. There can be others.
-   - Marked exact: The server saw no gap. It does not promise that there is none: a call by reflection, by a macro or by a function pointer can be missing from such a list too.
+   - Marked exact: The server saw no gap. It does not promise that there is none: a call whose name the program computes, or that a macro makes, can be missing from such a list too.
    - Open calls: If an open call has the same name, the count is marked as a minimum.
    - Old map: search\_codebase, get\_symbol, get\_impact and build\_codebase\_brief say when a file has changed since the map was drawn.
    - Not read: query\_graph lists each file that the graph does not cover.
@@ -106,7 +106,7 @@ What the graph cannot hold is in [limits.md](limits.md), and every tool in
 | search\_codebase, get\_symbol, get\_impact and build\_codebase\_brief say when a file has changed since the map was drawn. | [`attach_from_arguments`](../src/graph_freshness.rs) · [`run_search_codebase`](../src/search_context_handlers.rs) · [`run_get_symbol`](../src/symbol_handlers.rs) · [`run_get_impact`](../src/process_impact_handlers/impact.rs) · [`run_build_codebase_brief`](../src/brief_handlers.rs) | [`stale_when_a_manifested_file_changes_on_disk`](../src/graph_freshness_tests.rs) · [`search_returns_ranked_hits_with_their_paging_metadata`](../src/search_context_handlers_tests.rs) · [`every_get_symbol_exit_carries_the_freshness_receipt`](../src/symbol_handlers_tests.rs) · [`get_impact_reports_freshness_on_the_not_found_exit_too`](../src/pagination_tests.rs) · [`handler_returns_brief_with_freshness_and_writes_no_files`](../src/brief_handlers_tests.rs) |
 | query\_graph lists each file that the graph does not cover. | [`do_query_graph`](../src/query_handlers.rs) · [`query_missed_response`](../src/indexing_handlers_missed.rs) | [`analyze_flags_a_kani_harness_outside_cargo_targets_in_missed`](../tests/analyze_coverage_stdio.rs) · [`every_gap_of_a_large_repository_is_listed_once`](../src/indexing_handlers_missed.rs) |
 
-These sentences explain a word or tell what others do. A person reads them, and no test holds them: A call only writes a name. An empty answer can mean that nobody calls a function, or that a caller was not seen. There can be others. It does not promise that there is none: a call by reflection, by a macro or by a function pointer can be missing from such a list too.
+These sentences explain a word or tell what others do. A person reads them, and no test holds them: A call only writes a name. An empty answer can mean that nobody calls a function, or that a caller was not seen. There can be others. It does not promise that there is none: a call whose name the program computes, or that a macro makes, can be missing from such a list too.
 
 </details>
 <!-- codebase-answer:end -->

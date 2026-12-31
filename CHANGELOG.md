@@ -20,6 +20,7 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **`get_impact` no longer answers `exact` for a function that a call can reach without naming it (ADR-0068).** `TABLE[i]()`, a call on a parameter or a field, `getattr(o, "m")()`, `this::pay` handed to another method: the call site names nothing that ties it to the function, which then had no caller and the label `exact`. The parser now keeps, for each file, the names that it reads as values without calling them, and a function whose name is among them is a `lower-bound`, with the files in `epistemic_reasons`. A name that the program computes stays a limit, which `docs/limits.md` states. A graph that was built before needs a full index: until then it says `exact` of no function, and a refresh refuses it.
 - **An open call that spells type arguments names its target.** `new Foo<>()` and `x.parse::<u64>()` were compared with their arguments, so they named nothing and the answer for `Foo` stayed `exact`.
 - **An import of a `.tsx` file that spells the extension of a `.ts` one is resolved.** `import { rate } from "../src/tax.ts"` was read as if `../src/tax.ts` were the file that imports, so `rate` lacked an importer.
 - **The case of an extension no longer decides whether a file is read.** `Bill.JAVA`, `SHOP.PY` or `MAIN.H` were left out of the graph. A `.C` file is C++ or C by its text, as a `.h` is, and `language: "c"` or `"cpp"` keeps it.
