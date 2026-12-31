@@ -51,7 +51,7 @@ metadata` call failed or `cargo` is missing, so an empty bucket means "not
 determined"), `not_applicable`, or `not_recorded` for an older record.
 `coverage.pruned_dirs` names every directory the walk skipped by policy, with
 its reason. `coverage.no_extraction` counts, by extension, the files no symbol
-was extracted from because no language parser handles them (PHP, C#, Lua,
+was extracted from because no language parser handles them (PHP, Scala, Lua,
 Markdown); it reads `not_recorded`, never zero, on an older record or a
 `language`-filtered index. `search_codebase` attaches the same block to an
 answer with zero results, with the note "no extraction for N files in this
@@ -83,6 +83,10 @@ it. One of these is enough:
   reference between files at all: it may be older than their indexing.
 - The target has a twin under another `#[cfg]` gate.
 - A graph passed in `sibling_graphs` holds a caller of the target.
+- The target is C#. The uses of a property, an indexer, an event or an operator
+  are not call sites, and Razor pages and generated source are not read, so a
+  caller can be missing with nothing in the graph to show it
+  ([ADR-0069](adr/ADR-0069-csharp-read-by-the-rules-of-the-language.md)).
 - The graph has no coverage record, that record has a gap in one of its
   buckets, or `cargo_attribution.status` is `unknown`. For a method of Java,
   only a gap that can hide a call of Java counts, once the release that reads
@@ -167,6 +171,15 @@ binding of `x` in the enclosing function is one statement `x = T(..)`, and
 and whose own body defines `m`; a class imported from another file, an
 inherited method and module-level code are not typed. In Rust, a receiver it cannot type is left unresolved; it never
 falls back to a lookup by bare name.
+
+C# has rules of its own ([ADR-0069](adr/ADR-0069-csharp-read-by-the-rules-of-the-language.md)):
+the receiver is typed from the declarations, the fields, the locals and what the
+calls before it return, then the overload is the one whose parameters take the
+arguments. An extension method counts when a `using` of the file brings it. A
+call stays open when the known types leave two candidates, when the chain goes
+through a library whose members are not in the server's table, or when only the
+return type of a lambda decides. Both branches of an `#if` are read, and the
+server does not know which one a build takes.
 
 ## Calls of Java
 

@@ -23,7 +23,7 @@ NAMES = re.compile(r"(\w+): \[&str; (\d+)\] = \[(.*?)\];", re.S)
 ARM = re.compile(r'"(\w+)" => (\w+)\(')
 VARIANTS = re.compile(r"pub enum Language \{(.*?)\n\}", re.S)
 # The names of the languages that are not written as their variant of `Language`.
-SPELLED = {"ObjC": "Objective-C", "Cpp": "C++", "Cobol": "COBOL"}
+SPELLED = {"ObjC": "Objective-C", "Cpp": "C++", "Cobol": "COBOL", "CSharp": "C#"}
 EXTENSIONS = re.compile(r'((?:"[^"]+"[\s|]*)+)=> Some\(Language::(\w+)\)')
 # A language that `Language` does not count, by the extension of its files: the grammar of another one reads it.
 UNCOUNTED = {"js": "JavaScript"}

@@ -31,6 +31,8 @@ fidelity work outranks new languages and new tools.
   COBOL is read since [ADR-0070](adr/ADR-0070-cobol-is-read-by-hand-and-never-exact.md),
   and every answer on it is a `lower-bound`. Next for it: the fields and the files,
   then what CICS, SQL and a job name.
+  C# is read since [ADR-0069](adr/ADR-0069-csharp-read-by-the-rules-of-the-language.md),
+  and every answer on it is a `lower-bound`.
 
 ## 2. Structure: bring the functions under their limit
 

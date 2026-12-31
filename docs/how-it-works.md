@@ -121,6 +121,8 @@ spec records them. JavaScript (`.js`, `.jsx`, `.mjs`, `.cjs`) is read through th
 TSX grammar of TypeScript, so it is not counted apart.
 The case of an extension does not matter: `Bill.JAVA` is read as `Bill.java`. A
 `.C` file is C++ or C, and its text decides, as for `.h`.
+C# also reads the projects: a `.csproj` says which other projects a file can name
+([ADR-0069](adr/ADR-0069-csharp-read-by-the-rules-of-the-language.md)).
 Ruby is a shallow tier
 ([ADR-0056](adr/ADR-0056-shallow-spec-language-breadth.md)): functions,
 methods, classes and modules, and calls, with no visibility and no import
