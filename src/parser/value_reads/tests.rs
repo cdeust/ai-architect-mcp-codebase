@@ -253,6 +253,9 @@ fn an_alias_of_an_import_is_the_name_it_stands_for() {
     assert_eq!(reads(Language::Rust, rust), ".one one x");
     let python = "from m import one as x, two as y, three as z\nrun(x)\ny()\ndef f(z): use(z)\n";
     assert_eq!(reads(Language::Python, python), ".one one x");
+    let twice = "def f():\n    from m import one as g\n    run(g)\n\
+                 def h():\n    from m import two as g\n    g()\n";
+    assert_eq!(reads(Language::Python, twice), ".one .two g one two");
     let typescript = "import d, { one as x, two as y, three as z } from 'm';\nrun(x); y();\n";
     assert_eq!(reads(Language::TypeScript, typescript), ".one one x");
     let kotlin = "import m.one as x\nimport m.two as y\nfun f() { run(::x); y() }\n";

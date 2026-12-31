@@ -1,6 +1,6 @@
 //! The names that a file gives to what it imports (`from a import save as keep`): `keep` read as a value is `save`.
 
-use std::collections::HashMap;
+use std::collections::BTreeSet;
 
 use tree_sitter::Node;
 
@@ -34,19 +34,24 @@ impl Walk<'_> {
             return;
         };
         let name = crate::bridge::last_segment(self.text(path)).to_string();
-        self.renames.insert(self.text(alias).to_string(), name);
+        self.renames.insert((self.text(alias).to_string(), name));
     }
 
-    /// Adds the imported name of each alias that is read.
+    /// Adds the imported name of each alias that is read. Two functions of a file can give one alias to two names, and
+    /// both count: which of them a read means is not followed.
     pub(super) fn add_imported_names(&mut self) {
-        let renames: HashMap<String, String> = std::mem::take(&mut self.renames);
-        let imported = |name: &Name| match name {
-            Name::Bare(name) | Name::BareOrMember(name) => renames.get(name),
+        let read = |name: &Name| match name {
+            Name::Bare(name) | Name::BareOrMember(name) => Some(name.clone()),
             // Where a function is only handed over behind `::`.
-            Name::Member(name) if !self.grammar.reads_bare_names => renames.get(name),
+            Name::Member(name) if !self.grammar.reads_bare_names => Some(name.clone()),
             _ => None,
         };
-        let names: Vec<String> = self.found.iter().filter_map(imported).cloned().collect();
+        let read: BTreeSet<String> = self.found.iter().filter_map(read).collect();
+        let renames = std::mem::take(&mut self.renames).into_iter();
+        let names: Vec<String> = renames
+            .filter(|(alias, _)| read.contains(alias))
+            .map(|(_, name)| name)
+            .collect();
         for name in names {
             self.found.insert(Name::Bare(name.clone()));
             self.found.insert(Name::Member(name));

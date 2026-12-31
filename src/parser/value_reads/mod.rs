@@ -21,7 +21,7 @@ mod names;
 mod renames;
 mod rust_tokens;
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashSet};
 
 use tree_sitter::Node;
 
@@ -66,7 +66,7 @@ pub(crate) fn value_reads(language: Language, source: &str, root: Node) -> BTree
         grammar: grammars::grammar(language),
         scopes: Vec::new(),
         found: BTreeSet::new(),
-        renames: HashMap::new(),
+        renames: BTreeSet::new(),
         in_macro: false,
     };
     walk.visit(root, Role::Read);
@@ -103,8 +103,8 @@ struct Walk<'a> {
     grammar: &'static ValueGrammar,
     scopes: Vec<Scope>,
     found: BTreeSet<Name>,
-    /// The name of each alias that an import gives.
-    renames: HashMap<String, String>,
+    /// Each alias that an import gives, with the name that it stands for.
+    renames: BTreeSet<(String, String)>,
     /// The walk stands in the definition of a macro of Rust.
     in_macro: bool,
 }
