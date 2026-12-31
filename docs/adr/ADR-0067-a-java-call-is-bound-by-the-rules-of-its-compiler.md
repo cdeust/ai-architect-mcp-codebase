@@ -43,9 +43,9 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
    to no other method.
 6. **A method that may have a caller without a call site carries a doubt** (`JavaDoubt`), and its answers are
    `lower-bound` with the reason in words. Four causes: an annotation that a framework or a code generator may read;
-   a call that the compiler inserts (`super()`, a `for` over an `Iterable`, a resource of a `try`); a file that holds
-   Java and that the parser does not read in full (a grammar, a server page, a syntax error) and that writes its name;
-   a site that is only likely to mean another method of its name. The proved tables of `rattle/` are unchanged: the
+   a call that the compiler inserts (`super()`, a `for` over an `Iterable`, a resource of a `try`); a file that no Java
+   parser reads in full, or that a tool writes again at each build, and that holds its name; a site that is only likely
+   to mean another method of its name. The proved tables of `rattle/` are unchanged: the
    doubts are facts that they already ask for.
 7. **Only what can call Java lowers a Java answer.** One minified script that the parser reads in part made every answer
    about a Java repository `lower-bound`. The gaps of the files of other languages no longer count for a Java method,
@@ -53,24 +53,34 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
 8. **The code of a class outside of its methods has a node**: `<clinit>` and `<init>`, the names of the class file format
    (JVMS §2.9). It is no dead symbol.
 9. **A graph of another form is refused.** `java_fact_form` is "2". An update of an older graph asks for a full index.
+10. **What a tool can call and the graph cannot read is a doubt, by rule and not by library.** Code that a processor
+    writes reads the properties of the types that it is given, asks `hasX()`, and compares, hashes and prints their
+    values. Kotlin and Groovy write `it.name` for `getName()` and `it[0]` for `get(0)`. An XML or Gradle file names a
+    class in full. The text of an annotation can hold an expression. A source whose header, or `@Generated`, says that a
+    tool wrote it may be another one after the next build. The names that these hold make the answer `lower-bound`.
+11. **The build files say which copy of a class a module sees.** Two modules may hold a class of one name (JLS §7.3). A
+    file means the copy of its own module, else that of a module that its `pom.xml`, `build.gradle` or
+    `build.gradle.kts` asks for, directly or through others. When the build shows no copy, the class is one that no source
+    shows. A build file that computes its dependencies decides nothing, and the nearest path does, as a likely target.
+    The files are read as text; no build is run.
 
 ## Consequences
 
-Measured on 31 December 2026 at `bea4162`, on the twelve repositories that the work was tuned on. They say what was
+Measured on 31 December 2026 at `535dd41`, on the twelve repositories that the work was tuned on. They say what was
 reached there and promise nothing for another repository; a lot that this work never saw is measured apart. The judge
 compiles each repository, reads the calls in the bytecode, and compares file, name and line. It is not in this
 repository.
 
 | | `c68b015` | This change |
 |---|---:|---:|
-| Calls found | 45.79 % | 99.88 % (30,094 of 30,129) |
-| Edges that are right | 68.26 % | 99.79 % (30,104 of 30,166) |
-| `exact` answers that miss a caller, or name one too many | 1,406 | 1 |
-| `exact` answers that are right | 1,111 | 4,386 |
+| Calls found | 45.79 % | 99.89 % (30,094 of 30,128) |
+| Edges that are right | 68.26 % | 99.94 % (30,105 of 30,124) |
+| `exact` answers that miss a caller, or name one too many | 1,406 | 0 |
+| `exact` answers that are right | 1,111 | 3,665 |
 
-- **The one false `exact`** is a record with four components and a written constructor of one parameter that calls
-  `this(x, null, null, null)`. That is the canonical constructor (JLS §8.10.4), which no source writes. The judge has the
-  written one call itself.
+- **The rules of point 10 have a price.** Without them 4,187 `exact` answers were right on the same repositories, and one
+  was held to be wrong. With them and ADR-0068, 3,665 are left. In a small case with Kotlin, 14 of the 16 `exact` answers
+  missed a caller written in Kotlin.
 - **An honest answer costs some `exact` ones.** A method with an annotation of a framework is `lower-bound`, also when
   nothing calls it.
 - **Time and size.** The processor time of a whole analysis, as the mean of three runs that alternate with those of
@@ -91,8 +101,11 @@ repository.
 - A method or a constructor of an anonymous class has no node, so a call of it has no edge.
 - A supertype without source can declare a field that hides the name of a class (JLS §6.4.2). The name is taken for the
   class.
-- The build files are not read. Where a repository holds a class twice, a copy that a tool generated and one that it
-  generates again at each build, the caller is bound to the copy that is there.
+- A build file is read as text. A dependency that it computes, a version catalog, an exclusion and the order of the class
+  path are not followed; Maven and Gradle are the only two that are read.
+- Delegation in Kotlin (`class A : I by it`) calls each method of a Java interface, and nothing in the source names them.
+- ADR-0068 compares names: a `::getName` in a Java file makes every method `getName` a `lower-bound`, although the rules
+  above know which one it means.
 
 ## Alternatives
 

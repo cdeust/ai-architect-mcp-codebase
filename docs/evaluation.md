@@ -80,23 +80,23 @@ to read the files again.
 
 ## Calls of Java compared with a compiler
 
-Measured on 2026-12-31 at `bea4162`. Twelve public applications (3,265 to
+Measured on 2026-12-31 at `535dd41`. Twelve public applications (3,265 to
 114,578 lines) were compiled, and the calls that `javac` writes in the bytecode
 were compared with the graph by file, name and line. The resolver was tuned on
 these twelve, so the figures are those of a regression test, not of a
 repository that it never saw. The program that compares is not in this
 repository.
 
-| | `c68b015`, before | `bea4162` |
+| | `c68b015`, before | `535dd41` |
 |---|---:|---:|
-| Calls found | 45.79 % | 99.88 % (30,094 of 30,129) |
-| Edges that are right | 68.26 % | 99.79 % (30,104 of 30,166) |
-| `exact` answers that are wrong | 1,406 | 1 |
-| `exact` answers that are right | 1,111 | 4,386 |
+| Calls found | 45.79 % | 99.89 % (30,094 of 30,128) |
+| Edges that are right | 68.26 % | 99.94 % (30,105 of 30,124) |
+| `exact` answers that are wrong | 1,406 | 0 |
+| `exact` answers that are right | 1,111 | 3,665 |
 
 The calls that a compiler inserts without a text (364 of them, mostly an
 implicit `super()`) are not in these figures and have no edge. The lowest
-precision of a repository is 87.36 %: it holds a generated copy of classes that
+precision of a repository is 97.24 %: it holds a generated copy of classes that
 its other modules generate again at each build.
 [ADR-0067](adr/ADR-0067-a-java-call-is-bound-by-the-rules-of-its-compiler.md)
 has the rules and what they leave out.

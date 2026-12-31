@@ -169,8 +169,9 @@ A call of Java is bound by the rules of the Java Language Specification: the
 types of the receiver and of the arguments choose the method among its
 overloads, as a compiler does
 ([ADR-0067](adr/ADR-0067-a-java-call-is-bound-by-the-rules-of-its-compiler.md)).
-The server knows the signatures of the public Java SE API. It reads neither the
-other libraries nor the build files, and compiles nothing.
+The server knows the signatures of the public Java SE API. It reads no other
+library and compiles nothing. Of a `pom.xml` or a `build.gradle` it reads which
+modules of the repository a module asks for.
 
 `resolution_method` says how sure an edge is. With `static-types` (1.0), every
 declaration that could compete was read. With `static-types-partial` (0.9), a
@@ -195,9 +196,9 @@ call site:
 A member that Lombok writes has no source, so a call of it stays open, with the
 reason `java_generated_member`. A `lombok.config` that may rename
 accessors makes a call likely at most, where such an accessor could hide the
-method found; a configuration file above the analyzed directory is not seen. A method of an anonymous class has no node. Two
-copies of one class, of which a build replaces one, are not told apart by their
-build files.
+method found; a configuration file above the analyzed directory is not seen. A method of an anonymous class has no node. A
+dependency that a build file computes is not followed: of two copies of a class,
+the nearest one is then a likely target.
 
 ## Query truncation and paging
 
