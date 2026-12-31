@@ -35,7 +35,9 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
 4. **A binding is certain or likely, and says which.** `static-types` (1.0): every declaration that could compete was
    read, and the rules leave one. `static-types-partial` (0.9): the rules prefer one, and a type that no source shows
    could change the choice. The second makes an answer `lower-bound` by the rule that exists for every edge under 1.0.
-   Conventions of names only ever choose among likely targets.
+   Conventions of names only ever choose among likely targets. An inherited method is likely at most when a nearer class
+   that was not read in full may override it (§8.4.8): one of a library, one with a syntax error, or one whose accessors
+   a `lombok.config` may rename.
 5. **A generated member is said to be one.** The members that Lombok writes are known from its annotations, because the
    next call of a chain needs their type. A call of one stays open with the reason `java_generated_member`, and is bound
    to no other method.
@@ -54,7 +56,7 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
 
 ## Consequences
 
-Measured on 31 December 2026 at `f08dfd9`, and the calls again at `cf4e1c9` with the same result, on the twelve repositories that the work was tuned on. They say what was
+Measured on 31 December 2026 at `bea4162`, on the twelve repositories that the work was tuned on. They say what was
 reached there and promise nothing for another repository; a lot that this work never saw is measured apart. The judge
 compiles each repository, reads the calls in the bytecode, and compares file, name and line. It is not in this
 repository.
@@ -71,9 +73,9 @@ repository.
   written one call itself.
 - **An honest answer costs some `exact` ones.** A method with an annotation of a framework is `lower-bound`, also when
   nothing calls it.
-- **Time and size.** The processor time of a whole analysis, as the mean of two runs that alternate with those of
-  `9d4992f` on a busy machine: 6 % more, 13 % less and 4 % more on the three largest repositories (114,578, 114,558 and
-  46,185 lines). The graph is 14 to 19 % larger, and the memory at its peak 8 to 10 %.
+- **Time and size.** The processor time of a whole analysis, as the mean of three runs that alternate with those of
+  `9d4992f` on a busy machine: 1 % more, 11 % less and 3 % more on the three largest repositories (114,578, 114,558 and
+  46,185 lines). The graph is 14 to 21 % larger, and the memory at its peak 7 to 9 %.
 - **The other languages do not change.** The nodes, the edges, the call sites and the answers of `get_impact` for some
   sixty symbols each are the same, line by line, as those of `9d4992f`, on six repositories in Swift, TypeScript, Python,
   Rust, C and Go.
