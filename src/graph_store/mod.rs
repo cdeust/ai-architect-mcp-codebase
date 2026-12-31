@@ -12,6 +12,7 @@ use std::path::Path;
 
 pub mod body_kind;
 mod by_name;
+mod call_tables;
 pub mod callsite_reasons;
 mod cfg_active;
 mod cfg_twins;
@@ -71,6 +72,7 @@ pub(crate) use membership_batch::{strings, Memberships};
 // Only `tests.rs` reaches these via `use super::*` (production code calls
 // `Self::recover_from_stale_sidecars`/`is_stale_sidecar_db_id_error` through
 // their full paths) — gated to match, so a non-test build has no unused-import warning.
+pub use call_tables::*;
 #[cfg(test)]
 use recovery::*;
 pub use schema::*;

@@ -7,6 +7,7 @@ comparable with each other.
 ## Contents
 
 - [Graph tools compared with a Grep/Glob/Read baseline](#graph-tools-compared-with-a-grepglobread-baseline)
+- [Calls of Java compared with a compiler](#calls-of-java-compared-with-a-compiler)
 - [Indexing cost on a real repository](#indexing-cost-on-a-real-repository)
 - [Bulk insert strategies](#bulk-insert-strategies)
 - [Search index size](#search-index-size)
@@ -76,6 +77,29 @@ or CO2 figure is derived either: this repository measures no joules, and a
 token count does not convert to watt-hours. The aim
 remains that a question which one structural query answers does not need a model
 to read the files again.
+
+## Calls of Java compared with a compiler
+
+Measured on 2026-12-31 at `f08dfd9`. Twelve public applications (3,265 to
+114,578 lines) were compiled, and the calls that `javac` writes in the bytecode
+were compared with the graph by file, name and line. The resolver was tuned on
+these twelve, so the figures are those of a regression test, not of a
+repository that it never saw. The program that compares is not in this
+repository.
+
+| | `c68b015`, before | `f08dfd9` |
+|---|---:|---:|
+| Calls found | 45.79 % | 99.88 % (30,094 of 30,129) |
+| Edges that are right | 68.26 % | 99.79 % (30,104 of 30,166) |
+| `exact` answers that are wrong | 1,406 | 1 |
+| `exact` answers that are right | 1,111 | 4,386 |
+
+The calls that a compiler inserts without a text (364 of them, mostly an
+implicit `super()`) are not in these figures and have no edge. The lowest
+precision of a repository is 87.36 %: it holds a generated copy of classes that
+its other modules generate again at each build.
+[ADR-0067](adr/ADR-0067-a-java-call-is-bound-by-the-rules-of-its-compiler.md)
+has the rules and what they leave out.
 
 ## Indexing cost on a real repository
 

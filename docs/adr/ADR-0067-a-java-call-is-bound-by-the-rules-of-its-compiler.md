@@ -1,0 +1,108 @@
+# ADR-0067: a Java call is bound by the rules of its compiler
+
+**Status:** Accepted
+**Date:** 2026-12-31
+**Decision-makers:** cdeust
+**Related:** `src/java_unit/`; `src/resolver/calls/java_types/`; `src/graph_store/java_units.rs`;
+`scripts/java_api/ApiTable.java`; `tests/java_incremental_types.rs`; ADR-0055 (languages described by tables); ADR-0062
+and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of static call, which this replaces).
+
+## Context
+
+- The resolver bound a Java call by the name of its method, but for one shape of static call (#614). A name says little in Java: a class has several methods of
+  one name, and most calls go through a receiver whose type stands elsewhere. Measured against `javac` on twelve public
+  applications, `c68b015`, where this work started, found 45.79 % of the calls, 68.26 % of its edges were right, and 1,406 of its 2,517
+  `exact` answers missed a caller.
+- What a call means is written down: the Java Language Specification (JLS) gives the rules that every compiler applies.
+  They need the declarations and the types of the whole program, and those of its libraries.
+- The server compiles nothing, starts no network and has no class path. Many repositories do not build where they are
+  read, and the libraries are not there.
+- ADR-0055 describes a language by a table of its node kinds. A table says where a call stands. It cannot say which
+  overload it means.
+
+## Decision
+
+1. **The index keeps what a compiler reads.** `java_unit` writes, from the syntax tree that the index holds anyway, the
+   declarations and the bodies of a file without comment, literal value or layout. The graph stores one row for each
+   file (`JavaUnit`). The resolver reads neither the disk nor the syntax again, and a graph that is updated file by file
+   holds the facts of one written at once. The walkers of ADR-0055 stay what finds the nodes and the call sites.
+2. **The resolver applies the JLS.** Scopes (§6.3 to §6.5), members and inheritance (§8, §9), constructors (§8.8, §15.9),
+   the three phases and the most specific method (§15.12.2), inference as far as calls need it (§18), lambdas (§15.27),
+   method references (§15.13) and patterns (§14.30). Each module names the chapters that it applies.
+3. **The signatures of the public Java SE API are in the binary.** `scripts/java_api/ApiTable.java` asks the compiler of
+   a JDK 21 for them, through `javax.lang.model`: names, types and modifiers, without body, comment or parameter name.
+   It writes the same bytes each time. 263 KB compressed. No class file of the analyzed project is ever read.
+4. **A binding is certain or likely, and says which.** `static-types` (1.0): every declaration that could compete was
+   read, and the rules leave one. `static-types-partial` (0.9): the rules prefer one, and a type that no source shows
+   could change the choice. The second makes an answer `lower-bound` by the rule that exists for every edge under 1.0.
+   Conventions of names only ever choose among likely targets.
+5. **A generated member is said to be one.** The members that Lombok writes are known from its annotations, because the
+   next call of a chain needs their type. A call of one stays open with the reason `java_generated_member`, and is bound
+   to no other method.
+6. **A method that may have a caller without a call site carries a doubt** (`JavaDoubt`), and its answers are
+   `lower-bound` with the reason in words. Four causes: an annotation that a framework or a code generator may read;
+   a call that the compiler inserts (`super()`, a `for` over an `Iterable`, a resource of a `try`); a file that holds
+   Java and that the parser does not read in full (a grammar, a server page, a syntax error) and that writes its name;
+   a site that is only likely to mean another method of its name. The proved tables of `rattle/` are unchanged: the
+   doubts are facts that they already ask for.
+7. **Only what can call Java lowers a Java answer.** One minified script that the parser reads in part made every answer
+   about a Java repository `lower-bound`. The gaps of the files of other languages no longer count for a Java method,
+   except Kotlin, unlisted directories and what a person excluded.
+8. **The code of a class outside of its methods has a node**: `<clinit>` and `<init>`, the names of the class file format
+   (JVMS §2.9). It is no dead symbol.
+9. **A graph of another form is refused.** `java_fact_form` is "2". An update of an older graph asks for a full index.
+
+## Consequences
+
+Measured on 31 December 2026 at `f08dfd9`, on the twelve repositories that the work was tuned on. They say what was
+reached there and promise nothing for another repository; a lot that this work never saw is measured apart. The judge
+compiles each repository, reads the calls in the bytecode, and compares file, name and line. It is not in this
+repository.
+
+| | `c68b015` | This change |
+|---|---:|---:|
+| Calls found | 45.79 % | 99.88 % (30,094 of 30,129) |
+| Edges that are right | 68.26 % | 99.79 % (30,104 of 30,166) |
+| `exact` answers that miss a caller, or name one too many | 1,406 | 1 |
+| `exact` answers that are right | 1,111 | 4,386 |
+
+- **The one false `exact`** is a record with four components and a written constructor of one parameter that calls
+  `this(x, null, null, null)`. That is the canonical constructor (JLS §8.10.4), which no source writes. The judge has the
+  written one call itself.
+- **An honest answer costs some `exact` ones.** A method with an annotation of a framework is `lower-bound`, also when
+  nothing calls it.
+- **Time and size.** The processor time of a whole analysis, as the mean of two runs that alternate with those of
+  `9d4992f` on a busy machine: 6 % more, 13 % less and 4 % more on the three largest repositories (114,578, 114,558 and
+  46,185 lines). The graph is 14 to 19 % larger, and the memory at its peak 8 to 10 %.
+- **The other languages do not change.** The nodes, the edges, the call sites and the answers of `get_impact` for some
+  sixty symbols each are the same, line by line, as those of `9d4992f`, on six repositories in Swift, TypeScript, Python,
+  Rust, C and Go.
+- **The proof of #614 is gone**, with its column `java_static` and its marker. It covered one shape of call that is now
+  one case among the others.
+
+## What it does not do
+
+- Reflection, injection by a container without annotation and proxies have no edge.
+- A method or a constructor of an anonymous class has no node, so a call of it has no edge.
+- A supertype without source can declare a field that hides the name of a class (JLS §6.4.2). The name is taken for the
+  class.
+- The build files are not read. Where a repository holds a class twice, a copy that a tool generated and one that it
+  generates again at each build, the caller is bound to the copy that is there.
+
+## Alternatives
+
+- **Ask a language server.** The optional pass does so for the languages that have one. It needs the libraries and the
+  build, which is what a repository often lacks where it is read.
+- **Read the class path or compile.** It would answer every type of a library. It would also run the build of a
+  repository that nobody has judged yet, which this server never does.
+- **Tables alone (ADR-0055).** They give the sites, and stay the way to add a language. The choice of an overload is an
+  algorithm of the language, not a list of node kinds.
+- **Keep one binding rule and answer less.** Silence gives no false `exact`, and no answer either.
+
+## Sources
+
+- The Java Language Specification, Java SE 21: https://docs.oracle.com/javase/specs/jls/se21/html/index.html
+- The Java Virtual Machine Specification, Java SE 21, §2.9:
+  https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-2.html
+- `javax.lang.model`: https://docs.oracle.com/en/java/javase/21/docs/api/java.compiler/javax/lang/model/package-summary.html
+- Lombok: https://projectlombok.org/features/

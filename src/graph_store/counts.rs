@@ -139,7 +139,7 @@ impl GraphStore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graph_store::schema::{
+    use crate::graph_store::{
         call_site_rel_table, CALLS_CALLSITE_ENUM, NODE_FUNCTION, NODE_METHOD, NODE_STDLIB_SYMBOL,
         NODE_STRUCT,
     };

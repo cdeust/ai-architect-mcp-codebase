@@ -9,6 +9,7 @@ What the graph does not hold, and how an answer says so.
 - [Epistemic boundary on impact](#epistemic-boundary-on-impact)
 - [Language-server pass](#language-server-pass)
 - [Static receiver-call resolution](#static-receiver-call-resolution)
+- [Calls of Java](#calls-of-java)
 - [Query truncation and paging](#query-truncation-and-paging)
 - [Pages of a long answer](#pages-of-a-long-answer)
 - [Freshness receipt](#freshness-receipt)
@@ -22,7 +23,7 @@ macro the parser does not expand has no edge unless an optional
 language-server pass (`lsp: true`) or runtime traces (`ingest_traces`) supply
 one. Method calls through a receiver are resolved statically only for the
 receiver shapes listed [below](#static-receiver-call-resolution); the rest need
-the language-server pass. Ruby gets a shallow extraction with no imports or
+the language-server pass. Java has [rules of its own](#calls-of-java). Ruby gets a shallow extraction with no imports or
 visibility. Process flows are reachability in the graph from declared entry
 points, with no observation of execution. An empty answer
 can mean "no such relationship" or "not indexed", and the coverage report
@@ -79,7 +80,10 @@ it. One of these is enough:
 - The target has a twin under another `#[cfg]` gate.
 - A graph passed in `sibling_graphs` holds a caller of the target.
 - The graph has no coverage record, that record has a gap in one of its
-  buckets, or `cargo_attribution.status` is `unknown`.
+  buckets, or `cargo_attribution.status` is `unknown`. For a method of Java,
+  only a gap that can hide a call of Java counts.
+- The target is a method of Java that may have a caller which no call site
+  shows ([below](#calls-of-java)).
 
 `exact` means that the server saw none of these. It does not promise that
 there is none. Four kinds of call leave nothing that the server could show:
@@ -158,6 +162,38 @@ binding of `x` in the enclosing function is one statement `x = T(..)`, and
 and whose own body defines `m`; a class imported from another file, an
 inherited method and module-level code are not typed. In Rust, a receiver it cannot type is left unresolved; it never
 falls back to a lookup by bare name.
+
+## Calls of Java
+
+A call of Java is bound by the rules of the Java Language Specification: the
+types of the receiver and of the arguments choose the method among its
+overloads, as a compiler does
+([ADR-0067](adr/ADR-0067-a-java-call-is-bound-by-the-rules-of-its-compiler.md)).
+The server knows the signatures of the public Java SE API. It reads neither the
+other libraries nor the build files, and compiles nothing.
+
+`resolution_method` says how sure an edge is. With `static-types` (1.0), every
+declaration that could compete was read. With `static-types-partial` (0.9), a
+type that no source shows could change the choice, and the answer is a
+`lower-bound`. A call goes to the declaration that the compiler names: for a
+receiver whose type is an interface, that is the method of the interface, and
+the implementations get no edge.
+
+A method of Java is a `lower-bound` as well when it may have a caller without a
+call site:
+
+- An annotation on it or on its class is read by a framework or by a code
+  generator (Spring, JUnit, Lombok). Annotations that only document, such as
+  `@Override`, do not count.
+- The compiler inserts the call: `super()`, the iterator of a `for`, the
+  `close()` of a `try`.
+- A file with Java in it that the parser does not read in full writes its name:
+  a grammar, a server page, a source with a syntax error.
+
+A member that Lombok writes has no source, so a call of it stays open, with the
+reason `java_generated_member`. A method of an anonymous class has no node. Two
+copies of one class, of which a build replaces one, are not told apart by their
+build files.
 
 ## Query truncation and paging
 
