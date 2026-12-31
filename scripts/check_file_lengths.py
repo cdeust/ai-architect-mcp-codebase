@@ -28,13 +28,13 @@ import yaml
 # in rules/coding-standards.md of cdeust/zetetic-team-subagents.
 LIMIT, STEP_LIMIT = 500, 50
 CODE = {
-    ".CBL", ".CPY", ".antt", ".bazel", ".cbl", ".cob", ".cpy", ".go", ".java", ".jcl", ".mjs", ".py", ".rs", ".rt", ".sh",
-    ".ts",
+    ".CBL", ".CPY", ".antt", ".bazel", ".cbl", ".cob", ".cpy", ".cs", ".go", ".java", ".jcl", ".mjs", ".py", ".rs", ".rt",
+    ".sh", ".ts",
 }
 # What no module divides: documents and images, data and locks, settings, and patches.
 OTHER = {
-    ".conf", ".json", ".lock", ".md", ".patch", ".png", ".sha256", ".svg", ".toml", ".tsv", ".txt", ".yaml", ".yml",
-    ".zst",  # data that a program of scripts/ writes, compressed
+    ".conf", ".csproj", ".json", ".lock", ".md", ".patch", ".png", ".sha256", ".svg", ".toml", ".tsv", ".txt", ".yaml",
+    ".yml", ".zst",  # data that a program of scripts/ writes, compressed
     # Without an extension, by their names.
     ".bazelversion", ".gitattributes", ".gitignore", ".gitkeep", ".mcpbignore", "LICENSE", "allowed_signers",
 }

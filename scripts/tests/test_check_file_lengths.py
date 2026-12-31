@@ -67,7 +67,7 @@ class FileLengthTests(unittest.TestCase):
         self.refused("a.py")
 
     def test_a_file_is_found_in_a_folder_that_nobody_named(self):
-        scripts = ("new/deep/er/a.py", ".github/run.sh", "tool.mjs", "a.CBL")
+        scripts = ("new/deep/er/a.py", ".github/run.sh", "tool.mjs", "a.CBL", "a.cs")
         names = ("top.rs", "a folder/é.rs", "specs/a.antt", "a/main.rt", "BUILD.bazel", "a.go", "a.ts", *scripts)
         self.add(dict.fromkeys(names, LONG))
         err = self.check()[2]
