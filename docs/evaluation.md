@@ -80,14 +80,14 @@ to read the files again.
 
 ## Calls of Java compared with a compiler
 
-Measured on 2026-12-31 at `f08dfd9`. Twelve public applications (3,265 to
+Measured on 2026-12-31 at `cf4e1c9`. Twelve public applications (3,265 to
 114,578 lines) were compiled, and the calls that `javac` writes in the bytecode
 were compared with the graph by file, name and line. The resolver was tuned on
 these twelve, so the figures are those of a regression test, not of a
 repository that it never saw. The program that compares is not in this
 repository.
 
-| | `c68b015`, before | `f08dfd9` |
+| | `c68b015`, before | `cf4e1c9` |
 |---|---:|---:|
 | Calls found | 45.79 % | 99.88 % (30,094 of 30,129) |
 | Edges that are right | 68.26 % | 99.79 % (30,104 of 30,166) |

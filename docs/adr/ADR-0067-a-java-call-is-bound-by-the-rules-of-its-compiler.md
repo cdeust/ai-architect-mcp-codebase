@@ -54,7 +54,7 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
 
 ## Consequences
 
-Measured on 31 December 2026 at `f08dfd9`, on the twelve repositories that the work was tuned on. They say what was
+Measured on 31 December 2026 at `f08dfd9`, and the calls again at `cf4e1c9` with the same result, on the twelve repositories that the work was tuned on. They say what was
 reached there and promise nothing for another repository; a lot that this work never saw is measured apart. The judge
 compiles each repository, reads the calls in the bytecode, and compares file, name and line. It is not in this
 repository.
@@ -77,6 +77,9 @@ repository.
 - **The other languages do not change.** The nodes, the edges, the call sites and the answers of `get_impact` for some
   sixty symbols each are the same, line by line, as those of `9d4992f`, on six repositories in Swift, TypeScript, Python,
   Rust, C and Go.
+- **Two compilers check the rules in the tests.** `javac` 21 compiled four sources written from the JLS, and Lombok
+  1.18.36 one with its annotations. The calls and the members that they wrote are the expected results of two tests. The
+  comparison found eight errors that the twelve repositories did not show.
 - **The proof of #614 is gone**, with its column `java_static` and its marker. It covered one shape of call that is now
   one case among the others.
 
