@@ -20,6 +20,7 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **An open call that spells type arguments names its target.** `new Foo<>()` and `x.parse::<u64>()` were compared with their arguments, so they named nothing and the answer for `Foo` stayed `exact`.
 - **An import of a `.tsx` file that spells the extension of a `.ts` one is resolved.** `import { rate } from "../src/tax.ts"` was read as if `../src/tax.ts` were the file that imports, so `rate` lacked an importer.
 - **The case of an extension no longer decides whether a file is read.** `Bill.JAVA`, `SHOP.PY` or `MAIN.H` were left out of the graph. A `.C` file is C++ or C by its text, as a `.h` is, and `language: "c"` or `"cpp"` keeps it.
 - **`get_impact` no longer answers `exact` for a symbol whose id ends in a number, while an open call names it.** The parser ends the id of each function and method of Java, Go, Kotlin, Swift, C, C++ and Objective-C with a sequence number (`is#10`), and that of a second definition of a name in one place with its line (`is@10`: Python, Ruby, a Rust function inside another). The server looked for calls of `is#10`, which no source spells, so it saw no open call: the answer was `exact`, with `unresolved_callsites_naming_target` at 0. It now looks for `is`, in this graph and in those of `sibling_graphs`, and `detect_changes` with it. More answers are `lower-bound`: `docs/limits.md` says when two symbols share an open call.

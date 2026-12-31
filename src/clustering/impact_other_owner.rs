@@ -154,10 +154,10 @@ impl<'a> OtherOwnerFilter<'a> {
         if site.language != RUST {
             return false;
         }
-        if site.callee_name.contains('.') {
+        if site.named.contains('.') {
             return self.receiver_is_another_type(&site.receiver_hint);
         }
-        match callee_names_type(&site.callee_name) {
+        match callee_names_type(&site.named) {
             Some(qualifier) => self.path_is_another_owner(qualifier, &site.reason),
             None => false,
         }

@@ -382,10 +382,7 @@ mod impact_next_steps_tests {
             text.contains("cs.unresolved_reason = 'outside_compiled_targets'"),
             "the step must hand out the query that lists the sites: {text}"
         );
-        assert!(
-            text.contains("regexp_replace(cs.callee_name, '(?s)^.*([.]|::)', '') = 'meets'"),
-            "{text}"
-        );
+        assert!(text.contains("'(?s)^.*([.]|::)', '') = 'meets'"), "{text}");
         assert!(
             text.contains("coverage.outside_build_targets.files"),
             "{text}"
