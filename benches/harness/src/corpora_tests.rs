@@ -183,3 +183,33 @@ fn the_rust_self_corpus_is_read_from_its_pinned_revision() {
         "the corpus points at the moving working tree"
     );
 }
+
+/// Writes a corpus with one label of `q3` and the given exemptions, and loads it.
+fn load_with(exemptions: &str) -> Result<CorpusConfig, String> {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let dir = tmp.path().join("c");
+    std::fs::create_dir_all(dir.join("src")).expect("mkdir");
+    let manifest = format!("name = \"c\"\nlanguage = \"cobol\"\npath = \"./src\"\n{exemptions}");
+    std::fs::write(dir.join("corpus.toml"), manifest).expect("manifest");
+    let truth = json!({ "corpus": "c", "language": "cobol", "labels": [
+        { "query_id": "q3", "input": {}, "expected": { "qualified_name": "a.cbl::A" } }
+    ] });
+    std::fs::write(dir.join("ground_truth.json"), truth.to_string()).expect("truth");
+    load_one(tmp.path(), "c")
+}
+
+#[test]
+fn a_query_leaves_the_mean_only_with_a_reason_and_without_labels() {
+    let kept = load_with("[not_in_language]\nq6 = \"no interface\"\n").expect("a corpus");
+    assert_eq!(kept.not_in_language["q6"], "no interface");
+    assert!(load_with("").expect("a corpus").not_in_language.is_empty());
+    for (exemption, why) in [
+        ("q3 = \"no function\"", "q3 has labels"),
+        ("q6 = \" \"", "q6 has no reason"),
+        ("q99 = \"nothing\"", "no query is named q99"),
+    ] {
+        let refused = load_with(&format!("[not_in_language]\n{exemption}\n"));
+        let refusal = refused.map(|_| ()).expect_err(exemption);
+        assert!(refusal.contains(why), "{refusal}");
+    }
+}

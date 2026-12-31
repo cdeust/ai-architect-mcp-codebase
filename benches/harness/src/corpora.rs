@@ -10,7 +10,7 @@
 
 use serde::Deserialize;
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -36,6 +36,11 @@ pub struct CorpusManifest {
     #[serde(default)]
     #[allow(dead_code)]
     pub description: String,
+    /// The queries that ask for something the language does not have, each
+    /// with the reason: they leave the mean. What the language has and the
+    /// server does not read stays in it and scores 0.
+    #[serde(default)]
+    pub not_in_language: BTreeMap<String, String>,
 }
 
 /// A single labeled ground-truth entry.  Matches the on-disk schema in
@@ -73,6 +78,8 @@ pub struct CorpusConfig {
     /// checkout, CI included, the same day it's written).
     pub corpus_dir: PathBuf,
     pub labels: Vec<GroundTruthLabel>,
+    /// See [`CorpusManifest::not_in_language`].
+    pub not_in_language: BTreeMap<String, String>,
     /// True iff labels is empty (a stub corpus).
     pub is_stub: bool,
     /// Keeps a `git_rev`-pinned tree on disk for as long as this config lives
@@ -111,6 +118,9 @@ pub fn load_one(corpora_root: &Path, name: &str) -> Result<CorpusConfig, String>
         ));
     }
 
+    refuse_a_false_exemption(&manifest.not_in_language, &truth.labels)
+        .map_err(|e| format!("not_in_language of {name}: {e}"))?;
+
     let (source_path, pinned_tree) = resolve_source(&dir, &manifest)?;
     let corpus_dir = dir
         .canonicalize()
@@ -122,9 +132,29 @@ pub fn load_one(corpora_root: &Path, name: &str) -> Result<CorpusConfig, String>
         source_path,
         corpus_dir,
         labels: truth.labels,
+        not_in_language: manifest.not_in_language,
         is_stub,
         _pinned_tree: pinned_tree,
     })
+}
+
+/// An exemption names a query of the harness, says why, and has no label: a label shows that the language has it.
+fn refuse_a_false_exemption(
+    exempt: &BTreeMap<String, String>,
+    labels: &[GroundTruthLabel],
+) -> Result<(), String> {
+    for (query, reason) in exempt {
+        if crate::queries::lookup(query).is_none() {
+            return Err(format!("no query is named {query}"));
+        }
+        if reason.trim().is_empty() {
+            return Err(format!("{query} has no reason"));
+        }
+        if labels.iter().any(|label| label.query_id == *query) {
+            return Err(format!("{query} has labels"));
+        }
+    }
+    Ok(())
 }
 
 /// Where the corpus source lives: the pinned revision's extracted tree when the
@@ -192,7 +222,9 @@ fn path_of_qualified_name(qn: &str) -> &str {
 /// of them are read as paths, so RETURN targets and property names are never
 /// mistaken for paths. Before issue #359 only `.rs` was read, so every
 /// `f.path = 'app.ts'` of the TypeScript corpus went unchecked.
-const SOURCE_EXTENSIONS: &[&str] = &[".rs", ".ts", ".tsx", ".js", ".py", ".go", ".kt"];
+const SOURCE_EXTENSIONS: &[&str] = &[
+    ".rs", ".ts", ".tsx", ".js", ".py", ".go", ".kt", ".cbl", ".cob", ".CBL", ".cpy", ".CPY",
+];
 
 /// Extract source-file paths embedded in a Cypher query string: the
 /// `f.path = '<rel_path>'` and `s.qualified_name = '<rel_path>::<name>'`
