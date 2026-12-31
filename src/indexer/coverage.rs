@@ -77,6 +77,9 @@ const CONTENT_UNREAD: &str = "content_unread";
 /// Opens the detail of a file whose size is past what the parser reads.
 pub(super) const OVERSIZED: &str = "oversized";
 
+/// The detail of an entry that `exclude_dirs` left out.
+pub(crate) const USER_EXCLUDED: &str = "user_excluded";
+
 // Shared by the walk and the Python import coverage witness.
 pub(super) const UNREADABLE_WALK_DETAIL: &str = "unreadable";
 
@@ -204,6 +207,22 @@ impl CoverageReport {
             }
         }
         counts
+    }
+
+    /// Keeps the gaps that can hide a call of a Java method: those of a Java or Kotlin file, and those that may be a
+    /// whole directory. No other language that the parser reads can name one: read in full, such a file would show no
+    /// caller either. The Cargo target map says nothing of Java.
+    pub(crate) fn of_java_callers(mut self) -> Self {
+        let may_call = |path: &str| {
+            let ext = Path::new(path).extension().and_then(|it| it.to_str());
+            let language = ext.map(str::to_ascii_lowercase);
+            matches!(language.as_deref(), Some("java" | "kt" | "kts"))
+        };
+        self.files.retain(|path, gap| {
+            may_call(path) || gap.unlisted_directory() || gap.detail == USER_EXCLUDED
+        });
+        self.cargo_attribution = None;
+        self
     }
 
     /// Records rust-analyzer's `unlinked-file` verdict for `rel` (issue #292).

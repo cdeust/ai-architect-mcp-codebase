@@ -44,7 +44,7 @@ fn bucket_coverage_files(report: &indexer::coverage::CoverageReport) -> Coverage
         user_excluded_count: 0,
     };
     for (rel, cov) in &report.files {
-        if cov.kind == CoverageKind::Skipped && cov.detail == "user_excluded" {
+        if cov.kind == CoverageKind::Skipped && cov.detail == indexer::coverage::USER_EXCLUDED {
             b.user_excluded_count += 1;
         }
         let (list, entry) = match cov.kind {

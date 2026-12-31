@@ -7,6 +7,7 @@ use std::path::Path;
 use serde_json::{json, Value};
 
 use crate::decisions::graph_boundary::{Boundary, Impact};
+use crate::indexer::coverage;
 use crate::indexing_handlers;
 
 /// The six gap buckets `indexing_handlers::coverage_summary` reports. Any
@@ -40,7 +41,14 @@ pub(crate) fn require_coverage_evidence(
         is_covered: true,
     };
     if impact.decide()? == Boundary::Exact {
-        let summary = indexing_handlers::coverage_summary_for_graph(graph_path);
+        let is_java = out["qualified_name"]
+            .as_str()
+            .is_some_and(|it| it.contains(".java::"));
+        let summary = if is_java {
+            java_summary(graph_path)
+        } else {
+            indexing_handlers::coverage_summary_for_graph(graph_path)
+        };
         if let Some(reason) = missing_evidence_reason(&summary) {
             impact.is_covered = false;
             if let Some(reasons) = out["epistemic_reasons"].as_array_mut() {
@@ -50,6 +58,15 @@ pub(crate) fn require_coverage_evidence(
     }
     out["epistemic"] = json!(impact.decide()?.as_str());
     Ok(())
+}
+
+/// The coverage record without the gaps that cannot hide a call of a Java method (ADR-0067).
+fn java_summary(graph_path: &Path) -> Value {
+    let path = graph_path.parent().map(coverage::coverage_path);
+    let report = path.and_then(|it| coverage::load(&it));
+    report.map_or(Value::Null, |it| {
+        indexing_handlers::coverage_summary(&it.of_java_callers())
+    })
 }
 
 /// `None` when the summary is positive evidence of full coverage. `Some(reason)`
@@ -260,6 +277,39 @@ mod tests {
         require_coverage_evidence(&mut out, Path::new("/nonexistent/graph"), true).unwrap();
         assert_eq!(boundary_of(&out), Boundary::LowerBound.as_str());
         assert_eq!(out["epistemic_reasons"], json!([]));
+    }
+
+    /// A bundle of JavaScript or a chart of Helm that the parser reads in part holds no call of a Java method; a Java
+    /// file, a Kotlin file or a directory left out may. A target in another language keeps every gap.
+    #[test]
+    fn a_gap_makes_a_java_answer_open_only_where_a_java_call_can_be() {
+        use crate::indexer::coverage::{CoverageKind, CoverageReport, FileCoverage};
+        let boundary = |target: &str, path: &str, detail: &str| {
+            let dir = tempfile::tempdir().expect("a directory");
+            let mut report = CoverageReport::new("full", 2);
+            let gap = FileCoverage {
+                kind: CoverageKind::Skipped,
+                detail: detail.to_owned(),
+                error_ranges: Vec::new(),
+            };
+            report.files.insert(path.to_owned(), gap);
+            coverage::save(&coverage::coverage_path(dir.path()), &report).expect("a record");
+            let mut out = exact_response();
+            out["qualified_name"] = json!(target);
+            require_coverage_evidence(&mut out, &dir.path().join("graph"), false).unwrap();
+            boundary_of(&out).to_owned()
+        };
+        let java = "p/A.java::A::m#1";
+        for path in ["web/jquery.min.js", "chart/values.yaml", "a/desert.tsx"] {
+            assert_eq!(boundary(java, path, "oversized: 9"), "exact", "{path}");
+            assert_eq!(boundary("a.py::m", path, "oversized: 9"), "lower-bound");
+        }
+        for path in ["p/B.java", "p/C.JAVA", "p/D.kt"] {
+            assert_eq!(boundary(java, path, "oversized: 9"), "lower-bound");
+        }
+        for detail in ["unreadable", "user_excluded"] {
+            assert_eq!(boundary(java, "p/sub", detail), "lower-bound");
+        }
     }
 
     /// End to end on a path with no sidecar: `exact` is downgraded and exactly

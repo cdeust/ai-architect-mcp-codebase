@@ -86,7 +86,7 @@ pub fn index_codebase_with_language(
     };
     let walk_outcome = collect_source_files(codebase_path, walk_opts)?;
     for rel in &walk_outcome.excluded_dirs {
-        collector.record_skipped(rel, "user_excluded".to_string());
+        collector.record_skipped(rel, coverage::USER_EXCLUDED.to_owned());
     }
     for rel in &walk_outcome.unreadable_dirs {
         collector.record_skipped(rel, coverage::UNREADABLE_WALK_DETAIL.to_owned());
