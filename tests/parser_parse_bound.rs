@@ -262,6 +262,7 @@ fn committed_reproducers_parse_bounded() {
         Language::Cpp,
         Language::Go,
         Language::Ruby,
+        Language::Cobol,
     ];
     for artifact in [oom_input, slow_unit] {
         let source = String::from_utf8_lossy(artifact);

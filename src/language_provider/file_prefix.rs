@@ -11,7 +11,8 @@
 /// originating file. source: parser::Language::from_extension (authoritative).
 pub const ALL_EXTENSIONS: &[&str] = &[
     "rs", "py", "ts", "tsx", "java", "kt", "kts", "swift", "m", "mm", "c", "h", "cc", "cpp", "cxx",
-    "c++", "hh", "hpp", "hxx", "ipp", "go", "js", "jsx", "mjs", "cjs", "rb",
+    "c++", "hh", "hpp", "hxx", "ipp", "go", "js", "jsx", "mjs", "cjs", "rb", "cbl", "cob", "cobol",
+    "cpy",
 ];
 
 /// Extract the file-path prefix from a node id or qualified name of the form

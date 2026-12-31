@@ -72,21 +72,26 @@ fn related_symbols_json(items: &[search::RelatedSymbol]) -> Vec<Value> {
 /// Epistemic honesty: when the symbol is a dynamic-dispatch surface (a
 /// trait/interface), its reverse relationships (`called_by`, `used_by`) are a
 /// LOWER BOUND — polymorphic call sites that go through the interface are not
-/// exhaustively attributable to it by static resolution. Concrete symbols are
-/// exact. source: epistemic module.
+/// exhaustively attributable to it by static resolution. A symbol of a
+/// language that is not proven complete is a lower bound too (ADR-0070);
+/// other concrete symbols are exact. source: epistemic module.
 fn context_epistemic(ctx: &search::SymbolContext) -> (&'static str, Vec<String>) {
-    if !epistemic::is_dynamic_dispatch_surface(&ctx.label) {
-        return (epistemic::Boundary::Exact.as_str(), Vec::new());
-    }
-    (
-        epistemic::Boundary::LowerBound.as_str(),
-        vec![format!(
+    let mut reasons: Vec<String> = epistemic::unproven_language_reason(&ctx.qualified_name)
+        .into_iter()
+        .collect();
+    if epistemic::is_dynamic_dispatch_surface(&ctx.label) {
+        reasons.push(format!(
             "'{}' is a {} (dynamic-dispatch surface): `called_by`/`used_by` \
              omit call sites that reach it polymorphically; treat the reverse \
              relationships as a lower bound and consult `implemented_by`",
             ctx.qualified_name, ctx.label
-        )],
-    )
+        ));
+    }
+    let boundary = match reasons.is_empty() {
+        true => epistemic::Boundary::Exact,
+        false => epistemic::Boundary::LowerBound,
+    };
+    (boundary.as_str(), reasons)
 }
 
 /// Suggested follow-up traversals. The second step is offered only when there
@@ -173,3 +178,7 @@ fn context_envelope(ctx: &search::SymbolContext, offset: u64) -> Result<Value, S
     page.write_cursor(&mut out);
     Ok(out)
 }
+
+#[cfg(test)]
+#[path = "context_handlers_tests.rs"]
+mod tests;

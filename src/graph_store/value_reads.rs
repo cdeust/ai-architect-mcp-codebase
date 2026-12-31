@@ -7,8 +7,10 @@ use lbug::{LogicalType, Value};
 use super::{last_segment, strings, GraphStore, BULK_BATCH_SIZE};
 
 /// The version of what the parser puts in the column. Bump it when a row of `parser::value_reads::grammars` changes
-/// what is read, so that a graph written before is not believed. 2: the ways that the review of the first form found.
-const VALUE_READS_FORM: u32 = 2;
+/// what is read, or when a language is added, so that a graph written before is not believed: a refresh passes over a
+/// file that did not change, and one of the new language would stay without symbols. 2: the ways that the review of the first form found. 3: COBOL
+/// (ADR-0070).
+const VALUE_READS_FORM: u32 = 3;
 const MARKER_ID: &str = "value_reads_form";
 const COLUMN: (&str, &str) = ("File", "value_reads");
 

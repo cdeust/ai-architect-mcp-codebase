@@ -51,7 +51,7 @@ pub(crate) fn lang_spec(language: Language) -> Option<&'static LangSpec> {
 /// (`parser::ast_capture`) reuses this instead of adding a second per-language
 /// match, so a language's grammar is named in exactly one place.
 ///
-/// Every language resolves: the ten deep-spec rows via `lang_spec` (honoring
+/// Every language but COBOL, which is read by hand (ADR-0070), resolves: the ten deep-spec rows via `lang_spec` (honoring
 /// `ts_language_by_ext` for TypeScript's typescript/tsx split), and Ruby —
 /// the one language with no deep spec — via its shallow row directly. This is
 /// the one unavoidable branch: Ruby's grammar factory lives on a different
@@ -97,6 +97,12 @@ mod grammar_for_tests {
                 "{lang:?} must resolve a tree-sitter grammar"
             );
         }
+    }
+
+    /// COBOL is read by hand (ADR-0070): a caller that needs a tree is told that there is none.
+    #[test]
+    fn cobol_has_no_grammar() {
+        assert!(grammar_for(Language::Cobol, "a.cbl").is_none());
     }
 
     /// TypeScript's `.tsx`/`.ts` split must route through `ts_language_by_ext`

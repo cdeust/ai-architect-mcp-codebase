@@ -13,7 +13,9 @@ use super::impact::ImpactNode;
 use super::impact_other_owner::{OtherOwnerFilter, RepoTypes};
 use super::impact_reasons::missing_reference_indexing_reason;
 use super::impact_sites::OpenSites;
-use super::impact_value_reads::{callable_names, is_callable, ValueReads};
+use super::impact_value_reads::{
+    callable_names, has_a_cobol_call_by_value, is_callable, ValueReads,
+};
 use super::{impact_context, SYMBOL_LABELS};
 use crate::call_evidence::strip_definition_number;
 use crate::epistemic;
@@ -65,6 +67,7 @@ pub(super) struct ImpactFacts<'a> {
     java_doubts: HashMap<String, Doubt>,
     types: OnceCell<Result<RepoTypes, String>>,
     reference_gap: OnceCell<Result<Option<String>, String>>,
+    cobol_calls_by_value: OnceCell<Result<bool, String>>,
 }
 
 impl<'a> ImpactFacts<'a> {
@@ -108,6 +111,7 @@ impl<'a> ImpactFacts<'a> {
                 .unwrap_or_default(),
             types: OnceCell::new(),
             reference_gap: OnceCell::new(),
+            cobol_calls_by_value: OnceCell::new(),
             nodes,
         })
     }
@@ -189,6 +193,12 @@ impl<'a> ImpactFacts<'a> {
     pub(super) fn reference_gap(&self) -> Result<Option<String>, String> {
         let gap = || missing_reference_indexing_reason(self.store);
         self.reference_gap.get_or_init(gap).clone()
+    }
+
+    /// Whether a COBOL file of the graph runs a program whose name a variable holds.
+    pub(super) fn cobol_calls_by_value(&self) -> Result<bool, String> {
+        let is_there = || has_a_cobol_call_by_value(self.store);
+        self.cobol_calls_by_value.get_or_init(is_there).clone()
     }
 }
 

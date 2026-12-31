@@ -138,8 +138,16 @@ pub(super) fn grammar(language: Language) -> &'static ValueGrammar {
         Language::Cpp => &CPP,
         Language::Go => &GO,
         Language::Ruby => &RUBY,
+        Language::Cobol => &NO_GRAMMAR,
     }
 }
+
+/// COBOL has no grammar: its reader gives the names itself (ADR-0070).
+static NO_GRAMMAR: ValueGrammar = ValueGrammar {
+    names: &[],
+    transparent: &[],
+    ..NOTHING
+};
 
 static RUST: ValueGrammar = ValueGrammar {
     renames: &[("use_declaration", "use_as_clause")],

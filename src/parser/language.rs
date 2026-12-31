@@ -20,6 +20,8 @@ pub enum Language {
     /// Shallow-path language (ADR-0056): node-kind rows only, no deep
     /// extraction. See `spec::ruby`.
     Ruby,
+    /// Read by hand, without a tree-sitter grammar (ADR-0070). See `parser::cobol`.
+    Cobol,
 }
 
 impl Language {
@@ -61,6 +63,7 @@ impl Language {
             "cc" | "cpp" | "cxx" | "c++" | "hh" | "hpp" | "hxx" | "ipp" => Some(Language::Cpp),
             "go" => Some(Language::Go),
             "rb" => Some(Language::Ruby),
+            "cbl" | "cob" | "cobol" | "cpy" => Some(Language::Cobol),
             "js" | "jsx" | "mjs" | "cjs" => Some(Language::TypeScript),
             _ => None,
         }
@@ -86,6 +89,7 @@ impl Language {
             Language::Cpp => "cpp",
             Language::Go => "go",
             Language::Ruby => "ruby",
+            Language::Cobol => "cobol",
         }
     }
 
@@ -103,6 +107,7 @@ impl Language {
             "cpp" | "c++" => Some(Language::Cpp),
             "go" => Some(Language::Go),
             "ruby" => Some(Language::Ruby),
+            "cobol" => Some(Language::Cobol),
             _ => None,
         }
     }

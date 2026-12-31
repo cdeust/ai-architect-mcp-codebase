@@ -113,6 +113,8 @@ pub(super) struct Doubts {
     twin: Option<String>,
     /// A file reads the name of the target as a value: a call that names nothing may reach it (ADR-0068).
     handed_over: Option<String>,
+    /// The language of the target has calls that the graph does not record as open sites (ADR-0070).
+    unproven_language: Option<String>,
 }
 
 impl Doubts {
@@ -139,6 +141,7 @@ impl Doubts {
             },
             twin: cfg_twin_reason(twins, attribution),
             handed_over: handed_over_reason(facts, target)?,
+            unproven_language: epistemic::unproven_language_reason(target),
         })
     }
 
@@ -146,7 +149,9 @@ impl Doubts {
         Symbol {
             is_dispatched: self.dispatch.is_some(),
             has_a_guessed_edge: self.guessed_edge.is_some(),
-            is_called_openly: self.open_calls.is_some() || self.handed_over.is_some(),
+            is_called_openly: self.open_calls.is_some()
+                || self.handed_over.is_some()
+                || self.unproven_language.is_some(),
             is_an_unread_file: self.unread_file.is_some(),
             has_a_twin: self.twin.is_some(),
         }
@@ -161,6 +166,7 @@ impl Doubts {
             self.unread_file,
             self.twin,
             self.handed_over,
+            self.unproven_language,
         ];
         found.into_iter().flatten().collect()
     }

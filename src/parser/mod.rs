@@ -13,6 +13,7 @@
 pub(crate) mod cfg_compact;
 pub(crate) mod cfg_expr;
 mod cfg_lex;
+pub(crate) mod cobol;
 pub(crate) mod generic_args;
 pub(crate) mod python_initializer;
 pub(crate) mod rust_item_gates;
@@ -205,6 +206,7 @@ pub fn parse_file(source: &str, file_path: &str, lang: Language) -> Result<Parse
         // calls and the Defines/HasMethod structure, with no visibility and no
         // inheritance — see `spec::shallow` for what that deliberately omits.
         Language::Ruby => spec::parse_shallow(&spec::RUBY_SPEC, source, file_path),
+        Language::Cobol => Ok(cobol::parse(source, file_path).parsed),
     }
 }
 
@@ -217,6 +219,7 @@ pub(crate) fn parse_file_for_index(
     check_parse_size(source)?;
     match spec::lang_spec(lang) {
         Some(spec) => spec::parse_for_index(spec, source, file_path),
+        None if lang == Language::Cobol => Ok(cobol::parse(source, file_path)),
         None => spec::parse_shallow_for_index(&spec::RUBY_SPEC, source, file_path),
     }
 }
@@ -297,11 +300,12 @@ pub(crate) fn collect_error_ranges(root: Node) -> Vec<(u32, u32)> {
             stack.push(child);
         }
     }
-    if spans.is_empty() {
-        return spans;
-    }
+    merged_ranges(spans)
+}
+
+/// The ranges of lines in order, the overlapping and adjacent ones (gap of 0 lines) merged.
+fn merged_ranges(mut spans: Vec<(u32, u32)>) -> Vec<(u32, u32)> {
     spans.sort_unstable();
-    // Merge overlapping/adjacent spans (gap of 0 lines) into contiguous ranges.
     let mut merged: Vec<(u32, u32)> = Vec::new();
     for (start, end) in spans {
         match merged.last_mut() {

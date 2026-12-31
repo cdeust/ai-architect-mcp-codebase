@@ -66,7 +66,7 @@ pub struct AstCapture {
 /// # Contract
 /// - **pre:** `file_id` is the file's repo-relative id (used only as the id
 ///   prefix — this function does no I/O); `lang` names a language
-///   `spec::grammar_for` resolves (all eleven supported languages do).
+///   `spec::grammar_for` resolves (every supported language but COBOL does, ADR-0070).
 /// - **post:** `Ok(AstCapture)` whose `nodes` is the COMPLETE tree in
 ///   pre-order (length == the tree's total node count, named + anonymous),
 ///   or a clean `Err` on the same two conditions `parser::parse_file` rejects

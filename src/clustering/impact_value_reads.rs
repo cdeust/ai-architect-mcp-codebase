@@ -57,11 +57,15 @@ pub(super) fn handed_over_reason(
     };
     let file = extract_file_prefix_or_self(id);
     let family = extension_family(&file);
+    // `CALL 'name'` runs a function of these languages as well, by the conventions of C (ADR-0070).
+    let is_open_to_cobol = matches!(family, Some(Language::C | Language::Rust | Language::Go));
     let is_swift = language_of(&file) == Some(Language::Swift);
     let reads = by_name.get(&bare_name(target)).into_iter().flatten();
     let mut files: BTreeSet<&str> = BTreeSet::new();
     let reads = reads.filter(|(file, name)| {
-        extension_family(file) == family && (is_swift || !name.starts_with(SWIFT_ONLY))
+        let is_family = extension_family(file) == family
+            || is_open_to_cobol && language_of(file) == Some(Language::Cobol);
+        is_family && (is_swift || !name.starts_with(SWIFT_ONLY))
     });
     for (file, name) in reads {
         if can_be(facts, target, label == NODE_METHOD, name)? {
@@ -69,7 +73,12 @@ pub(super) fn handed_over_reason(
         }
     }
     if files.is_empty() {
-        return Ok(None);
+        let is_reached = is_open_to_cobol && facts.cobol_calls_by_value()?;
+        return Ok(is_reached.then(|| {
+            "a COBOL file of this graph runs a program whose name is data, which can come from a record: it may be this \
+             function"
+                .to_string()
+        }));
     }
     let count = files.len();
     let mut listed: Vec<&str> = files.into_iter().take(FILES_IN_A_REASON).collect();
@@ -106,6 +115,14 @@ fn can_be(
             Ok(!filter.is_some_and(|filter| filter.excludes(&path)))
         }
     }
+}
+
+/// See [`ImpactFacts::cobol_calls_by_value`].
+pub(super) fn has_a_cobol_call_by_value(store: &GraphStore) -> Result<bool, String> {
+    let query =
+        "MATCH (s:CallSite) WHERE s.language = 'cobol' AND s.callee_shape = 'call_by_value' \
+                 RETURN s.id LIMIT 1";
+    Ok(!store.held_rows(query, Vec::new())?.is_empty())
 }
 
 /// The languages whose files can name a function of each other, by one of them.

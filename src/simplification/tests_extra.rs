@@ -330,3 +330,35 @@ fn an_initializer_of_java_is_no_dead_symbol() {
         .collect();
     assert_eq!(names, ["unused"]);
 }
+
+/// A paragraph runs after the one before it and a program can be named by a job: neither is said dead (ADR-0070). No
+/// measure is taken of COBOL, which has no syntax tree, and that stops nothing.
+#[test]
+fn a_cobol_paragraph_that_nothing_names_is_not_flagged_dead() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let before = "identification division. program-id. p.\nprocedure division.\nmain. goback.\n";
+    let after = format!("{before}idle. exit.\n");
+    let diff =
+        "diff --git a/P.cbl b/P.cbl\n--- a/P.cbl\n+++ b/P.cbl\n@@ -3,0 +4,1 @@\n+idle. exit.\n";
+    let build = |tag, text| build_lang_snapshot(tmp.path(), tag, "P.cbl", text, Language::Cobol);
+    let ((_, before_graph), (repo, after_graph)) =
+        (build("cbl_before", before), build("cbl_after", &after));
+    let store = |graph| GraphStore::open_or_create(graph).expect("open");
+    let result = verify(
+        &store(&before_graph),
+        &store(&after_graph),
+        &VerifyOptions {
+            before_graph_path: &before_graph,
+            after_graph_path: &after_graph,
+            codebase_path: &repo,
+            diff_text: Some(diff),
+            base_ref: None,
+            head_ref: None,
+            doc_claims: Vec::new(),
+            thresholds: SimplificationThresholds::default(),
+        },
+    )
+    .expect("verify");
+    let dead = &result.report.simplification.dead_symbols;
+    assert!(dead.is_empty(), "{dead:?}");
+}

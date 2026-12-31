@@ -30,7 +30,25 @@ pub fn is_dynamic_dispatch_surface(label: &str) -> bool {
     DYNAMIC_DISPATCH_LABELS.contains(&label)
 }
 
+/// Why the dependents of `target` are a lower bound whatever the graph holds, for a language whose missed callers
+/// have not been measured at zero on a held-out set (ADR-0070). `None` for any other language.
+///
+/// The name that a COBOL `CALL` runs is data: it can come from a record or a table that no source holds. A job, a
+/// transaction definition and `EXEC CICS LINK` or `XCTL` name programs as well, and the graph reads none of them.
+pub fn unproven_language_reason(target: &str) -> Option<String> {
+    let file = crate::language_provider::extract_file_prefix_or_self(target);
+    let extension = file.rsplit('.').next().unwrap_or("");
+    let is_cobol = Language::from_extension(extension) == Some(Language::Cobol);
+    is_cobol.then(|| {
+        "target is COBOL: a program can also be run by a CALL whose name is data, by EXEC CICS LINK or XCTL, by a job \
+         or by a transaction definition, and a paragraph by the one before it, none of which is recorded; a caller may \
+         be missing, and the dependents shown are a lower bound"
+            .to_string()
+    })
+}
+
 use crate::decisions::Answer;
+use crate::parser::Language;
 
 pub use crate::decisions::graph_boundary::Boundary;
 
