@@ -33,7 +33,7 @@ impl Walk<'_> {
         let (Some(alias), Some(path)) = (alias, clause.named_child(0)) else {
             return;
         };
-        let name = crate::bridge::last_segment(self.text(path)).to_string();
+        let name = crate::graph_store::last_segment(self.text(path)).to_string();
         self.renames.insert((self.text(alias).to_string(), name));
     }
 

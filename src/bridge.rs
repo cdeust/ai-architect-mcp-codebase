@@ -21,6 +21,7 @@
 //!
 //! source: cross-repo bridge spec — engineer memory 4197914 (decided 2026-06-13).
 
+pub use crate::graph_store::last_segment;
 use crate::graph_store::{self, GraphStore};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap};
@@ -448,15 +449,6 @@ pub fn federated_search(
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/// The trailing identifier of a possibly-qualified name: the segment after the
-/// last `::`, then after the last `.`. So `mod.rs::Type::method` → `method`,
-/// `self.bar` → `bar`, `foo` → `foo`. Mirrors how `resolver::resolve_calls`
-/// treats callee names (`callee.contains("::")`).
-pub fn last_segment(s: &str) -> &str {
-    let after_colon = s.rsplit("::").next().unwrap_or(s);
-    after_colon.rsplit('.').next().unwrap_or(after_colon)
-}
 
 /// True when two paths denote the same graph directory. Canonicalizes when
 /// possible (resolves `.`/`..`/symlinks); falls back to a literal compare when

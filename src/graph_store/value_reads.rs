@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use lbug::{LogicalType, Value};
 
-use super::{strings, GraphStore, BULK_BATCH_SIZE};
+use super::{last_segment, strings, GraphStore, BULK_BATCH_SIZE};
 
 /// The version of what the parser puts in the column. Bump it when a row of `parser::value_reads::grammars` changes
 /// what is read, so that a graph written before is not believed.
@@ -72,7 +72,7 @@ impl GraphStore {
             };
             let named = names.lines().filter(|name| {
                 // A selector of Objective-C keeps its colons (`add:to:`), as the name of its method does.
-                wanted.contains(crate::bridge::last_segment(name))
+                wanted.contains(last_segment(name))
             });
             found.extend(named.map(|name| (file.clone(), name.to_string())));
         }

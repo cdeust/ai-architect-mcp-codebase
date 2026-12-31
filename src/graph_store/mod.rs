@@ -32,6 +32,7 @@ pub(crate) use columns::{
 };
 pub(crate) use macro_reset::{is_rust_macro_site, rust_macro_site_predicate};
 mod symbol_name;
+pub use symbol_name::last_segment;
 pub(crate) use symbol_name::symbol_name;
 mod membership;
 mod membership_batch;
