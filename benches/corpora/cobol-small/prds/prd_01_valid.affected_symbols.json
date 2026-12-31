@@ -1,0 +1,10 @@
+{
+  "affected_symbols": [
+    {
+      "qualified_name": "batch/OVERDUE.cbl::OVERDUE::2100-PRICE",
+      "change_kind": "modify",
+      "rationale": "Test the number of the loan."
+    }
+  ],
+  "scope_claims": []
+}

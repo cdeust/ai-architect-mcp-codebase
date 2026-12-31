@@ -27,7 +27,10 @@ import yaml
 # source: CONTRIBUTING.md §4.1 and §4.2, which are "File size: 500 lines max" and "Function/method length: 50 lines max"
 # in rules/coding-standards.md of cdeust/zetetic-team-subagents.
 LIMIT, STEP_LIMIT = 500, 50
-CODE = {".antt", ".bazel", ".go", ".java", ".mjs", ".py", ".rs", ".rt", ".sh", ".ts"}
+CODE = {
+    ".CBL", ".CPY", ".antt", ".bazel", ".cbl", ".cob", ".cpy", ".go", ".java", ".jcl", ".mjs", ".py", ".rs", ".rt", ".sh",
+    ".ts",
+}
 # What no module divides: documents and images, data and locks, settings, and patches.
 OTHER = {
     ".conf", ".json", ".lock", ".md", ".patch", ".png", ".sha256", ".svg", ".toml", ".tsv", ".txt", ".yaml", ".yml",
