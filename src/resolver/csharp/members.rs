@@ -249,7 +249,7 @@ impl World {
             }
         }
         match of {
-            Type::Foreign(name, inner) if name == "Nullable" => match inner.first() {
+            Type::Foreign(own, inner) if own == "Nullable" => match inner.first() {
                 // `size?.F()`: the parser leaves the question mark of the call out.
                 Some(inner) => self.member_call(here, &Value::Of(inner.clone()), name, call),
                 None => Found::Outside,

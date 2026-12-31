@@ -458,3 +458,100 @@ fn a_call_that_the_source_does_not_decide_is_open() {
 }",
     );
 }
+
+/// ECMA-334 §10.5.4 (written conversions), §10.2.4 (`0` as an enumeration), §8.3.12 (nullable structures).
+#[test]
+fn a_type_can_say_what_it_converts_to() {
+    check(
+        "struct Id {
+  public static implicit operator Id(string s) => default;
+  public static implicit operator int(Id id) => 0;
+  public void Print() { } //@print
+}
+class A {
+  void F(Id id) { } //@id
+  void F(Shape s) { } //@shape
+  void G(int n) { } //@int
+  void G(Shape s) { } //@gshape
+  void H(Color c) { } //@color
+  void H(string s) { } //@hstring
+  void N(Id? id) { } //@maybe
+  void N(string s) { } //@nstring
+  void Run(Id id, Id? maybe, Color? color) {
+    F(\"x\"); //= id
+    G(id); //= int
+    H(0); //= color
+    H(Color.Red); //= color
+    N(id); //= maybe
+    N(maybe); //= maybe
+    maybe?.Print(); //= print
+    maybe.Value.Print(); //= print
+    (maybe ?? id).Print(); //= print
+  }
+}",
+    );
+}
+
+/// ECMA-334 §15.2.5 (constraints), §13.9.5.2 (what a `foreach` reads), §18.2.4 (the bases of an interface).
+#[test]
+fn a_member_comes_from_what_the_type_must_be() {
+    check(
+        "interface INamed { string Name { get; }
+  Shape Skin { get; }
+  void Rename(string name); //@rename
+}
+interface IUser : INamed { }
+class Shapes : List<Shape> { }
+class Drawer : IEnumerable<Round> {
+  public Shape this[string name] => null;
+  public IEnumerator<Round> GetEnumerator() => null;
+}
+class A<TOwn> where TOwn : INamed {
+  void Seen(IEnumerable<Shape> all) { } //@seen
+  void Seen(string s) { } //@sstring
+  void Run<T>(T it, TOwn own, IUser user, Shapes shapes, Drawer drawer) where T : IUser {
+    it.Rename(\"x\"); //= rename
+    it.Skin.Draw(); //= draw
+    own.Rename(it.Name); //= rename
+    own.Skin.Draw(); //= draw
+    user.Rename(\"x\"); //= rename
+    user.Skin.Draw(); //= draw
+    foreach (var one in shapes) one.Draw(); //= draw
+    foreach (var one in drawer) one.Roll(); //= roll
+    shapes[0].Draw(); //= draw
+    drawer[\"x\"].Draw(); //= draw
+    Seen(shapes); //= seen
+    shapes.ForEach(one => one.Draw()); //= open draw
+  }
+}",
+    );
+}
+
+/// ECMA-334 §18.6.2 (explicit implementations), §15.6.5 (overrides of a generic base), §7.7.1 (a local name hides).
+#[test]
+fn a_generic_base_gives_its_members_with_their_types() {
+    check(
+        "abstract class Store<T> {
+  protected T Kept;
+  public abstract T Load(int id); //@abstract
+  public void Save(T it) { } //@save
+  public void Save(string raw) { } //@raw
+}
+class ShapeStore : Store<Shape>, IComparable {
+  public override Shape Load(int id) => null; //@load
+  int IComparable.CompareTo(object o) => 0;
+  void Run(Store<Round> rounds, Round round, Action<Shape> act) {
+    Kept.Draw(); //= draw
+    Load(1).Draw(); //= load draw
+    Save(round); //= save
+    Save(\"x\"); //= raw
+    rounds.Load(1).Roll(); //= abstract roll
+    rounds.Save(round); //= save
+    Pick(Load(1)); //= pick load
+    Action<Round> run = it => it.Roll(); //= roll
+    Func<Round, Shape> next = it => { it.Roll(); return it.Next; }; //= roll
+    void Pick(Shape s) { } //@pick
+  }
+}",
+    );
+}
