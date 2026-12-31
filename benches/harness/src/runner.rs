@@ -55,7 +55,12 @@ pub fn run_corpus(corpus: &CorpusConfig, binary: &Path) -> CorpusRun {
     };
     run.index_elapsed_ms = session.index_elapsed_ms;
     score_labels(&mut session, corpus, &mut run);
-    run.end_result_score = scoring::weighted_mean(&run.per_query_scores, &queries::weights());
+    let mut weights = queries::weights();
+    weights.retain(|query, _| !corpus.not_in_language.contains_key(query));
+    for (query, reason) in &corpus.not_in_language {
+        eprintln!("[bench] {} leaves {query} out: {reason}", corpus.name);
+    }
+    run.end_result_score = scoring::weighted_mean(&run.per_query_scores, &weights);
     run
 }
 
