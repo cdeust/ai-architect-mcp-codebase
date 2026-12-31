@@ -44,11 +44,29 @@ pub(crate) fn lower(source: &str, root: Node, ids: &GraphIds) -> Unit {
         }
     }
     lower.named_by_annotations(root);
-    if root.has_error() {
+    if root.has_error() || is_generated(source, root) {
         lower.unit.mentions.extend(super::mentions::names(source));
     }
     super::generated::complete(&mut lower.unit);
     lower.unit
+}
+
+/// Whether a tool wrote the file, by a comment before the first type or by the annotation `@Generated` on it.
+fn is_generated(source: &str, root: Node) -> bool {
+    let mut cursor = root.walk();
+    let found = root.named_children(&mut cursor).any(|it| {
+        let text = || source.get(it.byte_range()).unwrap_or_default();
+        match it.kind() {
+            "line_comment" | "block_comment" => super::mentions::says_generated(text()),
+            _ => child(it, "modifiers").is_some_and(|marks| {
+                let ends = |it: &str| it == "Generated" || it.ends_with(".Generated");
+                let name = |it: Node| it.child_by_field_name("name").map(|it| it.byte_range());
+                let names = children(marks).into_iter().filter_map(name);
+                names.filter_map(|it| source.get(it)).any(ends)
+            }),
+        }
+    });
+    found
 }
 
 /// The named children, without the comments that a grammar allows everywhere.

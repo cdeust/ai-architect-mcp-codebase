@@ -176,7 +176,11 @@ fn index_unread_java(batch: &mut SymbolBatch, abs_path: &Path, rel_path: &str) -
         SourceText::Text(text) => Some(text),
         SourceText::Oversized(_) | SourceText::Unreadable(_) => None,
     };
-    match crate::java_unit::pack(&crate::java_unit::unread(rel_path, text.as_deref())) {
+    let unit = crate::java_unit::unread(rel_path, text.as_deref());
+    if unit.mentions.is_empty() && unit.build.is_none() {
+        return ParseOutcome::Indexed;
+    }
+    match crate::java_unit::pack(&unit) {
         Ok(packed) => batch.push_java_unit(rel_path, packed),
         Err(error) => return ParseOutcome::Skipped(error),
     }
@@ -249,6 +253,13 @@ pub(super) fn index_single_file(
     batch.push_value_reads(rel_path, value_reads);
     if let Some(unit) = java_unit {
         match crate::java_unit::pack(&unit) {
+            Ok(packed) => batch.push_java_unit(rel_path, packed),
+            Err(error) => return ParseOutcome::Skipped(error),
+        }
+    }
+    if crate::java_unit::is_kept(rel_path) {
+        // Kotlin calls the Java of its project under names that its own grammar does not show: `user.name`.
+        match crate::java_unit::pack(&crate::java_unit::unread(rel_path, Some(&source))) {
             Ok(packed) => batch.push_java_unit(rel_path, packed),
             Err(error) => return ParseOutcome::Skipped(error),
         }

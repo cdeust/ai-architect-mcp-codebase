@@ -10,6 +10,7 @@
 use serde::{Deserialize, Serialize};
 
 mod annotations;
+mod build_file;
 mod completion;
 mod declarations;
 mod expressions;
@@ -19,6 +20,7 @@ mod lombok_builder;
 mod lombok_calls;
 mod lower;
 mod mentions;
+pub(crate) use build_file::{is_gradle, key as module_key, BuildFile};
 mod statements;
 mod stored;
 mod type_refs;
@@ -55,6 +57,8 @@ pub(crate) struct Unit {
     /// The names that a part which was not read may call, or that an annotation of Lombok calls; empty for a file read in
     /// full.
     pub(crate) mentions: Vec<Name>,
+    /// Of a build file alone.
+    pub(crate) build: Option<BuildFile>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

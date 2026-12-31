@@ -7,6 +7,7 @@ mod generators;
 mod inference;
 mod libraries;
 mod limits;
+mod modules;
 mod names;
 mod overloads;
 
@@ -80,8 +81,8 @@ fn resolved(sources: &[(&str, &str)]) -> (JavaTypes, Vec<Site>, HashMap<String, 
         });
     }
     let library = Library::load().expect("the table of the API is read");
-    let mentions = super::mentions_of(&mut files);
-    let found = JavaTypes::of(&files, &library, &mentions).expect("the types resolve");
+    let around = super::around(&mut files);
+    let found = JavaTypes::of(&files, &library, &around).expect("the types resolve");
     (found, sites, nodes)
 }
 

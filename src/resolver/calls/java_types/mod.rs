@@ -23,6 +23,7 @@ mod infer;
 mod library;
 mod likely;
 mod members;
+mod modules;
 mod names;
 mod parallel;
 mod refs;
@@ -38,8 +39,9 @@ mod world;
 mod tests;
 
 use crate::graph_store::java_units::Doubt;
-use crate::java_unit::{Mods, Name};
+use crate::java_unit::{BuildFile, Mods, Name};
 use library::Library;
+use modules::Modules;
 use parallel::in_parallel;
 use std::collections::{BTreeMap, HashSet};
 use std::mem::take;
@@ -71,13 +73,22 @@ pub(super) struct JavaTypes {
     doubts: BTreeMap<String, Doubt>,
 }
 
-/// The names that the parts which were not read may call. The files with nothing but such names leave the list.
-fn mentions_of(files: &mut Vec<File>) -> HashSet<Name> {
+/// What the files that are no Java source say of those that are.
+struct Around {
+    /// The names that the parts which were not read may call.
+    mentions: HashSet<Name>,
+    /// The build files, by path.
+    builds: Vec<(String, BuildFile)>,
+}
+
+/// Reads the files that are no Java source, which then leave the list.
+fn around(files: &mut Vec<File>) -> Around {
     mark_renamed(files);
+    let builds = Modules::take(files);
     let names = files.iter_mut().flat_map(|it| take(&mut it.unit.mentions));
-    let names = names.collect();
+    let mentions = names.collect();
     files.retain(|it| it.path.ends_with(".java"));
-    names
+    Around { mentions, builds }
 }
 
 /// Marks each type below a `lombok.config` whose accessors may have other names. The file then leaves the list: it names
@@ -116,15 +127,15 @@ impl JavaTypes {
             })
         })?;
         let mut files: Vec<File> = files.into_iter().flatten().collect();
-        let mentions = mentions_of(&mut files);
+        let around = around(&mut files);
         let library = Library::load()?;
-        let found = Self::of(&files, &library, &mentions)?;
+        let found = Self::of(&files, &library, &around)?;
         store.replace_java_doubts(&found.doubts)?;
         Ok(found)
     }
 
-    fn of(files: &[File], library: &Library, mentions: &HashSet<Name>) -> Result<Self, String> {
-        let world = World::new(files, library);
+    fn of(files: &[File], library: &Library, around: &Around) -> Result<Self, String> {
+        let world = World::new(files, library, Modules::new(&around.builds, files));
         let found = in_parallel(files.len(), |index| walk_file(&world, index as u32))?;
         let mut answers = HashMap::new();
         for (file, it) in files.iter().zip(&found) {
@@ -133,7 +144,7 @@ impl JavaTypes {
         }
         Ok(Self {
             answers,
-            doubts: doubts::all(&world, &found, mentions),
+            doubts: doubts::all(&world, &found, &around.mentions),
         })
     }
 

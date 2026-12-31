@@ -67,9 +67,10 @@ impl Lower<'_> {
         })
     }
 
-    /// Notes the types that a class literal names in an annotation: `@Mapper(uses = Dates.class)`.
+    /// Notes the types that a class literal names in an annotation, `@Mapper(uses = Dates.class)`, and the names in a text
+    /// that calls: `expression = "java(Dates.day(it))"`, `@PreAuthorize("@rights.may(#user.name)")`.
     pub(super) fn named_by_annotations(&mut self, root: Node) {
-        if !self.source.contains(".class") {
+        if !self.source.contains(".class") && !self.source.contains(')') {
             return;
         }
         let mut open = vec![(root, false)];
@@ -78,6 +79,15 @@ impl Lower<'_> {
                 if let Some(ty) = children(node).first() {
                     let ty = self.type_ref(*ty);
                     self.unit.named_by_annotations.push(ty);
+                }
+                continue;
+            }
+            if inside && node.kind() == "string_literal" {
+                let text = self.text_of(node);
+                if text.contains('(') {
+                    let mut names = super::mentions::names(text);
+                    super::mentions::with_accessors(&mut names);
+                    self.unit.mentions.extend(names);
                 }
                 continue;
             }

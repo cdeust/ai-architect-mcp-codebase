@@ -187,8 +187,10 @@ call site:
   `@Override`, do not count.
 - The compiler inserts the call: `super()`, the iterator of a `for`, the
   `close()` of a `try`.
-- A file with Java in it that the parser does not read in full writes its name:
-  a grammar, a server page, a source with a syntax error.
+- A file that no Java parser reads in full holds its name: Kotlin, Groovy or
+  Scala, a grammar, a server page, a template of sources, the full name of a
+  class in an XML or Gradle file, a source with a syntax error. A source whose
+  header says that a tool wrote it counts too: the next build may write another.
 
 A member that Lombok writes has no source, so a call of it stays open, with the
 reason `java_generated_member`. A `lombok.config` that may rename

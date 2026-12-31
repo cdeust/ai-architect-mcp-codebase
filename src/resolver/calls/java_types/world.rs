@@ -1,5 +1,6 @@
 //! Every class that a source shows, and what each one inherits.
 use super::library::Library;
+use super::modules::{Modules, Sight};
 use super::types::{box_name, ClassId, MethodId, Ty, VarId, BOXED};
 use crate::java_unit::{Method, Prim, TypeDecl, TypeKind, Unit};
 use std::collections::HashMap;
@@ -57,6 +58,7 @@ pub(super) struct World<'a> {
     pub(super) copies: HashMap<ClassId, Vec<ClassId>>,
     /// The directory that holds the packages of each file.
     pub(super) roots: Vec<&'a str>,
+    pub(super) modules: Modules,
     pub(super) facts: Vec<Facts>,
     pub(super) object: Ty,
     pub(super) string: Ty,
@@ -65,7 +67,7 @@ pub(super) struct World<'a> {
 }
 
 impl<'a> World<'a> {
-    pub(super) fn new(files: &'a [File], library: &'a Library) -> Self {
+    pub(super) fn new(files: &'a [File], library: &'a Library, modules: Modules) -> Self {
         let mut world = World {
             files,
             library,
@@ -76,6 +78,7 @@ impl<'a> World<'a> {
             same_as: Vec::new(),
             copies: HashMap::new(),
             roots: files.iter().map(root_of).collect(),
+            modules,
             facts: Vec::new(),
             object: Ty::Unknown,
             string: Ty::Unknown,
@@ -181,34 +184,40 @@ impl<'a> World<'a> {
     /// The class of that full name, as the file `from` sees it.
     pub(super) fn find(&self, name: &str, from: u32) -> Option<ClassId> {
         if let Some(list) = self.names.get(name) {
-            return Some(self.nearest(list, from).0);
+            if let Some(found) = self.nearest(list, from) {
+                return Some(found.0);
+            }
         }
         let found = self.library.find(name)?;
         Some(ClassId(self.file_of.len() as u32 + found))
     }
 
-    /// Among classes of one name, the one that shares the source root of `from`, else the longest path; and whether no
-    /// other is as near.
-    fn nearest(&self, list: &[ClassId], from: u32) -> (ClassId, bool) {
-        if list.len() == 1 {
-            return (list[0], true);
-        }
+    /// Among classes of one name, the one that `from` sees; and whether it can be no other. None when its build shows none
+    /// of them to it: the class is then that of an artifact, or one that a build generates.
+    fn nearest(&self, list: &[ClassId], from: u32) -> Option<(ClassId, bool)> {
         let near = |id: &ClassId| {
             let file = self.file_of[id.0 as usize];
-            if file == from {
-                return usize::MAX;
-            }
             let (a, b) = (self.roots[file as usize], self.roots[from as usize]);
-            if a == b {
-                return usize::MAX - 1;
-            }
+            let sight = self.modules.sight(from, file);
+            // A class of the tests is on the class path of the tests alone.
+            let is_apart = is_of_tests(a) && !is_of_tests(b);
             let pairs = a.split('/').zip(b.split('/'));
-            pairs.take_while(|(a, b)| a == b).count()
+            let shared = pairs.take_while(|(a, b)| a == b).count();
+            (file == from, a == b, !is_apart, sight, shared)
         };
-        let best = list.iter().map(near).max().unwrap_or(0);
+        let best = list.iter().map(near).max()?;
+        if best.3 == Sight::Hidden && !best.0 && !best.1 {
+            return None;
+        }
         let mut found = list.iter().filter(|it| near(it) == best);
-        let first = found.next().copied().unwrap_or(list[0]);
-        (first, found.next().is_none() && best >= usize::MAX - 1)
+        let first = found.next().copied()?;
+        let is_told = best.0 || best.1 || best.3 >= Sight::Visible(0);
+        // Of several on the class path the first counts, and an exclusion that no one reads may change the order.
+        let seen = |it: &&ClassId| near(it).2 && near(it).3 >= Sight::Visible(0);
+        let is_alone =
+            best.0 || best.1 || best.3 == Sight::Own || list.iter().filter(seen).count() == 1;
+        let is_sure = list.len() == 1 || is_told && is_alone && found.next().is_none();
+        Some((first, is_sure))
     }
 
     /// Whether the file `from` can only mean this copy of the class.
@@ -216,7 +225,7 @@ impl<'a> World<'a> {
         let outer = self.outermost(class);
         let first = self.same_as.get(outer.0 as usize);
         let copies = first.and_then(|first| self.copies.get(first));
-        copies.is_none_or(|list| self.nearest(list, from) == (outer, true))
+        copies.is_none_or(|list| self.nearest(list, from) == Some((outer, true)))
     }
 
     pub(super) fn is_same(&self, a: ClassId, b: ClassId) -> bool {
@@ -234,7 +243,15 @@ impl<'a> World<'a> {
     /// Whether a class without source belongs to a library, and not to code that a build generates from the project: its
     /// full name is known, and no package of the project shares its first two identifiers.
     pub(super) fn is_foreign(&self, name: &str) -> bool {
-        !name.starts_with('?') && name.contains('.') && !self.packages.contains(owner(name))
+        let Some((outer, _)) = name.rsplit_once('.') else {
+            return false;
+        };
+        // JLS §6.1: a package is written in small letters, a class is not.
+        let end = name
+            .match_indices('.')
+            .find(|it| name[it.0 + 1..].starts_with(char::is_uppercase));
+        let package = end.map_or(outer, |it| &name[..it.0]);
+        !name.starts_with('?') && !self.packages.contains(owner(package))
     }
 
     /// Whether a package of the project starts with this identifier.
@@ -279,6 +296,14 @@ pub(super) fn join(package: &str, name: &str) -> String {
     } else {
         format!("{package}.{name}")
     }
+}
+
+/// `m/src/test/java` and `m/src/integrationTest/java`: the source sets of tests, by the convention of Maven and Gradle.
+fn is_of_tests(root: &str) -> bool {
+    let set = root.split_once("src/").map_or("", |it| it.1);
+    set.split('/')
+        .next()
+        .is_some_and(|it| it.to_lowercase().contains("test"))
 }
 
 /// `m/src/main/java` for `m/src/main/java/a/b/C.java` in the package `a.b`.
