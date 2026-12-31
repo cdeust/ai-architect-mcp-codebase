@@ -44,7 +44,7 @@ const HELD_AS: [(&str, &[&str]); 7] = [
 ];
 
 /// Types that no other type converts to without a cast, and that convert to nothing but their bases.
-const CLOSED: [&str; 28] = [
+const CLOSED: [&str; 29] = [
     "Assembly",
     "CancellationToken",
     "CancellationTokenSource",
@@ -62,6 +62,7 @@ const CLOSED: [&str; 28] = [
     "IDbConnection",
     "IDbTransaction",
     "IFormatProvider",
+    "KeyValuePair",
     "MemberInfo",
     "MethodInfo",
     "ParameterInfo",
@@ -151,8 +152,6 @@ pub(super) fn relation(from: &str, to: &str) -> Relation {
     let is_error = |name: &str| name.ends_with("Exception");
     let is_closed = |name: &str| is_in(&CLOSED, name) || is_delegate(name) || is_error(name);
     let is_value = |name: &str| is_number(name) || name == "bool";
-    let is_interface =
-        |name: &str| name.starts_with('I') && name[1..].starts_with(char::is_uppercase);
     if is_number(from) && is_number(to) {
         return numbers(from, to);
     }
@@ -177,7 +176,8 @@ pub(super) fn relation(from: &str, to: &str) -> Relation {
             Relation::Never
         }
         (_, "string") if is_in(&TEXT_HOLDERS, from) => Relation::Unknown,
-        (_, "string") if is_interface(from) => Relation::Never,
+        // source: ECMA-334 §10.2.8 (what an interface converts to), §10.5.2 (no type converts one by an operator).
+        _ if is_interface(from) && !is_interface(to) => Relation::Never,
         _ if is_error(from) && is_error(to) => Relation::Unknown,
         _ => {
             let is_known = |name: &str| {
@@ -189,6 +189,15 @@ pub(super) fn relation(from: &str, to: &str) -> Relation {
             }
         }
     }
+}
+
+/// `IDisposable`, and not `IPAddress` nor `IOException`: each interface of .NET is named so, and any other name says
+/// nothing.
+fn is_interface(name: &str) -> bool {
+    let mut letters = name.chars();
+    letters.next() == Some('I')
+        && letters.next().is_some_and(char::is_uppercase)
+        && letters.next().is_some_and(char::is_lowercase)
 }
 
 fn numbers(from: &str, to: &str) -> Relation {

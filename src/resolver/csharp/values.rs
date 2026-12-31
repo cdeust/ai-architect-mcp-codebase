@@ -202,6 +202,9 @@ impl World {
             (Found::Outside, Some(Value::Of(of))) if name == "Add" => {
                 of_result(library::element_of(of))
             }
+            (Found::Outside, Some(Value::Of(of))) if name == "TryGetValue" && at == "1" => {
+                of_result(library::indexed(of))
+            }
             // A method of the library, given a function of one element.
             (Found::Outside, Some(Value::Of(of))) => {
                 let element = library::first_taken(of, name);

@@ -186,9 +186,10 @@ impl<'s> Shape<'s> {
         let (form, rest) = text.split_at(head);
         let (generics, rest) = leading_generics(rest);
         let arguments = rest.strip_prefix('(').and_then(|it| it.strip_suffix(')'));
+        // A value can begin with `~` too (`~|in.0.F(1)`): there, no name comes before.
         let argument = |it: &'s str| match it.split_once('~') {
-            Some((name, value)) => (Some(name), value),
-            None => (None, it),
+            Some((name, value)) if !name.is_empty() => (Some(name), value),
+            _ => (None, it),
         };
         Shape {
             form,

@@ -25,17 +25,23 @@ impl Body<'_, '_> {
             "variable_declarator" => written(holder.parent()?.child_by_field_name("type")?),
             "property_declaration" => written(holder.child_by_field_name("type")?),
             "assignment_expression" => self.assigned(holder),
-            // `new List<Foo> { new(1) }` calls `Add`. source: ECMA-334 §12.8.16.4 (collection initializers).
-            "initializer_expression" => {
-                let shape = function_shape(source, node).unwrap_or_else(|| "1".to_string());
-                self.made(holder.parent()?)
-                    .map(|it| format!("{it}{STEP}in.0.Add({shape})"))
-            }
+            "initializer_expression" => self.filled(node, holder.parent()?),
             "return_statement" | "arrow_expression_clause" if !self.returns.is_empty() => {
                 Some(format!(":{}", self.returns))
             }
             _ => None,
         }
+    }
+
+    /// The type of an element between the braces of what `maker` creates: `new List<Foo> { new(1) }` calls `Add`, and
+    /// an array takes its elements. source: ECMA-334 §12.8.16.4 (collection initializers), §17.7 (array initializers).
+    fn filled(&mut self, element: Node, maker: Node) -> Option<String> {
+        let made = self.made(maker)?;
+        if made.starts_with(':') && made.ends_with("[]") {
+            return Some(format!("{made}{STEP}each"));
+        }
+        let shape = function_shape(self.walk.source, element).unwrap_or_else(|| "1".to_string());
+        Some(format!("{made}{STEP}in.0.Add({shape})"))
     }
 
     /// The value on the left of an assignment; `new Foo { Bar = … }` assigns a member of what it creates.
@@ -60,13 +66,17 @@ impl Body<'_, '_> {
             "object_creation_expression" | "array_creation_expression" => {
                 self.scope.chain(self.walk.source, node)
             }
-            "implicit_object_creation_expression" | "variable_declarator" => self.asked_of(node),
+            "implicit_object_creation_expression" => self.asked_of(node),
+            "variable_declarator" => {
+                let of = node.parent()?.child_by_field_name("type")?;
+                Some(format!(":{}", type_text(self.walk.source, of)))
+            }
             _ => None,
         }
     }
 
     /// The parameter that takes `argument`: `{the value}|in.0.F(λ1)`, and `~|in.0.F(1)` for a call without a value.
-    fn parameter_of(&mut self, argument: Node) -> Option<String> {
+    pub(super) fn parameter_of(&mut self, argument: Node) -> Option<String> {
         let source = self.walk.source;
         let call = argument.parent()?.parent()?;
         let given = arguments(call);
@@ -119,7 +129,8 @@ impl Body<'_, '_> {
     }
 }
 
-/// The arguments of a call inside a chain: how many they are, or `λ1;?` when one is a function written in place.
+/// The arguments of a call inside a chain: how many they are, or `λ1;?` when one is a function written in place and
+/// each stands where its parameter does.
 pub(super) fn shapes(source: &str, arguments: &[Node]) -> String {
     let functions: Vec<Option<String>> = arguments
         .iter()
@@ -129,7 +140,8 @@ pub(super) fn shapes(source: &str, arguments: &[Node]) -> String {
                 .and_then(|it| function_shape(source, it))
         })
         .collect();
-    match functions.iter().any(Option::is_some) {
+    let is_named = |it: &Node| !node_field_text(source, *it, "name").is_empty();
+    match functions.iter().any(Option::is_some) && !arguments.iter().any(is_named) {
         false => arguments.len().to_string(),
         true => {
             let all = functions

@@ -51,6 +51,7 @@ mod cpp_member_calls_406;
 mod crate_evidence_358;
 mod crate_scope_357;
 mod cross_repo_bridge;
+mod csharp_calls;
 mod csharp_resolution;
 mod detect_changes_methods_446;
 mod detect_changes_snapshots_319;
