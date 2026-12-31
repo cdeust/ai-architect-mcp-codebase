@@ -62,8 +62,10 @@ pub(super) enum Role {
     Free,
     /// Says that a name of the scope is one that a function around it binds (`nonlocal a`).
     Around,
-    /// A leaf of another kind that is read as a name is (`target` of `run<target>()`, which the grammar takes for a type).
+    /// A leaf of another kind that is read as a name is (`save` of `{ save: }` in Ruby).
     Word,
+    /// What a template is given: a function that it calls (`run<save>()`), or a type that it builds (`make<Impl>()`).
+    Given,
     /// A type: nothing in it is a value but what a call there is given (`Annotated[Session, Depends(get_session)]`).
     Type,
     /// The name of an element of markup, which is a function unless it starts in lower case (`<Page>`, `<div>`).
@@ -267,6 +269,7 @@ impl<'a> Walk<'a> {
             Role::Read | Role::Named if is_name && self.grammar.reads_bare_names => self.bare(text),
             Role::Member | Role::Taken if !is_string => self.member(stand),
             Role::Word => self.bare(text),
+            Role::Given => self.both(text),
             Role::Tag if is_name && !text.starts_with(char::is_lowercase) => self.bare(text),
             Role::Named if is_string => self.record(Name::Member(text.to_string())),
             _ => {}

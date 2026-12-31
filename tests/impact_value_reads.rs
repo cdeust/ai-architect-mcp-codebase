@@ -183,7 +183,9 @@ const NEAR_A_BINDING: &[Case] = &[
                  void other() { use(idle_method); }\n\
                  void probe_argument() {}\nvoid probe_started() {}\nvoid probe_plain() {}\nvoid idle() {}\n\
                  template <void (*F)()> void run_it() { F(); }\n\
-                 void start() { run_it<&probe_argument>(); run_it<probe_plain>(); std::thread t(probe_started); }\n",
+                 void start() { run_it<&probe_argument>(); run_it<probe_plain>(); std::thread t(probe_started); }\n\
+                 struct probe_built { probe_built() {} };\nstruct idle_built { idle_built() {} };\n\
+                 void build() { auto p = std::make_unique<probe_built>(); }\n",
     },
     Case {
         file: "b.rs",

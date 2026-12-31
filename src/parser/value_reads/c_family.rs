@@ -1,7 +1,7 @@
 //! The rows of `grammars` for C, C++ and Objective-C.
 
 use super::grammars::{Names::At, Row, ValueGrammar, Where, NOTHING};
-use super::Role::{Apart, Before, Bind, Callee, Member, Name, Read, Skip, Word};
+use super::Role::{Apart, Before, Bind, Callee, Given, Member, Name, Read, Skip};
 use Where::{Any, Field, First, Leaf, Only};
 
 const EXPRESSIONS: &[&str] = &["call_expression", "subscript_expression"];
@@ -64,7 +64,7 @@ pub(super) static CPP: ValueGrammar = ValueGrammar {
         &[
             ("qualified_identifier", Field("scope"), Skip),
             // `run<f>()`: where a type can stand too, the grammar takes the name for one.
-            ("type_descriptor", Only("type"), Word),
+            ("type_descriptor", Only("type"), Given),
             ("qualified_identifier", Field("name"), Member),
             ("lambda_expression", Field("declarator"), Name),
             ("abstract_function_declarator", Field("parameters"), Apart),

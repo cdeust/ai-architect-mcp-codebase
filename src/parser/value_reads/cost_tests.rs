@@ -113,6 +113,29 @@ fn a_long_list_takes_a_time_that_grows_with_its_length_and_no_more() {
 }
 
 #[test]
+fn many_names_and_many_uses_of_them_are_not_multiplied() {
+    let many = |write: fn(usize) -> String| (0..COPIES).map(write).collect::<String>();
+    let aliased =
+        many(|i| format!("from m import a{i} as b{i}\n")) + &many(|i| format!("b{i}(b{i})\n"));
+    let locals = "def f():\n".to_string()
+        + &many(|i| format!("  a{i} = 1\n"))
+        + &many(|i| format!("  run(a{i}, g)\n"));
+    let ordered = "package a\nfunc f() {\n".to_string()
+        + &many(|i| format!("a{i} := 1\n"))
+        + &many(|i| format!("run(a{i}, g)\n"))
+        + "}";
+    let python = Language::Python;
+    for (language, file, source) in [
+        (python, "a.py", aliased),
+        (python, "a.py", locals),
+        (Language::Go, "a.go", ordered),
+    ] {
+        let time = time_of_the_walk(language, file, &source);
+        assert!(time < BOUND, "{file}: {} took {time:?}", &source[..40]);
+    }
+}
+
+#[test]
 fn many_names_in_functions_nested_deep_are_not_moved_once_for_each_function() {
     let names: String = (0..COPIES).map(|i| format!("n{i}, ")).collect();
     let source = format!("x = {}[{names}]\n", "lambda: ".repeat(100));
