@@ -103,6 +103,8 @@ pub(super) fn static_call_methods() -> Vec<&'static str> {
         Evidence::SameFileUnique,
         Evidence::PackageProximity,
         Evidence::CfgSelected,
+        Evidence::StaticTypes,
+        Evidence::PartialTypes,
     ]
     .into_iter()
     .map(resolution_label)

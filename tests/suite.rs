@@ -67,6 +67,7 @@ mod import_receiver_373_380;
 mod incremental_index;
 mod installer;
 mod intent_selection;
+mod java_incremental_types;
 mod kotlin_ambiguous_calls;
 mod lbug_bulk_investigation;
 mod lsp_edges_persist_352;
