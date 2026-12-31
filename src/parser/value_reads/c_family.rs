@@ -50,6 +50,7 @@ pub(super) static CPP: ValueGrammar = ValueGrammar {
     expressions: EXPRESSIONS,
     transparent: &["parenthesized_expression", "template_function"],
     scopes: &[
+        "template_declaration",
         "function_definition",
         "lambda_expression",
         "compound_statement",
@@ -67,6 +68,10 @@ pub(super) static CPP: ValueGrammar = ValueGrammar {
             ("type_descriptor", Only("type"), Given),
             ("qualified_identifier", Field("name"), Member),
             ("lambda_expression", Field("declarator"), Name),
+            // `template <typename Args>`: the name is that of a type, below.
+            ("type_parameter_declaration", Leaf, Bind),
+            ("variadic_type_parameter_declaration", Leaf, Bind),
+            ("optional_type_parameter_declaration", Field("name"), Bind),
             ("abstract_function_declarator", Field("parameters"), Apart),
             ("optional_parameter_declaration", Field("declarator"), Bind),
             ("for_range_loop", Field("declarator"), Bind),

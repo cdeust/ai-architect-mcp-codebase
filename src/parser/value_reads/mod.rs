@@ -269,7 +269,7 @@ impl<'a> Walk<'a> {
             Role::Read | Role::Named if is_name && self.grammar.reads_bare_names => self.bare(text),
             Role::Member | Role::Taken if !is_string => self.member(stand),
             Role::Word => self.bare(text),
-            Role::Given => self.both(text),
+            Role::Given if !self.is_bound_here(&Name::Bare(text.to_string())) => self.both(text),
             Role::Tag if is_name && !text.starts_with(char::is_lowercase) => self.bare(text),
             Role::Named if is_string => self.record(Name::Member(text.to_string())),
             _ => {}
