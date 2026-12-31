@@ -1,0 +1,537 @@
+{
+  "corpus": "csharp-small",
+  "language": "csharp",
+  "version": "1",
+  "_comment": "Labels read from the sources of src/ and written before the first run of the bench; no expected answer changed since. Names follow `<path>::<namespace>::<type>::<member>`.",
+  "labels": [
+    {
+      "query_id": "q1",
+      "input": {
+        "query": "ConsoleLogger",
+        "label_filter": "Struct"
+      },
+      "expected": {
+        "qualified_name": "Logging/Logger.cs::Shop.Logging::ConsoleLogger"
+      }
+    },
+    {
+      "query_id": "q1",
+      "input": {
+        "query": "NullLogger",
+        "label_filter": "Struct"
+      },
+      "expected": {
+        "qualified_name": "Logging/Logger.cs::Shop.Logging::NullLogger"
+      }
+    },
+    {
+      "query_id": "q1",
+      "input": {
+        "query": "App",
+        "label_filter": "Struct"
+      },
+      "expected": {
+        "qualified_name": "App.cs::Shop::App"
+      }
+    },
+    {
+      "query_id": "q1",
+      "input": {
+        "query": "StoreExtensions",
+        "label_filter": "Struct"
+      },
+      "expected": {
+        "qualified_name": "Storage/StoreExtensions.cs::Shop.Storage::StoreExtensions"
+      }
+    },
+    {
+      "query_id": "q2",
+      "input": {
+        "query": "ILogger",
+        "label_filter": "Trait"
+      },
+      "expected": {
+        "qualified_name": "Logging/Logger.cs::Shop.Logging::ILogger"
+      }
+    },
+    {
+      "query_id": "q2",
+      "input": {
+        "query": "IStore",
+        "label_filter": "Trait"
+      },
+      "expected": {
+        "qualified_name": "Storage/MemoryStore.cs::Shop.Storage::IStore"
+      }
+    },
+    {
+      "query_id": "q3",
+      "input": {
+        "query": "Main",
+        "label_filter": "Method"
+      },
+      "expected": {
+        "qualified_name": "App.cs::Shop::Program::Main"
+      }
+    },
+    {
+      "query_id": "q3",
+      "input": {
+        "query": "Copy",
+        "label_filter": "Method"
+      },
+      "expected": {
+        "qualified_name": "Storage/StoreExtensions.cs::Shop.Storage::StoreExtensions::Copy"
+      }
+    },
+    {
+      "query_id": "q3",
+      "input": {
+        "query": "Plain",
+        "label_filter": "Method"
+      },
+      "expected": {
+        "qualified_name": "Storage/MemoryStore.Trace.cs::Shop.Storage::MemoryStore::Plain"
+      }
+    },
+    {
+      "query_id": "q4",
+      "_note": "The two parts of MemoryStore are one type: MemoryStore.cs calls the method that MemoryStore.Trace.cs declares.",
+      "input": {
+        "qualified_name": "Storage/MemoryStore.Trace.cs::Shop.Storage::MemoryStore::Trace"
+      },
+      "expected": {
+        "callers": [
+          "Storage/MemoryStore.cs::Shop.Storage::MemoryStore::Get",
+          "Storage/MemoryStore.cs::Shop.Storage::MemoryStore::Set"
+        ]
+      }
+    },
+    {
+      "query_id": "q4",
+      "input": {
+        "qualified_name": "Logging/Logger.cs::Shop.Logging::Logger::Write"
+      },
+      "expected": {
+        "callers": [
+          "Logging/Logger.cs::Shop.Logging::Logger::Log",
+          "Logging/Logger.cs::Shop.Logging::Logger::Log@15"
+        ]
+      }
+    },
+    {
+      "query_id": "q4",
+      "_note": "The overload with a count. Overloads are numbered by their line after the first one.",
+      "input": {
+        "qualified_name": "Logging/Logger.cs::Shop.Logging::Logger::Log@15"
+      },
+      "expected": {
+        "callers": [
+          "App.cs::Shop::App::Run"
+        ]
+      }
+    },
+    {
+      "query_id": "q4",
+      "_note": "An extension method, called on the store.",
+      "input": {
+        "qualified_name": "Storage/StoreExtensions.cs::Shop.Storage::StoreExtensions::Copy"
+      },
+      "expected": {
+        "callers": [
+          "App.cs::Shop::App::Run"
+        ]
+      }
+    },
+    {
+      "query_id": "q4",
+      "_note": "_logger is an ILogger in MemoryStore, and a ConsoleLogger in App.",
+      "input": {
+        "qualified_name": "Logging/Logger.cs::Shop.Logging::ILogger::Log"
+      },
+      "expected": {
+        "callers": [
+          "Storage/MemoryStore.Trace.cs::Shop.Storage::MemoryStore::Trace"
+        ]
+      }
+    },
+    {
+      "query_id": "q4",
+      "input": {
+        "qualified_name": "Storage/MemoryStore.cs::Shop.Storage::MemoryStore::MemoryStore"
+      },
+      "expected": {
+        "callers": [
+          "App.cs::Shop::App::App"
+        ]
+      }
+    },
+    {
+      "query_id": "q4",
+      "_note": "`_logger = new(\"app\")` is the initialiser of a field: the graph has a member `.ctor` for the code that a type runs before its written constructor.",
+      "input": {
+        "qualified_name": "Logging/Logger.cs::Shop.Logging::ConsoleLogger::ConsoleLogger"
+      },
+      "expected": {
+        "callers": [
+          "App.cs::Shop::App::.ctor"
+        ]
+      }
+    },
+    {
+      "query_id": "q4",
+      "_note": "Declared and called under #else, which is what the project compiles: nothing defines VERBOSE.",
+      "input": {
+        "qualified_name": "Storage/MemoryStore.Trace.cs::Shop.Storage::MemoryStore::Plain"
+      },
+      "expected": {
+        "callers": [
+          "Storage/MemoryStore.Trace.cs::Shop.Storage::MemoryStore::Format@16"
+        ]
+      }
+    },
+    {
+      "query_id": "q5",
+      "input": {
+        "qualified_name": "App.cs::Shop::App::Run"
+      },
+      "expected": {
+        "callees": [
+          "Storage/MemoryStore.cs::Shop.Storage::MemoryStore::Set",
+          "Storage/StoreExtensions.cs::Shop.Storage::StoreExtensions::Copy",
+          "Storage/MemoryStore.cs::Shop.Storage::MemoryStore::Get",
+          "Logging/Logger.cs::Shop.Logging::Logger::Log",
+          "Logging/Logger.cs::Shop.Logging::Logger::Log@15"
+        ]
+      }
+    },
+    {
+      "query_id": "q5",
+      "input": {
+        "qualified_name": "App.cs::Shop::Program::Main"
+      },
+      "expected": {
+        "callees": [
+          "App.cs::Shop::App::App",
+          "App.cs::Shop::App::Run"
+        ]
+      }
+    },
+    {
+      "query_id": "q5",
+      "input": {
+        "qualified_name": "Storage/StoreExtensions.cs::Shop.Storage::StoreExtensions::Copy"
+      },
+      "expected": {
+        "callees": [
+          "Storage/MemoryStore.cs::Shop.Storage::IStore::Set",
+          "Storage/MemoryStore.cs::Shop.Storage::IStore::Get"
+        ]
+      }
+    },
+    {
+      "query_id": "q5",
+      "_note": "Format is declared in both branches of #if VERBOSE. Nothing defines VERBOSE, so the call runs the one of the #else, line 16.",
+      "input": {
+        "qualified_name": "Storage/MemoryStore.Trace.cs::Shop.Storage::MemoryStore::Trace"
+      },
+      "expected": {
+        "callees": [
+          "Logging/Logger.cs::Shop.Logging::ILogger::Log",
+          "Storage/MemoryStore.Trace.cs::Shop.Storage::MemoryStore::Format@16"
+        ]
+      }
+    },
+    {
+      "query_id": "q6",
+      "_note": "ConsoleLogger extends Logger: it does not name the interface.",
+      "input": {
+        "qualified_name": "Logging/Logger.cs::Shop.Logging::ILogger"
+      },
+      "expected": {
+        "implementors": [
+          "Logging/Logger.cs::Shop.Logging::Logger",
+          "Logging/Logger.cs::Shop.Logging::NullLogger"
+        ]
+      }
+    },
+    {
+      "query_id": "q6",
+      "_note": "The part that names the interface.",
+      "input": {
+        "qualified_name": "Storage/MemoryStore.cs::Shop.Storage::IStore"
+      },
+      "expected": {
+        "implementors": [
+          "Storage/MemoryStore.cs::Shop.Storage::MemoryStore"
+        ]
+      }
+    },
+    {
+      "query_id": "q7",
+      "input": {
+        "qualified_name": "Logging/Logger.cs::Shop.Logging::Logger::Write"
+      },
+      "expected": {
+        "affected": [
+          "Logging/Logger.cs::Shop.Logging::Logger::Log",
+          "Logging/Logger.cs::Shop.Logging::Logger::Log@15"
+        ]
+      }
+    },
+    {
+      "query_id": "q7",
+      "input": {
+        "qualified_name": "Storage/StoreExtensions.cs::Shop.Storage::StoreExtensions::Copy"
+      },
+      "expected": {
+        "affected": [
+          "App.cs::Shop::App::Run"
+        ]
+      }
+    },
+    {
+      "query_id": "q7",
+      "_note": "Each declaration that names ILogger: two bases, a field, and the parameter of a constructor.",
+      "input": {
+        "qualified_name": "Logging/Logger.cs::Shop.Logging::ILogger"
+      },
+      "expected": {
+        "affected": [
+          "Logging/Logger.cs::Shop.Logging::Logger",
+          "Logging/Logger.cs::Shop.Logging::NullLogger",
+          "Storage/MemoryStore.cs::Shop.Storage::MemoryStore::_logger",
+          "Storage/MemoryStore.cs::Shop.Storage::MemoryStore::MemoryStore"
+        ]
+      }
+    },
+    {
+      "query_id": "q8",
+      "_note": "A type belongs to its namespace, a Module, as one of a Rust `mod` does. The first query asked for the types right under the file, which are none.",
+      "input": {
+        "query": "MATCH (f:File)-[:Defines_File_Module]->(m:Module)-[:Defines_Module_Struct]->(n:Struct) WHERE f.path = 'Logging/Logger.cs' RETURN n.qualified_name"
+      },
+      "expected": {
+        "symbols": [
+          "Logging/Logger.cs::Shop.Logging::Logger",
+          "Logging/Logger.cs::Shop.Logging::ConsoleLogger",
+          "Logging/Logger.cs::Shop.Logging::NullLogger"
+        ]
+      }
+    },
+    {
+      "query_id": "q8",
+      "_note": "Both branches of #if are declared by the file.",
+      "input": {
+        "query": "MATCH (n:Method) WHERE n.id STARTS WITH 'Storage/MemoryStore.Trace.cs' RETURN n.qualified_name"
+      },
+      "expected": {
+        "symbols": [
+          "Storage/MemoryStore.Trace.cs::Shop.Storage::MemoryStore::Trace",
+          "Storage/MemoryStore.Trace.cs::Shop.Storage::MemoryStore::Format",
+          "Storage/MemoryStore.Trace.cs::Shop.Storage::MemoryStore::Plain",
+          "Storage/MemoryStore.Trace.cs::Shop.Storage::MemoryStore::Format@16"
+        ]
+      }
+    },
+    {
+      "query_id": "q9",
+      "input": {
+        "query": "MATCH (f:File)-[:Defines_File_Import]->(n:Import) WHERE f.path = 'App.cs' RETURN n.path"
+      },
+      "expected": {
+        "imports": [
+          "Shop.Storage"
+        ]
+      }
+    },
+    {
+      "query_id": "q9",
+      "input": {
+        "query": "MATCH (f:File)-[:Defines_File_Import]->(n:Import) WHERE f.path = 'Storage/MemoryStore.cs' RETURN n.path"
+      },
+      "expected": {
+        "imports": [
+          "System.Collections.Generic"
+        ]
+      }
+    },
+    {
+      "query_id": "q9",
+      "input": {
+        "query": "MATCH (f:File)-[:Defines_File_Import]->(n:Import) WHERE f.path = 'GlobalUsings.cs' RETURN n.path"
+      },
+      "expected": {
+        "imports": [
+          "Shop.Logging"
+        ]
+      }
+    },
+    {
+      "query_id": "q9",
+      "input": {
+        "query": "MATCH (f:File)-[:Defines_File_Import]->(n:Import) WHERE f.path = 'Logging/Logger.cs' RETURN n.path"
+      },
+      "expected": {
+        "imports": [
+          "System"
+        ]
+      }
+    },
+    {
+      "query_id": "q10",
+      "input": {
+        "qualified_name": "Logging/Logger.cs::Shop.Logging::ConsoleLogger"
+      },
+      "expected": {
+        "qualified_name": "Logging/Logger.cs::Shop.Logging::ConsoleLogger"
+      }
+    },
+    {
+      "query_id": "q10",
+      "input": {
+        "qualified_name": "Storage/MemoryStore.cs::Shop.Storage::MemoryStore"
+      },
+      "expected": {
+        "qualified_name": "Storage/MemoryStore.cs::Shop.Storage::MemoryStore"
+      }
+    },
+    {
+      "query_id": "q10",
+      "input": {
+        "qualified_name": "Storage/StoreExtensions.cs::Shop.Storage::StoreExtensions"
+      },
+      "expected": {
+        "qualified_name": "Storage/StoreExtensions.cs::Shop.Storage::StoreExtensions"
+      }
+    },
+    {
+      "query_id": "q10",
+      "input": {
+        "qualified_name": "App.cs::Shop::App"
+      },
+      "expected": {
+        "qualified_name": "App.cs::Shop::App"
+      }
+    },
+    {
+      "query_id": "q11",
+      "input": {
+        "query": "MATCH (s:Struct)-[:HasField_Struct_Field]->(f:Field) WHERE s.qualified_name = 'Logging/Logger.cs::Shop.Logging::ConsoleLogger' RETURN f.name"
+      },
+      "expected": {
+        "fields": [
+          "_prefix"
+        ]
+      }
+    },
+    {
+      "query_id": "q11",
+      "_note": "A property is asked for with the fields.",
+      "input": {
+        "query": "MATCH (s:Struct)-[:HasField_Struct_Field]->(f:Field) WHERE s.qualified_name = 'Storage/MemoryStore.cs::Shop.Storage::MemoryStore' RETURN f.name"
+      },
+      "expected": {
+        "fields": [
+          "_data",
+          "_logger",
+          "Count"
+        ]
+      }
+    },
+    {
+      "query_id": "q11",
+      "_note": "A property is asked for with the fields.",
+      "input": {
+        "query": "MATCH (s:Struct)-[:HasField_Struct_Field]->(f:Field) WHERE s.qualified_name = 'App.cs::Shop::App' RETURN f.name"
+      },
+      "expected": {
+        "fields": [
+          "_logger",
+          "_store",
+          "Name"
+        ]
+      }
+    },
+    {
+      "query_id": "q12",
+      "_note": "One group for each namespace, written from the sources.",
+      "input": {},
+      "expected": {
+        "partition": [
+          {
+            "qn": "Logging/Logger.cs::Shop.Logging::ILogger",
+            "cluster": 1
+          },
+          {
+            "qn": "Logging/Logger.cs::Shop.Logging::Logger",
+            "cluster": 1
+          },
+          {
+            "qn": "Logging/Logger.cs::Shop.Logging::ConsoleLogger",
+            "cluster": 1
+          },
+          {
+            "qn": "Logging/Logger.cs::Shop.Logging::NullLogger",
+            "cluster": 1
+          },
+          {
+            "qn": "Storage/MemoryStore.cs::Shop.Storage::IStore",
+            "cluster": 2
+          },
+          {
+            "qn": "Storage/MemoryStore.cs::Shop.Storage::MemoryStore",
+            "cluster": 2
+          },
+          {
+            "qn": "Storage/MemoryStore.Trace.cs::Shop.Storage::MemoryStore",
+            "cluster": 2
+          },
+          {
+            "qn": "Storage/StoreExtensions.cs::Shop.Storage::StoreExtensions",
+            "cluster": 2
+          },
+          {
+            "qn": "App.cs::Shop::App",
+            "cluster": 3
+          },
+          {
+            "qn": "App.cs::Shop::Program",
+            "cluster": 3
+          }
+        ]
+      }
+    },
+    {
+      "query_id": "q14",
+      "input": {
+        "query": "MATCH (f:File)-[:Defines_File_Import]->(n:Import) WHERE f.path = 'App.cs' AND n.is_resolved = false RETURN n.path"
+      },
+      "expected": {
+        "unresolved": []
+      }
+    },
+    {
+      "query_id": "q14",
+      "input": {
+        "query": "MATCH (f:File)-[:Defines_File_Import]->(n:Import) WHERE f.path = 'Storage/MemoryStore.cs' AND n.is_resolved = false RETURN n.path"
+      },
+      "expected": {
+        "unresolved": [
+          "System.Collections.Generic"
+        ]
+      }
+    },
+    {
+      "query_id": "q14",
+      "input": {
+        "query": "MATCH (f:File)-[:Defines_File_Import]->(n:Import) WHERE f.path = 'Logging/Logger.cs' AND n.is_resolved = false RETURN n.path"
+      },
+      "expected": {
+        "unresolved": [
+          "System"
+        ]
+      }
+    }
+  ]
+}
