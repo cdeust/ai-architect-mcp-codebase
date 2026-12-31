@@ -33,8 +33,10 @@ not even show that reflection is there.
 1. **The function tells, not the call.** A call reaches a function through a value only when the program made its name a
    value first: in a table, as an argument, in an assignment, behind a dot, behind `&` or `::`, under a decorator, as a
    component of JSX, or as the string given to a function that finds a member by name. The parser collects these names,
-   one set for each file (`File.value_reads`), and leaves out a name that the function around it binds: a parameter or
-   a local variable is another thing.
+   one set for each file (`File.value_reads`), and leaves out a name that a scope around it binds: a parameter or a
+   local variable is another thing. It is bound only where the language says so: after its declaration in Rust, Go, C,
+   C++, Objective-C, Swift and Ruby, in the whole function in Python and TypeScript. An alias that an import gives is
+   the name that it stands for, in the file that writes it.
 2. **A function or a method whose name is in one of the sets is a `lower-bound`.** `epistemic_reasons` names the files,
    so a reader opens them and sees who takes the function.
 3. **What a method and a path are is used.** A bare name is never a method, except in the languages and the places where
@@ -47,8 +49,10 @@ not even show that reflection is there.
    index: a refresh reads only the files that changed.
 6. **A name that the program computes stays a limit.** `getattr(self, name)`, `handlers[i]()` over the exports of a
    module and a `Method` found by a loop can reach any function. requests and click hold the first, hono the second and
-   commons-lang the third, so to count it would leave them no `exact` at all. The same goes for a macro whose
-   definition makes the call, and for a function that a framework finds by an annotation. `docs/limits.md` lists them.
+   commons-lang the third, so to count it would leave them no `exact` at all. The same goes for a macro of C whose
+   definition makes the call, for an alias that another file gives, and for a function that a framework finds by an
+   annotation. The definition of a macro of Rust is read: what it names or calls can be reached wherever it expands.
+   `docs/limits.md` lists them.
 7. **Type arguments are not part of a callee.** `new Foo<>()` stayed open under the name `Foo<>` and lowered nothing.
    The query compares what stands before them.
 
@@ -61,31 +65,36 @@ counts the answers without a reason of their own: a graph whose coverage has a g
 five of these ten do. No answer went the other way. No list of dependents changed but in hono, where 6 have an importer
 more, by an import of a `.tsx` file that this change reads right.
 
-| Repository | Functions and methods | No doubt before | Lose it | Read by hand | of which reached unnamed |
+| Repository | Functions and methods | No doubt before | Lose it | Read by hand | of which reached by a call that the graph does not tie to it |
 |---|---|---|---|---|---|
 | requests c184a0aa (Python) | 635 | 441 | 24 | 20 | 12 |
-| click fb0a8e1a (Python) | 1,308 | 825 | 114 | 20 | 15 |
+| click fb0a8e1a (Python) | 1,308 | 825 | 115 | 21 | 15 |
 | hono 62afa2ad (TypeScript) | 813 | 192 | 68 | 20 | 15 |
 | zod 43ef1883 (TypeScript) | 1,767 | 418 | 142 | 20 | 14 |
 | gin 151065a0 (Go) | 1,399 | 762 | 10 | 10 | 9 |
 | cobra 7e347144 (Go) | 595 | 329 | 17 | 17 | 16 |
-| ripgrep 496a9db8 (Rust) | 3,031 | 612 | 6 | 6 | 2 |
+| ripgrep 496a9db8 (Rust) | 3,031 | 612 | 14 | 14 | 10 |
 | fd 5affead9 (Rust) | 411 | 202 | 2 | 2 | 2 |
 | commons-cli bc5e8591 (Java) | 1,271 | 694 | 3 | 3 | 1 |
 | commons-lang b27fdbfb (Java) | 12,588 | 7,106 | 523 | 20 | 14 |
-| Together | 23,818 | 11,581 | 909 (7.8 %) | 138 | 100 |
+| Together | 23,818 | 11,581 | 918 (7.9 %) | 147 | 108 |
 
-- Where more than 20 answers change, 20 were drawn at random. For the 38 others the old `exact` happened to be right:
+- Where more than 20 answers change, 20 were drawn at random; the one of click that the review of the rule added was read
+  besides. For the 39 others the old `exact` happened to be right:
   the name that was read is that of another thing. 2 of ripgrep and 53 of commons-lang come from the type arguments.
 - **Against the bytecode.** Twelve Java repositories compiled by `javac` give the calls inside the project, for 6,977
   methods. False `exact` answers went from 231 to 188, and true ones from 601 to 594. The 24 false ones that a method
   reference explained are gone. The 188 that stay are named calls bound to the wrong target, and constructors.
 - **Six repositories of the other languages**, counted and not judged one by one. The answers that lose it, of those
   that had no doubt: sinatra 2e3f7913 (Ruby) 99 of 250, jq d5574cd7 (C) 35 of 573, AFNetworking d9f589cc (Objective-C)
-  49 of 391, Alamofire e2b7fd32 (Swift) 18 of 985, okio 0ad572ba (Kotlin) 1 of 556, fmt efef5fd6 (C++) 87 of 1,411. Ruby
+  51 of 391, Alamofire e2b7fd32 (Swift) 18 of 985, okio 0ad572ba (Kotlin) 1 of 556, fmt efef5fd6 (C++) 112 of 1,411. Ruby
   calls a method by a bare word, which the graph does not hold as a call, so the rule tells these too.
-- **Cost.** Three indexes each, alternated, on a shared machine: 8.1 to 10.5 s for ripgrep (7.9 to 10.0 s before), 21.1
-  to 27.8 s for commons-lang (20.0 to 27.3 s), so no difference shows. The graph of zod grows by 0.2 %, that of ripgrep
+- **What the review changed.** The first version let a variable of a function hide the name in the whole function, did not
+  follow an import under another name, and skipped the definition of a Rust macro. Correcting the three took "no doubt"
+  from 9 more answers of the ten repositories, 8 of them right: functions that only a macro of ripgrep calls. It gave
+  none back there. In C++ it adds a few constructors, whose address cannot be taken: the doubt is useless, not wrong.
+- **Cost**, of the first version. Three indexes each, alternated, on a shared machine: 8.1 to 10.5 s for ripgrep (7.9 to
+  10.0 s before), 21.1 to 27.8 s for commons-lang (20.0 to 27.3 s), so no difference shows. The graph of zod grows by 0.2 %, that of ripgrep
   by 0.1 %. A question costs more, for it searches the names of every file: over 300 symbols asked in turn, the median
   goes from 85 to 99 ms on commons-lang, from 52 to 59 ms on ripgrep and from 25 to 28 ms on requests.
 - The accuracy gate says 0.927, as before.
