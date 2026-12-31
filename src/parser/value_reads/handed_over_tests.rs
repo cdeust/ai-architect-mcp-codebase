@@ -216,6 +216,8 @@ const HANDED_OVER: &[(Language, &[&str])] = &[
             "void f() { a[pick(target)] = 1; }",
             "void f() { for (F g : {target}) g(); }",
             "void f() { std::thread t(target); }",
+            "void f() { std::thread t(1, ns::target); }",
+            "void f() { std::thread t(ns::target, other); }",
             "auto g = static_cast<F>(target);",
             "void f() { ns::run<ns::target>(); }",
         ],
@@ -319,6 +321,9 @@ const NOT_HANDED_OVER: &[(Language, &[&str])] = &[
         &[
             "void f(target a) { target b; run<target*>(); target(1); }",
             "void f() { int target = 1; std::thread t(target); }",
+            "TEST(suite, target) { target<int>(1); }",
+            "void f(target); struct K { K(target); void g(target); };",
+            "void f() { EXPECT(ns::target<int>()); ns::target<int>(1); }",
         ],
     ),
     (

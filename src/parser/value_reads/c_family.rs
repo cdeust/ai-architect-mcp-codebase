@@ -63,9 +63,8 @@ pub(super) static CPP: ValueGrammar = ValueGrammar {
     roles: &[
         &[
             ("qualified_identifier", Field("scope"), Skip),
-            // `run<f>()` and `thread t(f)`: where a type can stand too, the grammar takes the name for one.
+            // `run<f>()`: where a type can stand too, the grammar takes the name for one.
             ("type_descriptor", Only("type"), Word),
-            ("parameter_declaration", Only("type"), Word),
             ("qualified_identifier", Field("name"), Member),
             ("lambda_expression", Field("declarator"), Name),
             ("abstract_function_declarator", Field("parameters"), Apart),

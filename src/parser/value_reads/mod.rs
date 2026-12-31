@@ -173,6 +173,7 @@ impl<'a> Walk<'a> {
             });
         }
         self.looked_up_by_name(node);
+        self.built_from(stand);
         self.children(stand, role);
         if is_scope {
             self.close_scope();

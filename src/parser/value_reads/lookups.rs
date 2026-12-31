@@ -3,7 +3,7 @@
 use tree_sitter::Node;
 
 use super::grammars::{Names, Where};
-use super::{Name, Role, Walk};
+use super::{Name, Role, Stand, Walk};
 
 /// The list of what a call is given: a field of it, or, in Kotlin and Swift, a child or a child of its suffix.
 fn arguments(call: Node) -> Option<Node> {
@@ -59,6 +59,29 @@ impl Walk<'_> {
             if matches!(names, Names::Every) || matches!(names, Names::At(at) if *at == index) {
                 // The argument, then its string, then the parts of that.
                 self.strings_below(argument, 2);
+            }
+        }
+    }
+
+    /// `std::thread t(run);` in a body builds a variable from `run`. The grammar takes it for the declaration of a function
+    /// with a parameter of the type `run`, which it is outside of a body.
+    pub(super) fn built_from(&mut self, declaration: Stand) {
+        let node = declaration.node;
+        if node.kind() != "declaration" || !declaration.is_in("compound_statement") {
+            return;
+        }
+        let built = node.child_by_field_name("declarator");
+        let Some(list) = built.and_then(|it| it.child_by_field_name("parameters")) else {
+            return;
+        };
+        let mut cursor = list.walk();
+        for given in list.named_children(&mut cursor) {
+            let name = given.child_by_field_name("type");
+            let name = name.filter(|_| given.named_child_count() == 1);
+            match name.map(|name| (name, name.kind())) {
+                Some((name, "type_identifier")) => self.bare(self.text(name)),
+                Some((name, "qualified_identifier")) => self.visit(Stand::root(name), Role::Read),
+                _ => {}
             }
         }
     }
