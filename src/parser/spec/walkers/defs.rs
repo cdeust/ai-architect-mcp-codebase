@@ -153,9 +153,6 @@ fn emit_def(
     match enclosing_class {
         Some(class_qn) => {
             if spec.language == crate::parser::Language::Java {
-                if super::java_static::static_zero_args(node) {
-                    props.push(("java_static".to_owned(), "zero-arg".to_owned()));
-                }
                 if let Some(key) = ctx.http_contracts.spring(ctx.source, node) {
                     props.push(("http_contract_key".to_owned(), key));
                 }
@@ -269,7 +266,7 @@ fn emit_class(spec: &LangSpec, ctx: &mut WalkCtx, node: Node, scope: &str, label
     ctx.note_java_declaration(node, &qn);
     let mut inheritance = spec.conventions.class_inheritance(ctx.source, spec, node);
     if spec.language == crate::parser::Language::Java {
-        if let Some(owner) = super::java_static::type_key(&mut ctx.java_static, ctx.source, node) {
+        if let Some(owner) = ctx.java_owners.type_key(ctx.source, node) {
             inheritance
                 .properties
                 .push(("java_owner".to_owned(), owner));

@@ -110,7 +110,6 @@ pub fn fill_after_bootstrap(
     let renamed = changes.renamed.len() as u64;
 
     let policy = options.parse_policy();
-    store.set_java_fact_coverage(false)?;
     store.set_python_import_coverage(None)?;
     store.set_ts_import_coverage(None)?;
     let (reparsed, reparsed_gaps) = apply_changes(&store, codebase, &changes, &current, policy)?;

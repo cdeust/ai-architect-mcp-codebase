@@ -116,7 +116,6 @@ pub(crate) const COLS_METHOD: ColTypes = &[
     // source: issue #400: must mirror the DDL's `body_kind` and `linkage` columns.
     ("body_kind", LogicalType::String),
     ("linkage", LogicalType::String),
-    ("java_static", LogicalType::String),
     ("python_import_target", LogicalType::String),
     ("ts_import_target", LogicalType::String),
     ("http_contract_key", LogicalType::String),

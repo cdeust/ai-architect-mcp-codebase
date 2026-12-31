@@ -80,9 +80,9 @@ impl GraphStore {
         Ok(())
     }
 
-    /// Every row, by file. None in a graph that an earlier release wrote.
+    /// Every row, by file. None in a graph whose Java facts have another form, or whose index did not end.
     pub(crate) fn java_units(&self) -> Result<Vec<(String, Vec<u8>)>, String> {
-        if !self.has_node_table(TABLE)? {
+        if !self.has_node_table(TABLE)? || !self.has_java_fact_form()? {
             return Ok(Vec::new());
         }
         let rows = self

@@ -12,6 +12,8 @@
 // Allowlist: `lsp_client/frames.rs` runs a reader thread over the language
 // server's stdout. It exchanges JSON frames over a channel and must never
 // touch a graph handle; the second test checks that by content.
+// `resolver/calls/java_types/parallel.rs` shares the files of a Java project
+// between the cores: it hands plain data to its workers (ADR-0067).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -33,7 +35,11 @@ const FORBIDDEN: &[&str] = &[
 ];
 
 /// Files allowed to start a thread, relative to `src/`.
-const ALLOWLIST: &[&str] = &["history/git_log.rs", "lsp_client/frames.rs"];
+const ALLOWLIST: &[&str] = &[
+    "history/git_log.rs",
+    "lsp_client/frames.rs",
+    "resolver/calls/java_types/parallel.rs",
+];
 
 /// Words that would mean an allowlisted file reaches a graph handle.
 const GRAPH_WORDS: &[&str] = &["GraphStore", "graph_store", "graph_cache", "open_cached"];

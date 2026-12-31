@@ -5,6 +5,7 @@ use crate::parser::Language;
 
 mod inference;
 mod libraries;
+mod limits;
 mod names;
 mod overloads;
 

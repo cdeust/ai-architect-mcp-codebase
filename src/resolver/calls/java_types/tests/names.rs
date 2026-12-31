@@ -123,3 +123,36 @@ abstract class A implements I<String> {
         ],
     );
 }
+
+#[test]
+fn a_type_has_no_instance_method_to_call() {
+    // JLS §15.12.3: a compiler refuses the second call. What it names is still the likeliest meaning.
+    check(
+        "package p;
+class A {
+  static void s() {}
+  void i() {}
+  void t(A it) { A.s(); A.i(); it.s(); it.i(); }
+}",
+        &[
+            "5 s -> A.s:3",
+            "5 i -> A.i:4?",
+            "5 s -> A.s:3",
+            "5 i -> A.i:4",
+        ],
+    );
+}
+
+#[test]
+fn a_variable_hides_the_type_of_its_name() {
+    // JLS §6.4.2.
+    check(
+        "package p;
+class A {
+  static int now() { return 1; }
+  void t(B A) { A.now(); }
+}
+class B { int now() { return 2; } }",
+        &["4 now -> B.now:6"],
+    );
+}

@@ -4,7 +4,6 @@
 
 use super::batch::SymbolBatch;
 use super::coverage::{self, no_extraction_by_extension, CoverageCollector, CoverageReport};
-use super::java_fact_coverage::java_facts_complete;
 use super::pass_coverage::{
     iac_extracted_files, record_cargo_attributions, record_iac_gaps, record_outcome,
     record_unlinked,
@@ -56,7 +55,7 @@ pub fn index_codebase_with_language(
         store.require_cfg_gate_metadata()?;
         store.require_code_context_metadata()?;
         store.require_body_kind_metadata()?;
-        store.require_java_fact_columns()?;
+        store.require_java_owner_columns()?;
         store.require_python_import_columns()?;
         store.require_ts_import_columns()?;
         store.require_value_read_column()?;
@@ -67,7 +66,6 @@ pub fn index_codebase_with_language(
     // next incremental refresh refuses (#353).
     store.clear_canonical_marker()?;
     store.set_java_fact_form(false)?;
-    store.set_java_fact_coverage(false)?;
     store.set_python_import_coverage(None)?;
     store.set_ts_import_coverage(None)?;
     // Likewise the call sites an earlier index left here: the rows marker written
@@ -219,7 +217,6 @@ pub fn index_codebase_with_language(
         ));
     }
 
-    store.set_java_fact_coverage(java_facts_complete(options, &coverage))?;
     store.set_python_import_coverage(
         python_import_coverage::unavailable_paths(options, &coverage)?.as_ref(),
     )?;

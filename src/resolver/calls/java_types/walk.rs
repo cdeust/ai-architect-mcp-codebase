@@ -105,8 +105,9 @@ pub(super) struct Walk<'w, 'a> {
 
 /// The expressions that the walk of one member may read, those read again included. A policy value: beyond it the sites
 /// are left undecided, so that no source, however nested, holds the index.
-/// source: the largest member of the Java API sources and of the tuning corpus stays under a tenth of it.
-const BUDGET: u32 = 4_000_000;
+/// source: the largest member of commons-lang and of twelve public applications reads 7,839 (`ArrayUtilsTest`,
+/// 31 December 2026).
+const BUDGET: u32 = 1_000_000;
 
 /// Binds the call sites of one file.
 pub(super) fn walk_file(world: &World, file: u32) -> Found {

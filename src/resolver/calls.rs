@@ -12,7 +12,6 @@ mod crate_scope;
 mod declarations;
 mod gates;
 mod includes;
-mod java_static;
 mod java_types;
 mod member_calls;
 mod python_imported;
@@ -139,7 +138,6 @@ struct CallFacts<'a> {
     callables: crate::graph_store::body_kind::CallableFacts,
     includes: IncludeGraph,
     cpp: cpp_classes::CppClasses,
-    java: java_static::JavaStatics,
     java_types: java_types::JavaTypes,
     python: python_imported::PythonMethods,
     typescript: ts_imported::TsMethods,
@@ -187,11 +185,6 @@ impl<'a> CallFacts<'a> {
             } else {
                 Default::default()
             },
-            java: if java {
-                java_static::JavaStatics::load(store)?
-            } else {
-                Default::default()
-            },
         })
     }
 
@@ -206,7 +199,6 @@ impl<'a> CallFacts<'a> {
             callables: &self.callables,
             includes: &self.includes,
             cpp: &self.cpp,
-            java: &self.java,
             java_types: &self.java_types,
             python: &self.python,
             typescript: &self.typescript,
@@ -263,7 +255,6 @@ fn resolve_one_call_site(
     let gated = graph
         .java_types
         .resolve(&ctx, &site, &file_id)
-        .or_else(|| graph.java.resolve(&ctx, &site, &file_id))
         .or_else(|| graph.python.resolve(&ctx, &site, &file_id))
         .or_else(|| graph.typescript.resolve(&ctx, &site, &file_id))
         .or_else(|| member_calls::open_call(row.language, row.callee_shape, row.receiver_hint_via))
@@ -336,7 +327,6 @@ struct GraphContext<'a> {
     callables: &'a crate::graph_store::body_kind::CallableFacts,
     includes: &'a IncludeGraph,
     cpp: &'a cpp_classes::CppClasses,
-    java: &'a java_static::JavaStatics,
     java_types: &'a java_types::JavaTypes,
     python: &'a python_imported::PythonMethods,
     typescript: &'a ts_imported::TsMethods,

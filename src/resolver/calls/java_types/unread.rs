@@ -49,6 +49,7 @@ impl<'a> Walk<'_, 'a> {
             all: super::members::Candidates { list, open: false },
             sure: false,
             is_implicit: false,
+            is_type: false,
             outside: None,
             on,
         })

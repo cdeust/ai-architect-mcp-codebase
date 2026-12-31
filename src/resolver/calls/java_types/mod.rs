@@ -22,6 +22,7 @@ mod library;
 mod likely;
 mod members;
 mod names;
+mod parallel;
 mod refs;
 mod relate;
 mod select;
@@ -37,6 +38,7 @@ mod tests;
 use crate::graph_store::java_units::Doubt;
 use crate::java_unit::{Mods, Name};
 use library::Library;
+use parallel::in_parallel;
 use std::collections::{BTreeMap, HashSet};
 use std::mem::take;
 use walk::{walk_file, Bound, Target};
@@ -66,10 +68,6 @@ pub(super) struct JavaTypes {
     /// The methods that may have a caller which no site shows, by the id of the node.
     doubts: BTreeMap<String, Doubt>,
 }
-
-/// The stack of a worker: the walk recurses with the nesting of the source, which the parser bounds.
-/// source: `parser::MAX_TREE_DEPTH` levels of at most five frames each, of 4 KiB in an unoptimized build, doubled.
-const STACK: usize = 32 << 20;
 
 /// The names that the parts which were not read may call. The files with nothing but such names leave the list.
 fn mentions_of(files: &mut Vec<File>) -> HashSet<Name> {
@@ -173,36 +171,4 @@ fn answer(world: &World, it: Bound) -> Answer {
         // A member of an anonymous class, which the graph does not name.
         None => Answer::Outside { proved: false },
     }
-}
-
-/// `work(0), work(1), ..`, in order, on the cores of the machine.
-fn in_parallel<T: Send>(count: usize, work: impl Fn(usize) -> T + Sync) -> Result<Vec<T>, String> {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    let next = AtomicUsize::new(0);
-    let cores = std::thread::available_parallelism().map_or(1, usize::from);
-    let worker = || {
-        let mut done = Vec::new();
-        loop {
-            let index = next.fetch_add(1, Ordering::Relaxed);
-            if index >= count {
-                return done;
-            }
-            done.push((index, work(index)));
-        }
-    };
-    let mut all = std::thread::scope(|scope| -> Result<Vec<(usize, T)>, String> {
-        let mut handles = Vec::new();
-        for _ in 0..cores.min(count).max(1) {
-            let thread = std::thread::Builder::new().stack_size(STACK);
-            let handle = thread.spawn_scoped(scope, worker);
-            handles.push(handle.map_err(|e| format!("java types: {e}"))?);
-        }
-        let mut all = Vec::with_capacity(count);
-        for it in handles {
-            all.extend(it.join().map_err(|_| "java types: a worker panicked")?);
-        }
-        Ok(all)
-    })?;
-    all.sort_unstable_by_key(|it| it.0);
-    Ok(all.into_iter().map(|it| it.1).collect())
 }

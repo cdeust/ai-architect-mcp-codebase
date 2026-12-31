@@ -31,6 +31,7 @@ impl<'a> Walk<'_, 'a> {
             all: self.world.methods(ty, asked),
             sure: true,
             is_implicit: false,
+            is_type: false,
             on: ty.clone(),
             outside: self.unread(ty),
         }

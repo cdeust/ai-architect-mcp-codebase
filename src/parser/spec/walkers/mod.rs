@@ -31,7 +31,7 @@ mod embedded;
 mod http_contract;
 mod imports;
 mod java_initializers;
-mod java_static;
+mod java_owner;
 mod objc;
 mod rust;
 mod rust_body;
@@ -94,8 +94,8 @@ pub(crate) struct WalkCtx<'a> {
     pub(super) py_receivers: PyReceiverScopes,
     /// What the file declares and binds, for a Rust file (ADR-0061).
     rust: Option<RustFile<'a>>,
-    /// Java package, import and body facts scoped to this tree.
-    java_static: java_static::JavaStaticProofs,
+    /// The package of a Java tree, read once.
+    java_owners: java_owner::Packages,
     http_contracts: http_contract::HttpContracts,
     /// The ids given to the declarations and the call sites of a Java file that is being indexed.
     java_ids: Option<crate::java_unit::GraphIds>,
@@ -122,7 +122,7 @@ impl<'a> WalkCtx<'a> {
             ts_receivers: ReceiverScopes::default(),
             py_receivers: PyReceiverScopes::default(),
             rust: None,
-            java_static: java_static::JavaStaticProofs::default(),
+            java_owners: java_owner::Packages::default(),
             http_contracts: http_contract::HttpContracts::default(),
             java_ids: None,
         }

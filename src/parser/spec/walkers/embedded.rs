@@ -84,7 +84,7 @@ fn reparse_embedded(inner_spec: &LangSpec, ctx: &mut WalkCtx, content: Node, sco
             .map(|_| RustFile::of(&text, tree.root_node())),
         ts_receivers: Default::default(),
         py_receivers: Default::default(),
-        java_static: Default::default(),
+        java_owners: Default::default(),
         java_ids: None,
         http_contracts: Default::default(),
     };

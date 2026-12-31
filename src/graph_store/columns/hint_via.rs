@@ -75,8 +75,5 @@ pub(crate) const RECEIVER_HINT_VIA_TS_FIELD_CHAIN: &str = "ts-field-chain";
 /// only when file-local owner and class/instance dispatch are proven.
 pub(crate) const RECEIVER_HINT_VIA_OBJC_SELF: &str = "objc-self";
 
-/// Java method qualifier proven as an unshadowed same-package type candidate.
-pub(crate) const RECEIVER_HINT_VIA_JAVA_STATIC: &str = "java-static";
-
 /// A proven same-file Python field receiver.
 pub(crate) const RECEIVER_HINT_VIA_PY_FIELD_CHAIN: &str = "py-field-chain";

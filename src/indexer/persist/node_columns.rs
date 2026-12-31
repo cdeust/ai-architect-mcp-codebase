@@ -144,10 +144,6 @@ fn append_method_properties(props: &mut Vec<(String, String)>, node: &parser::Ex
         cypher_str(&find_property(node, "receiver_type")),
     ));
     props.push((
-        "java_static".to_owned(),
-        cypher_str(&find_property(node, "java_static")),
-    ));
-    props.push((
         "python_import_target".to_owned(),
         cypher_str(&find_property(node, "python_import_target")),
     ));

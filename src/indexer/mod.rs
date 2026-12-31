@@ -22,7 +22,6 @@ mod full;
 mod iac;
 pub mod imported_manifest;
 mod incremental;
-mod java_fact_coverage;
 mod light_link;
 pub mod manifest;
 mod pass_coverage;

@@ -16,6 +16,8 @@ pub(super) struct Receiver {
     pub(super) on: Ty,
     /// Nothing stands before the name.
     pub(super) is_implicit: bool,
+    /// A type stands before the name, not a value.
+    pub(super) is_type: bool,
     /// The type without source where the method is, if it is in none that a source shows.
     pub(super) outside: Option<Ty>,
 }
@@ -67,11 +69,15 @@ impl<'w, 'a> Walk<'w, 'a> {
         if call.name.as_ref() == CONSTRUCTOR {
             return self.explicit_constructor(on);
         }
+        let mut is_type = false;
         let value = match self.unit.expr(on) {
             Expr::Super(of) => Value::of(self.super_type(of.as_ref())),
             _ => match self.head(on) {
                 Head::Value(value) => value,
-                Head::Type(ty) => Value::of(ty),
+                Head::Type(ty) => {
+                    is_type = true;
+                    Value::of(ty)
+                }
                 Head::Package(name) => Value::of(Ty::outside(&name)),
             },
         };
@@ -81,6 +87,7 @@ impl<'w, 'a> Walk<'w, 'a> {
             outside: self.unread(&value.ty),
             sure: value.sure,
             is_implicit: false,
+            is_type,
             on: value.ty,
             all,
         }
@@ -119,6 +126,7 @@ impl<'w, 'a> Walk<'w, 'a> {
                     all,
                     sure,
                     is_implicit: true,
+                    is_type: false,
                     on,
                 };
             }
@@ -143,6 +151,7 @@ impl<'w, 'a> Walk<'w, 'a> {
             sure: true,
             on: self.world.this_type(self.class),
             is_implicit: true,
+            is_type: false,
             outside: None,
         };
         let statics = self.unit.imports.iter().filter(|it| it.is_static);
@@ -216,7 +225,10 @@ impl<'w, 'a> Walk<'w, 'a> {
         let mut open = self.open(one, &passed.written);
         let chosen = (choice.phase, on.sure && choice.sure);
         let (fit, all_sure) = self.pass(&mut open, passed, chosen);
-        let sure = on.sure && choice.sure && fit != Fit::No;
+        // JLS §15.12.3: a type has no instance method to call. This source does not compile as it is.
+        let is_static = self.world.method(one.id).mods.has(Mods::STATIC);
+        let compiles = fit != Fit::No && (!on.is_type || is_static);
+        let sure = on.sure && choice.sure && compiles;
         self.bind(site, self.target(one.id), sure || away && on.sure);
         let poly = open.result.has_infer();
         let ty = if passed.want.is_some() {
