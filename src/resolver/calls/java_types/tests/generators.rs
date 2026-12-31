@@ -175,3 +175,26 @@ class A {
     assert_eq!(named.len(), 2);
     assert!(named[0].contains("::close#") && named[1].contains("::end#"));
 }
+
+/// AutoValue 1.11.0 compares the values of each property.
+#[test]
+fn a_class_that_a_processor_writes_compares_the_values_of_its_properties() {
+    let source = "package p;
+@com.google.auto.value.AutoValue
+abstract class Money {
+  abstract Unit unit();
+}
+class Unit {
+  public int hashCode() { return 1; }
+  public boolean equals(Object it) { return true; }
+  public int other(int it) { return it; }
+}
+class Free { public int hashCode() { return 1; } }";
+    let found = doubted(&[("p/A.java", source)]);
+    let of_unit: Vec<&str> = found
+        .iter()
+        .map(String::as_str)
+        .filter(|it| !it.starts_with("Money"))
+        .collect();
+    assert_eq!(of_unit, ["Unit.equals:8", "Unit.hashCode:7"]);
+}

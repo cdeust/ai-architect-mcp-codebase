@@ -20,6 +20,9 @@ enum Use {
     Named,
 }
 
+/// What the code written for a class calls on the value of each property.
+const OF_ALL: [&str; 4] = ["equals", "hashCode", "toString", "compareTo"];
+
 impl Doubts<'_, '_> {
     /// Every method that the code written for an annotated type may call.
     pub(super) fn of_generators(&mut self) {
@@ -86,6 +89,12 @@ impl Doubts<'_, '_> {
                 continue;
             }
             let decl = world.decl(*above);
+            // A field that is not private is a property too, and Lombok may write the accessors of any other.
+            for it in decl.fields.iter().filter(|it| !it.mods.has(Mods::STATIC)) {
+                if let Some(field) = world.field(*above, &std::sync::Arc::from([]), &it.name) {
+                    classes_of(&field.ty, &mut found);
+                }
+            }
             let methods = decl.methods.iter().zip(world.signatures(*above));
             for (index, (method, signature)) in methods.enumerate() {
                 let is_own = *above == class;
@@ -135,9 +144,13 @@ fn serves(decl: &TypeDecl, method: &Method, by: Use) -> bool {
         (true, 0) => by == Use::Named && !gives_nothing,
         (true, _) => false,
         (false, 0) if by == Use::Named && is_a_builder(decl) => !gives_nothing,
-        (false, 0) => !gives_nothing && (after("get") || after("is") || is_field),
+        (false, 0) => {
+            !gives_nothing && (after("get") || after("is") || after("has") || is_field)
+                || by == Use::Named && OF_ALL.contains(&&*method.name)
+        }
         (false, 1) => {
             after("set")
+                || by == Use::Named && OF_ALL.contains(&&*method.name)
                 || is_field
                 || by == Use::Named && (after("add") || gives_itself(decl, method))
         }
