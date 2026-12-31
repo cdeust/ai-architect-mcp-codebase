@@ -192,16 +192,20 @@ impl<'a> Walk<'_, 'a> {
         is_new: bool,
     ) -> Option<(Choice, usize)> {
         let all = &found.all;
-        let Some(function) = function else {
-            return (all.list.len() == 1).then_some((
-                Choice {
+        if let [one] = all.list.as_slice() {
+            // JLS §15.13.1: no function type changes what an exact reference means. Read in part, it is still the one.
+            let mods = self.world.method(one.id).mods;
+            let takes_receiver = found.of_type && !is_new && !mods.has(Mods::STATIC);
+            if function.is_none() || !all.open {
+                let only = Choice {
                     index: 0,
                     phase: Phase::Strict,
                     sure: !all.open,
-                },
-                0,
-            ));
-        };
+                };
+                return Some((only, usize::from(takes_receiver)));
+            }
+        }
+        let function = function?;
         let values = |from: usize| -> Vec<Arg> {
             let params = function.params.iter().skip(from);
             params

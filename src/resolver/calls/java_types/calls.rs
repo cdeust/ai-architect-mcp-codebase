@@ -205,9 +205,9 @@ impl<'w, 'a> Walk<'w, 'a> {
             return Value::unknown();
         };
         let one = &on.all.list[choice.index];
-        let is_self =
-            on.is_implicit && one.id.class == self.class && Some(one.id.index) == self.method;
-        if on.all.open && !choice.sure && (is_self || self.takes_anything(one, passed.args)) {
+        let is_self = one.id.class == self.class && Some(one.id.index) == self.method;
+        let is_endless = is_self && on.is_implicit && self.always_runs(site, one.id);
+        if on.all.open && !choice.sure && (is_endless || self.takes_anything(one, passed.args)) {
             // A method of the unread supertype that names the type of the library is more specific (JLS §15.12.2.5).
             self.read_all(passed.args);
             self.bind(site, Target::Outside, false);

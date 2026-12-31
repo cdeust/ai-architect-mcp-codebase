@@ -7,7 +7,7 @@ use super::members::{Asked, Candidate};
 use super::select::Written;
 use super::types::{MethodId, Ty};
 use super::walk::{Target, Value, Walk};
-use crate::java_unit::{Call, Expr, ExprId};
+use crate::java_unit::{Call, Expr, ExprId, Stmt};
 use std::slice::from_ref;
 
 impl<'a> Walk<'_, 'a> {
@@ -64,8 +64,17 @@ impl<'a> Walk<'_, 'a> {
         let (target, proved) = outside.map_or((Target::Unknown, false), |it| self.outside(it));
         self.bind(call.site, target, proved && on.sure);
         let mut from: Vec<Ty> = written.type_args.clone();
-        from.extend(self.suggested(&call.name, &on.on));
-        from.push(on.on.clone());
+        let suggested = self.suggested(&call.name, &on.on);
+        let is_attribute = suggested.is_some() && call.name.starts_with("get");
+        from.extend(suggested);
+        from.push(match &on.on {
+            // The attribute has its own type, not the one that the name of an earlier call says.
+            Ty::Near(list) if is_attribute => {
+                let read = list.iter().filter(|it| !matches!(it, Ty::Outside(..)));
+                Ty::Near(read.cloned().collect())
+            }
+            it => it.clone(),
+        });
         let given = self.world.near(&from);
         let (mut results, mut values) = (Vec::new(), Vec::new());
         for it in &call.args {
@@ -74,6 +83,27 @@ impl<'a> Walk<'_, 'a> {
             into.push(value.ty);
         }
         Value::of(self.unread_result(results, (from, values))).doubted(false)
+    }
+
+    /// Whether every run of this method comes to the call: if it called itself there, it would never end.
+    pub(super) fn always_runs(&self, site: Option<u32>, id: MethodId) -> bool {
+        let body = self.world.method(id).body.map(|it| self.unit.stmt(it));
+        let Some(Stmt::Block(list)) = body else {
+            return false;
+        };
+        let mut next = match list.first().map(|it| self.unit.stmt(*it)) {
+            Some(Stmt::Return(Some(it)) | Stmt::Expr(it)) => Some(*it),
+            _ => None,
+        };
+        while let Some(it) = next {
+            next = match self.unit.expr(it) {
+                Expr::Call(call) if call.site == site => return true,
+                Expr::Call(call) => call.on,
+                Expr::Cast(_, it) => Some(*it),
+                _ => None,
+            };
+        }
+        false
     }
 
     /// The type that the name of a library method suggests (JLS §6.1): "methods to get and set an attribute thought of as

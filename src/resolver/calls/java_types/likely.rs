@@ -96,16 +96,27 @@ impl Walk<'_, '_> {
                 i32::from(is_throwable(param))
             }
             Ty::Near(list) => {
+                // `new T(one)` for `T(D... all)`.
+                let param = match param {
+                    Ty::Array(it) => it,
+                    it => it,
+                };
                 let is_own = matches!(param, Ty::Class(id, _) if self.world.is_project(*id));
                 let says =
-                    |it: &Ty| is_named(it, param) || relation_to(self, it, param) == Fit::Yes;
+                    |it: &Ty| is_named(self, it, param) || relation_to(self, it, param) == Fit::Yes;
+                let is_attribute =
+                    |it: &Ty| matches!(it, Ty::Outside(name, _) if name.starts_with('?'));
                 if list.iter().any(says) {
                     1
+                } else if matches!(param, Ty::Outside(..)) && list.iter().any(is_attribute) {
+                    // The name of an attribute says another type.
+                    -1
                 } else {
                     // A library names no class of the project, and the type of a caught exception is always read.
                     -i32::from(is_own || is_throwable(param))
                 }
             }
+            Ty::Outside(..) => i32::from(is_named(self, &value.ty, param)),
             _ => 0,
         }
     }
@@ -124,15 +135,29 @@ fn relation_to(walk: &Walk, a: &Ty, b: &Ty) -> Fit {
     Relation::new(walk.world).sub(a, b)
 }
 
-/// Whether two types that no source shows have the same simple name, one of them perhaps in the plural.
-fn is_named(a: &Ty, b: &Ty) -> bool {
-    match (a, b) {
-        (Ty::Outside(a, _), Ty::Outside(b, _)) => simple(a) == simple(b),
-        _ => false,
+/// Whether the name of a type that no source shows ends with the words of the other one. The name of a class is a noun
+/// phrase (JLS §6.1), which its last word governs: a `ThrowableProblem` is a `Problem`, `getAsString` gives a `String`,
+/// and `getFieldErrors` gives each `FieldError`.
+fn is_named(walk: &Walk, a: &Ty, b: &Ty) -> bool {
+    let (Ty::Outside(a, _), Some(b)) = (a, name_of(walk, b)) else {
+        return false;
+    };
+    let ends = |a: &str| {
+        let before = a.strip_suffix(b.as_str());
+        before.is_some_and(|it| it.is_empty() || b.starts_with(char::is_uppercase))
+    };
+    let a = simple(a);
+    ends(a) || a.strip_suffix('s').is_some_and(ends)
+}
+
+fn name_of(walk: &Walk, ty: &Ty) -> Option<String> {
+    match ty {
+        Ty::Outside(name, _) => Some(simple(name).to_owned()),
+        Ty::Class(id, _) => Some(walk.world.decl(*id).name.to_string()),
+        _ => None,
     }
 }
 
 fn simple(name: &str) -> &str {
-    let last = name.rsplit(['.', '?']).next().unwrap_or(name);
-    last.strip_suffix('s').unwrap_or(last)
+    name.rsplit(['.', '?']).next().unwrap_or(name)
 }

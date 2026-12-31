@@ -279,3 +279,92 @@ class E {
     let expected = expected.map(|(name, doubt)| (name.to_owned(), doubt));
     assert_eq!(found, expected);
 }
+
+#[test]
+fn a_call_of_itself_under_a_condition_is_a_recursion() {
+    check(
+        "package com.acme.p;
+class A extends org.lib.Base {
+  void walk(org.lib.Node it) {
+    for (org.lib.Node child : it.children()) walk(child);
+  }
+  int left(org.lib.Node it) { return it == null ? 0 : left(it.next()); }
+}",
+        &["4 walk -> A.walk:3?", "6 left -> A.left:6?"],
+    );
+}
+
+#[test]
+fn an_exact_reference_means_its_method_whatever_function_takes_it() {
+    check(
+        "package com.acme.p;
+class A {
+  java.util.Map<String, A> all() { return null; }
+  static class Props {}
+  void t(org.lib.Env env) {
+    org.lib.Lazy.of(this::all);
+    env.bind(\"x\", Props.class).orElseGet(Props::new);
+  }
+}",
+        &[
+            "6 all -> A.all:3",
+            "7 orElseGet -> ?",
+            "7 Props -> A.Props:4",
+        ],
+    );
+}
+
+#[test]
+fn the_last_word_of_a_library_name_chooses_between_overloads() {
+    check(
+        "package com.acme.p;
+import org.lib.*;
+class A {
+  A(MethodPart... all) {}
+  A(ServicePart... all) {}
+  static A raw(java.math.BigInteger it) { return null; }
+  static A raw(String it) { return null; }
+  void c(StatusType s, Throwable t) {}
+  void c(Throwable t, Problem p) {}
+  void t(ThrowableProblem p, Json json, Service service) {
+    c(p, p);
+    raw(json.getAsString());
+    new A(service.define().getServicePart());
+  }
+}",
+        &[
+            "11 c -> A.c:9?",
+            "12 raw -> A.raw:7?",
+            "12 getAsString -> -?",
+            "13 A -> A.A:5?",
+            "13 getServicePart -> ?",
+            "13 define -> -?",
+        ],
+    );
+}
+
+#[test]
+fn a_repository_of_an_unread_library_says_what_its_builder_hands_over() {
+    check(
+        "package com.acme.p;
+class A {
+  interface Users extends com.acme.lib.Repository<User> {}
+  interface Mapper { void copy(String from, User to); }
+  static class User extends com.acme.lib.Entity { void valid() {} }
+  Users users; Mapper mapper;
+  void t(String it, String id) {
+    com.acme.lib.Operations.doUpdate(users).loadById(id).update(e -> {
+      mapper.copy(it, e);
+      e.valid();
+    });
+  }
+}",
+        &[
+            "8 update -> ?",
+            "8 loadById -> ?",
+            "8 doUpdate -> -?",
+            "9 copy -> A.Mapper.copy:4",
+            "10 valid -> A.User.valid:5?",
+        ],
+    );
+}
