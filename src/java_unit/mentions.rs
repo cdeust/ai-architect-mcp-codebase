@@ -12,6 +12,10 @@ const EMBEDDERS: [&str; 20] = [
     "groovy", "scala", "clj", "aj", "xtend",
 ];
 
+/// Those of them where `it.name` is a call of `it.getName()`, and `it.name = value` one of `it.setName(value)`.
+/// source: groovy-lang.org/objectorientation.html, "Properties"; Jakarta Expression Language 5.0 §1.5, on the page.
+const WITH_PROPERTIES: [&str; 6] = ["groovy", "jsp", "jspx", "jspf", "tag", "tagx"];
+
 /// What stands for every name: the text could not be read.
 pub(crate) const ANY: &str = "*";
 
@@ -53,9 +57,19 @@ pub(crate) fn renames_accessors(names: &[Name]) -> bool {
 }
 
 /// The facts of a file that no parser reads: its names alone, or every name when it cannot be read.
-pub(crate) fn unread(text: Option<&str>) -> Unit {
+pub(crate) fn unread(path: &str, text: Option<&str>) -> Unit {
+    let mut mentions = text.map_or_else(|| vec![ANY.into()], names);
+    let extension = path.rsplit_once('.').map_or("", |it| it.1);
+    if WITH_PROPERTIES.contains(&extension) {
+        let accessors = mentions.iter().flat_map(|it| {
+            let name = super::lombok::capitalized(it);
+            ["get", "is", "set"].map(|prefix| Name::from(prefix.to_owned() + &name))
+        });
+        let accessors: Vec<Name> = accessors.collect();
+        mentions.extend(accessors);
+    }
     Unit {
-        mentions: text.map_or_else(|| vec![ANY.into()], names),
+        mentions,
         ..Unit::default()
     }
 }

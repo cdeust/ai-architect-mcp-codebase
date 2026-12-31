@@ -60,7 +60,7 @@ fn resolved(sources: &[(&str, &str)]) -> (JavaTypes, Vec<Site>, HashMap<String, 
         if crate::java_unit::is_kept(path) {
             files.push(File {
                 path: path.to_string(),
-                unit: crate::java_unit::unread(Some(text)),
+                unit: crate::java_unit::unread(path, Some(text)),
             });
             continue;
         }

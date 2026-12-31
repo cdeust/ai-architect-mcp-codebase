@@ -106,11 +106,17 @@ fn a_type_with_an_error_inside_is_marked() {
 #[test]
 fn a_file_that_no_parser_reads_gives_the_names_in_it() {
     use super::{is_kept, unread, ANY};
-    let unit = unread(Some("void f(): { builder.addMethod(1, \"x2\"); 3d }"));
+    let unit = unread(
+        "a/P.jj",
+        Some("void f(): { builder.addMethod(1, \"x2\"); 3d }"),
+    );
     let names: Vec<&str> = unit.mentions.iter().map(AsRef::as_ref).collect();
     let expected = "addMethod builder close f hasNext iterator next void x2";
     assert_eq!(names.join(" "), expected);
-    assert_eq!(unread(None).mentions, vec![ANY.into()]);
+    assert_eq!(unread("a/P.jj", None).mentions, vec![ANY.into()]);
+    let page = unread("x.jsp", Some("user.name"));
+    let has = |name: &str| page.mentions.iter().any(|it| **it == *name);
+    assert!(has("name") && has("getName") && has("setName") && has("isName"));
     assert!(is_kept("a/P.jj") && is_kept("x.jsp") && is_kept("a/lombok.config"));
     assert!(!is_kept("a/jj") && !is_kept("a.md") && !is_kept("a/web.config"));
 }

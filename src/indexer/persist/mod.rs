@@ -176,7 +176,7 @@ fn index_unread_java(batch: &mut SymbolBatch, abs_path: &Path, rel_path: &str) -
         SourceText::Text(text) => Some(text),
         SourceText::Oversized(_) | SourceText::Unreadable(_) => None,
     };
-    match crate::java_unit::pack(&crate::java_unit::unread(text.as_deref())) {
+    match crate::java_unit::pack(&crate::java_unit::unread(rel_path, text.as_deref())) {
         Ok(packed) => batch.push_java_unit(rel_path, packed),
         Err(error) => return ParseOutcome::Skipped(error),
     }
