@@ -207,6 +207,8 @@ pub(crate) enum Op {
 pub(crate) enum Expr {
     /// A literal, or another expression whose type is written.
     Typed(TypeRef),
+    /// A literal of type `int` from 0 to 127, which is a value of every numeric type (JLS §5.2).
+    Small,
     /// `true`: a loop on it ends only by a `break` (JLS §14.22).
     True,
     Null,

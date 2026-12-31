@@ -75,7 +75,7 @@ pub(super) enum Slot<'a> {
 
 /// The body whose results are gathered: a method, a lambda, or a switch.
 pub(super) struct Results {
-    pub(super) values: Vec<Value>,
+    pub(super) values: Vec<super::conditional::Operand>,
     pub(super) want: Option<Ty>,
     pub(super) is_switch: bool,
 }
@@ -351,48 +351,5 @@ impl<'w, 'a> Walk<'w, 'a> {
         self.round = round;
         self.env.truncate(mark);
         value
-    }
-
-    /// The type of several values that one expression may give.
-    pub(super) fn joined(&self, values: Vec<Value>) -> Option<Value> {
-        let sure = values.iter().all(|it| it.sure);
-        let poly = values.iter().any(|it| it.poly);
-        let mut types: Vec<Ty> = values.into_iter().map(|it| it.ty).collect();
-        types.retain(|it| *it != Ty::Null);
-        let ty = match types.len() {
-            0 => return None,
-            1 => types.pop()?,
-            _ => self.unified(&types),
-        };
-        Some(Value { ty, sure, poly })
-    }
-
-    /// The type of a conditional or of a switch expression (JLS §15.25, §15.28.1).
-    fn unified(&self, types: &[Ty]) -> Ty {
-        if types.iter().all(|it| *it == types[0]) {
-            return types[0].clone();
-        }
-        let relation = super::relate::Relation::new(self.world);
-        let prims: Vec<_> = types.iter().filter_map(|it| relation.unboxed(it)).collect();
-        if prims.len() == types.len() {
-            let mut rest = prims.iter();
-            let first = rest.next().copied().unwrap_or(crate::java_unit::Prim::Int);
-            return Ty::Prim(rest.fold(first, |a, b| {
-                if a == *b {
-                    a
-                } else {
-                    super::types::promoted(a, *b)
-                }
-            }));
-        }
-        let boxed: Vec<Ty> = types
-            .iter()
-            .filter(|it| **it != Ty::Free)
-            .map(|it| match it {
-                Ty::Prim(prim) => relation.boxed(*prim),
-                it => it.clone(),
-            })
-            .collect();
-        self.world.least_upper(&boxed)
     }
 }

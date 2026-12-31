@@ -215,7 +215,7 @@ impl<'a> Walk<'_, 'a> {
             .iter()
             .rposition(|it| it.is_switch == to_switch);
         let want = frame.and_then(|it| self.results[it].want.clone());
-        let found = self.eval(value, want.as_ref());
+        let found = self.operand(value, want.as_ref());
         if let Some(frame) = frame {
             self.results[frame].values.push(found);
         }
@@ -277,7 +277,7 @@ impl<'a> Walk<'_, 'a> {
         for (scope, side) in [(&scope.when_true, parts.1), (&scope.when_false, parts.2)] {
             let mark = self.env.len();
             self.declare(scope);
-            values.push(self.eval(side, want));
+            values.push(self.operand(side, want));
             self.env.truncate(mark);
         }
         self.joined(values).unwrap_or_else(|| Value::of(Ty::Null))
@@ -349,7 +349,7 @@ impl<'a> Walk<'_, 'a> {
             self.declare(&more.when_true);
         }
         if let Some(value) = arm.value {
-            let found = self.eval(value, want);
+            let found = self.operand(value, want);
             if let Some(frame) = self.results.last_mut() {
                 frame.values.push(found);
             }

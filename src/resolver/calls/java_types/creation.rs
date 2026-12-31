@@ -82,16 +82,12 @@ impl<'a> Walk<'_, 'a> {
             self.read_all(&new.args);
             // The default constructor: what the site names is the class.
             self.bind(new.site, self.class_target(*id), !receiver.all.open);
-            let ty = match want {
-                Some(Ty::Class(_, args)) if new.diamond && args.len() == self.arity(*id) => {
-                    Ty::Class(*id, args.clone())
-                }
-                _ if new.diamond => Ty::Class(*id, vec![Ty::Free; self.arity(*id)].into()),
-                _ => ty.clone(),
-            };
+            if !new.diamond {
+                return Value::of(ty.clone());
+            }
             return Value {
-                poly: new.diamond,
-                ..Value::of(ty)
+                poly: true,
+                ..Value::of(self.diamond_type(*id, want))
             };
         }
         let passed = Passed {
@@ -114,6 +110,15 @@ impl<'a> Walk<'_, 'a> {
             );
         }
         self.invoke(new.site, &receiver, &passed)
+    }
+
+    /// `new C<>()` without a constructor: its arguments are those of its target.
+    fn diamond_type(&self, id: ClassId, want: Option<&Ty>) -> Ty {
+        let arity = self.arity(id);
+        match want {
+            Some(Ty::Class(_, args)) if args.len() == arity => Ty::Class(id, args.clone()),
+            _ => Ty::Class(id, vec![Ty::Free; arity].into()),
+        }
     }
 
     fn arity(&self, id: ClassId) -> usize {

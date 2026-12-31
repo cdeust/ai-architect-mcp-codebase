@@ -197,11 +197,8 @@ impl<'a> Walk<'_, 'a> {
             let mods = self.world.method(one.id).mods;
             let takes_receiver = found.of_type && !is_new && !mods.has(Mods::STATIC);
             if function.is_none() || !all.open {
-                let only = Choice {
-                    index: 0,
-                    phase: Phase::Strict,
-                    sure: !all.open,
-                };
+                let (index, phase, sure) = (0, Phase::Strict, !all.open);
+                let only = Choice { index, phase, sure };
                 return Some((only, usize::from(takes_receiver)));
             }
         }
@@ -213,12 +210,8 @@ impl<'a> Walk<'_, 'a> {
                 .collect()
         };
         let is_static = |it: &Choice| {
-            is_new
-                || self
-                    .world
-                    .method(all.list[it.index].id)
-                    .mods
-                    .has(Mods::STATIC)
+            let method = self.world.method(all.list[it.index].id);
+            is_new || method.mods.has(Mods::STATIC)
         };
         let written = Written::default();
         let whole = self.choose(all, &values(0), &written);

@@ -306,7 +306,7 @@ impl<'w, 'a> Walk<'w, 'a> {
         let (mut worst, mut sure) = (Fit::Yes, true);
         let mut later = Vec::new();
         for (i, arg) in passed.args.iter().enumerate() {
-            if self.waits(*arg) {
+            if self.waits(*arg) || self.is_open(*arg) {
                 later.push(i);
                 continue;
             }
@@ -402,6 +402,22 @@ impl<'w, 'a> Walk<'w, 'a> {
             Expr::Conditional(_, a, b) => self.waits(*a) || self.waits(*b),
             _ => false,
         }
+    }
+
+    /// Whether only the target fixes the type of this argument, as for `Function.identity()` (JLS §18.5.2.1).
+    fn is_open(&mut self, id: ExprId) -> bool {
+        let is_empty = match self.unit.expr(id) {
+            Expr::Call(it) => it.args.is_empty(),
+            Expr::New(it) => it.diamond && it.args.is_empty(),
+            _ => false,
+        };
+        if !is_empty {
+            return false;
+        }
+        self.quiet += 1;
+        let value = self.eval(id, None);
+        self.quiet -= 1;
+        value.poly && value.ty.any(&|it| *it == Ty::Free)
     }
 
     /// Whether a value of a library type goes to a parameter `T` of a method `<T>`.

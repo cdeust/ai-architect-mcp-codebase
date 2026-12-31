@@ -12,6 +12,11 @@ pub(super) enum Head {
     Package(String),
 }
 
+/// The value of an expression that takes the type of its target (JLS §15.27.3, §15.13.2).
+fn target(want: Option<&Ty>) -> Value {
+    want.map_or_else(Value::unknown, |it| Value::of(it.clone()))
+}
+
 impl<'a> Walk<'_, 'a> {
     /// The value of `id`. `want`: the type of the place that takes it, for an expression whose type depends on it.
     pub(super) fn eval(&mut self, id: ExprId, want: Option<&Ty>) -> Value {
@@ -35,6 +40,7 @@ impl<'a> Walk<'_, 'a> {
     fn read(&mut self, id: ExprId, want: Option<&Ty>) -> Value {
         match self.unit.expr(id) {
             Expr::Typed(ty) => Value::of(self.world.resolve(ty, &self.at())),
+            Expr::Small => Value::of(Ty::INT),
             Expr::True => Value::of(Ty::BOOLEAN),
             Expr::Null => Value::of(Ty::Null),
             Expr::Name(_) | Expr::Field(..) => match self.head(id) {
@@ -50,31 +56,20 @@ impl<'a> Walk<'_, 'a> {
             Expr::New(new) => self.new_object(new, want),
             Expr::NewArray(ty, inside) => {
                 let ty = self.world.resolve(ty, &self.at());
-                for it in inside {
-                    self.eval(*it, Some(&ty));
-                }
+                self.each(inside, Some(&ty));
                 Value::of(ty)
             }
-            Expr::ArrayOf(list) => {
-                let element = match want {
-                    Some(Ty::Array(it)) => Some((**it).clone()),
-                    _ => None,
-                };
-                for it in list {
-                    self.eval(*it, element.as_ref());
-                }
-                want.map_or_else(Value::unknown, |it| Value::of(it.clone()))
-            }
+            Expr::ArrayOf(list) => self.array(list, want),
             Expr::ClassOf(ty) => Value::of(self.class_literal(ty)),
             Expr::Lambda(lambda) => {
                 let function = want.and_then(|it| self.world.function(it));
                 self.lambda(lambda, function.as_ref());
-                want.map_or_else(Value::unknown, |it| Value::of(it.clone()))
+                target(want)
             }
             Expr::MethodRef(it) => {
                 let function = want.and_then(|it| self.world.function(it));
                 self.method_ref(it, function.as_ref());
-                want.map_or_else(Value::unknown, |it| Value::of(it.clone()))
+                target(want)
             }
             Expr::Cast(ty, value) => {
                 let ty = self.world.resolve(ty, &self.at());
@@ -86,12 +81,26 @@ impl<'a> Walk<'_, 'a> {
             }
             Expr::Switch(it) => self.switch(it, want),
             Expr::Unread(list) => {
-                for it in list {
-                    self.eval(*it, None);
-                }
+                self.each(list, None);
                 Value::unknown()
             }
             _ => self.operation(id),
+        }
+    }
+
+    /// `{a, b}`: its type is that of the variable.
+    fn array(&mut self, list: &[ExprId], want: Option<&Ty>) -> Value {
+        let element = match want {
+            Some(Ty::Array(it)) => Some(&**it),
+            _ => None,
+        };
+        self.each(list, element);
+        target(want)
+    }
+
+    fn each(&mut self, list: &[ExprId], want: Option<&Ty>) {
+        for it in list {
+            self.eval(*it, want);
         }
     }
 
@@ -216,7 +225,7 @@ impl<'a> Walk<'_, 'a> {
                     }
                 }
             },
-            Expr::Super(_) => Head::Value(Value::of(self.super_type(None))),
+            Expr::Super(of) => Head::Value(Value::of(self.super_type(of.as_ref()))),
             _ => Head::Value(self.eval(id, None)),
         }
     }

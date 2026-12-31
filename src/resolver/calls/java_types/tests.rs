@@ -88,3 +88,32 @@ fn check(source: &str, expected: &[&str]) {
         .collect();
     assert_eq!(found, expected);
 }
+
+/// The methods that `javac` 21 calls in these sources, as `javap -c -l -p` shows them line by line. Each list was compared
+/// with that output on 31 December 2026. The bytecode has besides them what the compiler writes itself, such as the
+/// `finally` block at each way out or the accessors of a record pattern. A class of a method body has no node.
+#[test]
+fn a_case_is_bound_as_the_compiler_binds_it() {
+    let cases = [
+        (
+            include_str!("tests/cases/expressions.java"),
+            include_str!("tests/cases/expressions.txt"),
+        ),
+        (
+            include_str!("tests/cases/statements.java"),
+            include_str!("tests/cases/statements.txt"),
+        ),
+        (
+            include_str!("tests/cases/inference.java"),
+            include_str!("tests/cases/inference.txt"),
+        ),
+        (
+            include_str!("tests/cases/names.java"),
+            include_str!("tests/cases/names.txt"),
+        ),
+    ];
+    for (source, expected) in cases {
+        let found = bound(&[("p/A.java", source)]);
+        assert_eq!(found, expected.lines().collect::<Vec<_>>());
+    }
+}

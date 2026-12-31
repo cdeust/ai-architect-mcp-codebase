@@ -79,6 +79,8 @@ impl Lower<'_> {
             | "binary_integer_literal" => {
                 if suffix(['l', 'L']) {
                     Prim::Long
+                } else if text.parse::<i8>().is_ok() {
+                    return Some(Expr::Small);
                 } else {
                     Prim::Int
                 }
@@ -107,6 +109,8 @@ impl Lower<'_> {
                 let operand = self.field_expr(node, "operand");
                 match node.child_by_field_name("operator").map(|it| it.kind()) {
                     Some("!") => Expr::Not(operand),
+                    // `+1` is no opposite.
+                    Some("+") if *self.unit.expr(operand) == Expr::Small => Expr::Small,
                     _ => Expr::Unary(operand),
                 }
             }

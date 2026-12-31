@@ -13,6 +13,7 @@ use crate::ambiguity_policy::{confidence_for, Evidence};
 
 mod ancestry;
 mod calls;
+mod conditional;
 mod creation;
 mod doubts;
 mod exprs;
