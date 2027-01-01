@@ -42,6 +42,23 @@ fn a_record_of_many_components_has_an_accessor_for_each() {
     assert_eq!(found.types[0].methods.len(), count + 1);
 }
 
+/// Security review of #678: `toBuilder` looked through the whole builder for each setter.
+#[test]
+fn a_builder_of_many_values_has_a_setter_for_each() {
+    let count = 40_000;
+    let fields: String = (0..count).map(|it| format!("int c{it};")).collect();
+    let text = format!(
+        "import lombok.*; @Builder(toBuilder=true) class A {{ {fields} static class ABuilder {{ ABuilder c7(int c7) {{ return this; }} }} }}"
+    );
+    let found = unit(&text);
+    let builder = found.types.iter().find(|it| &*it.name == "ABuilder");
+    let methods = &builder.expect("the builder").methods;
+    // And `build` and `toString`.
+    assert_eq!(methods.len(), count + 2);
+    let marked = methods.iter().filter(|it| it.mods.has(Mods::MARKED));
+    assert_eq!(marked.map(|it| &*it.name).collect::<Vec<_>>(), ["c7"]);
+}
+
 #[test]
 fn a_record_and_an_enum_have_the_members_that_the_language_writes() {
     let unit = unit(

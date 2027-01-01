@@ -10,6 +10,10 @@ use std::cell::Cell;
 const OF_A_FILE: u64 = 1_000_000;
 const OF_AN_EXPRESSION: u64 = 1_000;
 
+/// What a name asks of each `import static .. .*`: the class is looked for by its path.
+/// source: a policy value, about what the other steps take: 13,333 such imports over 20,000 calls took 31 s (1 January 2027).
+pub(super) const OF_AN_IMPORT: usize = 8;
+
 thread_local! {
     /// What is left for the file that this thread walks. Out of a walk there is no end: what is computed once for all files
     /// must not depend on the one that asked first.

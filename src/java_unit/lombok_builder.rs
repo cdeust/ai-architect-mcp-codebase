@@ -3,6 +3,7 @@ use super::generated::method;
 use super::lombok::{capitalized, with_parameters, Annotations, Read, MOST_OF_A_CLASS};
 use super::lower::{children, Lower, Place};
 use super::{Method, Mods, Name, TypeId, TypeKind, TypeParam, TypeRef};
+use std::collections::HashSet;
 use tree_sitter::Node;
 
 /// What one annotation asks for.
@@ -129,10 +130,10 @@ fn singular(marks: &Annotations) -> Option<String> {
 }
 
 impl Lower<'_> {
-    /// Marks the methods of that name that the source declares: the code of Lombok calls them.
-    fn mark_written(&mut self, id: TypeId, name: &str) {
+    /// Marks the methods of these names that the source declares: the code of Lombok calls them.
+    fn mark_written(&mut self, id: TypeId, names: &HashSet<Name>) {
         let methods = self.unit.types[id as usize].methods.iter_mut();
-        for it in methods.filter(|it| *it.name == *name && !it.mods.has(Mods::GENERATED)) {
+        for it in methods.filter(|it| !it.mods.has(Mods::GENERATED) && names.contains(&it.name)) {
             it.mods = it.mods.with(Mods::MARKED);
         }
     }
@@ -170,14 +171,15 @@ fn write(lower: &mut Lower, id: TypeId, asked: &Asked) {
     if is_super {
         lower.add_generated(builder, method("self", Vec::new(), own.clone()));
     }
-    for part in &asked.parts {
-        for found in setters(part, &own, prefix) {
-            if copies {
-                // `toBuilder()` gives each value to the new builder.
-                lower.mark_written(builder, &found.name);
-            }
-            lower.add_generated(builder, found);
-        }
+    let parts = asked.parts.iter();
+    let setters: Vec<Method> = parts.flat_map(|it| setters(it, &own, prefix)).collect();
+    if copies {
+        // `toBuilder()` gives each value to the new builder.
+        let names = setters.iter().map(|it| it.name.clone()).collect();
+        lower.mark_written(builder, &names);
+    }
+    for found in setters {
+        lower.add_generated(builder, found);
     }
     let built = if is_super {
         TypeRef::named("C")

@@ -52,6 +52,9 @@ impl Doubts<'_, '_> {
     pub(super) fn inherited(&mut self, class: ClassId) {
         let world = self.world;
         for (above, _) in &world.ancestry(class).all {
+            if !self.asked.insert((*above, "")) {
+                continue;
+            }
             for (index, method) in world.decl(*above).methods.iter().enumerate() {
                 if !method.mods.has(Mods::PRIVATE) {
                     let id = MethodId {
@@ -65,10 +68,10 @@ impl Doubts<'_, '_> {
     }
 
     /// The classes in the signatures that an implementation of `class` has to fill.
-    fn named_in_signatures(&self, class: ClassId, found: &mut Vec<ClassId>) {
+    fn named_in_signatures(&mut self, class: ClassId, found: &mut Vec<ClassId>) {
         for (above, args) in &self.world.ancestry(class).all {
             args.iter().for_each(|it| classes_of(it, found));
-            if !self.world.is_project(*above) {
+            if !self.world.is_project(*above) || !self.asked.insert((*above, "signatures of")) {
                 continue;
             }
             let methods = self.world.decl(*above).methods.iter();
@@ -86,7 +89,14 @@ impl Doubts<'_, '_> {
         let world = self.world;
         let mut found = Vec::new();
         for (above, _) in &world.ancestry(class).all {
-            if !world.is_project(*above) {
+            let is_own = *above == class;
+            let asked = match (by, is_own) {
+                (Use::Declared, true) => "properties of",
+                (Use::Declared, false) => "properties under",
+                (Use::Named, true) => "values of",
+                (Use::Named, false) => "values under",
+            };
+            if !world.is_project(*above) || !self.asked.insert((*above, asked)) {
                 continue;
             }
             let decl = world.decl(*above);
@@ -99,7 +109,6 @@ impl Doubts<'_, '_> {
             }
             let methods = decl.methods.iter().zip(world.signatures(*above));
             for (index, (method, signature)) in methods.enumerate() {
-                let is_own = *above == class;
                 if !serves(decl, method, by) || is_maker(method) && !is_own {
                     continue;
                 }

@@ -315,13 +315,10 @@ class A {{
     let equals = ("A::equals", Doubt::Inserted);
     let hash = ("A::hashCode", Doubt::Inserted);
     let print = ("A::toString", Doubt::Inserted);
-    // The name alone is asked for, so an overload counts as well.
-    assert_eq!(
-        of("record R(A value) { }"),
-        named(&[equals, equals, hash, print])
-    );
+    // `equals(A, A)` is another method of the same name: nothing calls it.
+    assert_eq!(of("record R(A value) { }"), named(&[equals, hash, print]));
     let written = "record R(A value) { public String toString() { return null; } }";
-    assert_eq!(of(written), named(&[equals, equals, hash]));
+    assert_eq!(of(written), named(&[equals, hash]));
     assert_eq!(of("record R(int value) { static A a; }"), []);
     assert_eq!(of("class R { A value; }"), []);
     let of_lombok = of("@lombok.ToString class R { A value; }");

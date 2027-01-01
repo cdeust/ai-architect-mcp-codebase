@@ -384,6 +384,9 @@ impl<'w, 'a> Walk<'w, 'a> {
         }
         let mut on_demand = statics.filter(|it| it.on_demand);
         on_demand.find_map(|it| {
+            if !fuel::spend(fuel::OF_AN_IMPORT) {
+                return Some(Value::unknown());
+            }
             let id = self.world.find_path(&it.path, self.file)?;
             self.static_field(id, name)
         })

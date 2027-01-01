@@ -1,6 +1,7 @@
 //! Method invocations (JLS §15.12).
 use super::admission::{of_outside, Choice};
 use super::exprs::Head;
+use super::fuel;
 use super::functions::Function;
 use super::members::{Asked, Candidates};
 use super::relate::{Fit, Phase};
@@ -161,6 +162,10 @@ impl<'w, 'a> Walk<'w, 'a> {
         for on_demand in [false, true] {
             found.sure = found.outside.is_none();
             for it in statics.clone().filter(|it| it.on_demand == on_demand) {
+                if !fuel::spend(fuel::OF_AN_IMPORT) {
+                    found.all.open = true;
+                    break;
+                }
                 let class = if on_demand {
                     it.path.as_ref()
                 } else {

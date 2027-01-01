@@ -1,7 +1,6 @@
 //! The methods that may have a caller which no call site of the graph shows. An answer about one of them stays a lower
 //! bound, with the reason in words. The causes are those of the language, of Lombok and of the annotations that the
 //! sources write; none is a guess on a name.
-use super::members::Asked;
 use super::names::{At, Locals};
 use super::types::{ClassId, MethodId, Ty};
 use super::walk::{Found, Target};
@@ -16,6 +15,7 @@ pub(super) fn all(world: &World, found: &[Found], around: &Around) -> BTreeMap<S
     let mut doubts = Doubts {
         world,
         all: BTreeMap::new(),
+        asked: HashSet::new(),
     };
     for id in found.iter().flat_map(|it| &it.inserted) {
         doubts.add(*id, Doubt::Inserted);
@@ -60,6 +60,8 @@ fn name_of<'a>(world: &World<'a>, id: MethodId) -> (&'a str, bool) {
 pub(super) struct Doubts<'w, 'a> {
     pub(super) world: &'w World<'a>,
     all: BTreeMap<String, Doubt>,
+    /// What was asked of a class: the methods of a name, or what a caller says of it.
+    pub(super) asked: HashSet<(ClassId, &'static str)>,
 }
 
 impl Doubts<'_, '_> {
@@ -126,26 +128,60 @@ impl Doubts<'_, '_> {
         if decl.kind != TypeKind::Class || !(has_none || constructors.any(is_silent)) {
             return;
         }
-        let asked = Asked::of_itself(CONSTRUCTOR, class);
         let above = self.world.superclass(class);
-        for it in self.world.methods(&above, asked).list {
-            if it.params.is_empty() || it.varargs && it.params.len() == 1 {
-                self.add(it.id, Doubt::Inserted);
+        self.called(&above, (CONSTRUCTOR, 0), Doubt::Inserted);
+    }
+
+    /// Doubts the methods of that name that a value of the type has, for that many arguments. A project may hold thousands
+    /// of them, and of types that inherit them: each class is asked for a name once.
+    fn called(&mut self, on: &Ty, (name, count): (&'static str, usize), doubt: Doubt) {
+        let world = self.world;
+        match on {
+            Ty::Class(class, _) => {
+                let all = &world.ancestry(*class).all;
+                // No class inherits a constructor.
+                let all = &all[..if name == CONSTRUCTOR { 1 } else { all.len() }];
+                for (above, _) in all {
+                    if !self.asked.insert((*above, name)) {
+                        continue;
+                    }
+                    for index in &world.own(*above, name).methods {
+                        let id = MethodId {
+                            class: *above,
+                            index: *index,
+                        };
+                        let (it, most) = (world.method(id), count + 1);
+                        if it.params.len() == count
+                            || it.mods.has(Mods::VARARGS) && it.params.len() == most
+                        {
+                            self.add(id, doubt);
+                        }
+                    }
+                }
             }
+            Ty::Var(var) => {
+                let bounds = world.var_bounds(*var).iter();
+                bounds.for_each(|it| self.called(it, (name, count), doubt));
+            }
+            Ty::All(list) => {
+                list.iter()
+                    .for_each(|it| self.called(it, (name, count), doubt));
+            }
+            Ty::Extends(it) => self.called(it, (name, count), doubt),
+            _ => {}
         }
     }
 
     /// What Lombok writes for `equals`, `hashCode` and `toString` can call the same method of the superclass.
     fn object_methods(&mut self, class: ClassId) {
-        for name in ["equals", "canEqual", "hashCode", "toString"] {
-            let asked = Asked::of_itself(name, class);
-            for it in self
-                .world
-                .methods(&self.world.superclass(class), asked)
-                .list
-            {
-                self.add(it.id, Doubt::Annotated);
-            }
+        let above = self.world.superclass(class);
+        for asked in [
+            ("equals", 1),
+            ("canEqual", 1),
+            ("hashCode", 0),
+            ("toString", 0),
+        ] {
+            self.called(&above, asked, Doubt::Annotated);
         }
     }
 
@@ -161,12 +197,9 @@ impl Doubts<'_, '_> {
                 Some(it) if it.mods.has(Mods::GENERATED) => Doubt::Annotated,
                 _ => continue,
             };
-            let asked = Asked::of_itself(name, class);
             let fields = decl.fields.iter().zip(self.world.field_types(class));
             for (_, ty) in fields.filter(|it| !it.0.mods.has(Mods::STATIC)) {
-                for it in self.world.methods(ty, asked).list {
-                    self.add(it.id, doubt);
-                }
+                self.called(ty, (name, count), doubt);
             }
         }
     }
