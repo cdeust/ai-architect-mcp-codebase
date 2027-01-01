@@ -1,6 +1,6 @@
 //! The modules of a build, and which of them a file sees (JLS §7.3; [`crate::java_unit::BuildFile`]).
 use super::world::File;
-use crate::java_unit::{is_gradle, module_key, of_gradle, of_maven, Artifact, BuildFile};
+use crate::java_unit::{is_gradle, module_key, of_gradle, of_maven, Artifact, BuildFile, Parent};
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -246,7 +246,7 @@ impl<'m, 'b> Index<'m, 'b> {
     /// The oldest release of Java that may compile the sources of a module, when its build says one.
     fn release(&self, module: usize, shared: &[&BuildFile]) -> Option<u8> {
         let own = &self.modules[module].builds;
-        let (mut chain, mut is_of_spring) = (Vec::new(), false);
+        let (mut chain, mut last) = (Vec::new(), Parent::Nothing);
         let mut next = own.iter().find(|it| !it.artifact.name.is_empty()).copied();
         if next.is_none() {
             let directory = self.modules[module].directory;
@@ -261,7 +261,11 @@ impl<'m, 'b> Index<'m, 'b> {
                 return None;
             }
             chain.push(&build.java);
-            is_of_spring = &*build.parent.name == "spring-boot-starter-parent";
+            last = match &*build.parent.name {
+                "" => Parent::Nothing,
+                "spring-boot-starter-parent" => Parent::Spring,
+                _ => Parent::Unread,
+            };
             next = match self.artifact(&build.parent)? {
                 Some((parent, Doubt::None)) => {
                     let mut builds = self.modules[parent as usize].builds.iter();
@@ -271,7 +275,7 @@ impl<'m, 'b> Index<'m, 'b> {
                 None => None,
             };
         }
-        of_maven(&chain, is_of_spring)
+        of_maven(&chain, last)
     }
 
     fn of_maven(&self, own: &[&'b BuildFile]) -> Option<Vec<Edge>> {

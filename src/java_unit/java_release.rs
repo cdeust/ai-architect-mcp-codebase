@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 pub(crate) struct JavaRelease {
     /// For every source of the module.
     pub(crate) asked: Vec<Name>,
+    /// One of these is what the plugin of Maven calls `release`.
+    pub(crate) has_release: bool,
     /// For some of them, or under a condition: these only lower the answer.
     pub(crate) in_part: Vec<Name>,
     /// For the modules below this one, when that is another list: Gradle has `subprojects { .. }`.
@@ -46,10 +48,19 @@ fn number(text: &str) -> Option<u8> {
     Some(if found < FIRST { BEFORE } else { found })
 }
 
+/// What the last `pom.xml` of a chain inherits from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Parent {
+    Nothing,
+    /// The one of Spring Boot, which gives `java.version` to the compiler as its `release`.
+    Spring,
+    /// One that is not in the repository. It may ask for a `release`, which counts before every `source` and `target`.
+    Unread,
+}
+
 /// The oldest release that the sources of a module of Maven may see. `chain`: what its build file says, then those that it
-/// inherits from, the nearest first. `is_of_spring`: the last of them inherits from the one of Spring Boot, which gives
-/// `java.version` to the compiler. None when it does not say.
-pub(crate) fn of_maven(chain: &[&JavaRelease], is_of_spring: bool) -> Option<u8> {
+/// inherits from, the nearest first. None when they do not say.
+pub(crate) fn of_maven(chain: &[&JavaRelease], parent: Parent) -> Option<u8> {
     let mut asked: Vec<u8> = Vec::new();
     for it in chain {
         if it.is_open {
@@ -59,13 +70,17 @@ pub(crate) fn of_maven(chain: &[&JavaRelease], is_of_spring: bool) -> Option<u8>
             asked.push(value(chain, it, 0)?);
         }
     }
-    let spring = is_of_spring.then_some("java.version");
+    let spring = (parent == Parent::Spring).then_some("java.version");
     for name in READ.into_iter().chain(spring) {
         if let Some(text) = property(chain, name) {
             asked.push(value(chain, text, 0)?);
         }
     }
-    let least = asked.iter().min().copied()?;
+    let mut decides = [READ[0]].into_iter().chain(spring);
+    let is_told = chain.iter().any(|it| it.has_release)
+        || decides.any(|it| property(chain, it).is_some())
+        || parent == Parent::Nothing;
+    let least = asked.iter().min().copied().filter(|_| is_told)?;
     let of_tests = READ_BY_TESTS.iter().filter_map(|it| property(chain, it));
     let in_part = chain
         .iter()
@@ -160,6 +175,7 @@ impl JavaRelease {
             if is_of_profile {
                 self.in_part.extend(asked);
             } else {
+                self.has_release |= elements(&always).any(|it| it.0 == "release");
                 self.asked.extend(asked);
             }
             self.in_part.extend(written(&always, of_tests));
@@ -332,7 +348,7 @@ mod tests {
     use super::*;
 
     fn maven(pom: &str) -> Option<u8> {
-        of_maven(&[&read_maven(pom)], false)
+        of_maven(&[&read_maven(pom)], Parent::Nothing)
     }
 
     fn compiler(settings: &str) -> String {
@@ -382,11 +398,31 @@ mod tests {
         let parent = "<properties><jdk>11</jdk><maven.compiler.release>${jdk}</maven.compiler.release></properties>";
         let own = "<properties><jdk>17</jdk></properties>";
         let (parent, own) = (read_maven(parent), read_maven(own));
-        assert_eq!(of_maven(&[&parent], false), Some(11));
-        assert_eq!(of_maven(&[&own, &parent], false), Some(17));
+        assert_eq!(of_maven(&[&parent], Parent::Nothing), Some(11));
+        assert_eq!(of_maven(&[&own, &parent], Parent::Nothing), Some(17));
         let boot = read_maven("<properties><java.version>21</java.version></properties>");
-        assert_eq!(of_maven(&[&boot], true), Some(21));
-        assert_eq!(of_maven(&[&boot], false), None);
+        assert_eq!(of_maven(&[&boot], Parent::Spring), Some(21));
+        assert_eq!(of_maven(&[&boot], Parent::Unread), None);
+    }
+
+    /// Maven 3 with `spring-boot-starter-parent` 3: `release` is 17 there when no one writes `java.version`, and `javac`
+    /// reads no `source` beside a `release`.
+    #[test]
+    fn a_parent_that_is_not_read_may_ask_for_an_older_release() {
+        let source = read_maven(
+            "<properties><maven.compiler.source>21</maven.compiler.source></properties>",
+        );
+        assert_eq!(of_maven(&[&source], Parent::Nothing), Some(21));
+        assert_eq!(of_maven(&[&source], Parent::Spring), None);
+        assert_eq!(of_maven(&[&source], Parent::Unread), None);
+        let release = read_maven(
+            "<properties><maven.compiler.release>21</maven.compiler.release></properties>",
+        );
+        assert_eq!(of_maven(&[&release], Parent::Unread), Some(21));
+        let plugin = read_maven(&compiler(
+            "<configuration><release>21</release></configuration>",
+        ));
+        assert_eq!(of_maven(&[&plugin], Parent::Unread), Some(21));
     }
 
     fn gradle(text: &str) -> Option<u8> {

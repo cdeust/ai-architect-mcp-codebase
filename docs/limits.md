@@ -182,7 +182,10 @@ modules of the repository a module asks for, and the release of Java that it is
 compiled for. Where a younger member of the API would win over an older one or
 over a method of the project, the call is likely at most, unless the build file
 says a release that has it: so it is when the release is computed, set by a
-parent that is not in the repository, or missing, and for Android. What a class
+parent that is not in the repository, or missing, and for Android. Under such a
+parent a `source` says nothing, for the `release` of the parent would count
+before it. A plugin of Gradle that is no script of the repository is not read,
+and a JDK after 21 may lack what this table has. What a class
 of the API got in Java 7 or 8 counts as older, except the methods with a body of
 an interface, and what came after 21 is not known.
 

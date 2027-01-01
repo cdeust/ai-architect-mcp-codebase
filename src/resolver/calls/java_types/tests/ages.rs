@@ -1,5 +1,5 @@
-//! What a call means under the release of Java that compiles the project. Each answer was compared on 1 January 2027 with
-//! the bytecode of `javac` 21 `--release` 8, 11, 17 and 21, for the releases that accept the source.
+//! What a call means under the release of Java that compiles the project. Each answer that is certain was compared on
+//! 1 January 2027 with the bytecode of `javac` 21 under `--release` 8, 11, 17, 20 and 21, where it accepts the source.
 use super::*;
 
 const TEXT: &str = "package p; import java.nio.*; class Text {
@@ -125,4 +125,45 @@ fn a_younger_member_without_an_older_rival_is_certain() {
     check_first(of, &[(None, "Text.take:2"), (Some(8), "Text.take:2")]);
     let slice = "package p; import java.nio.*; class A { void t(ByteBuffer it) { Text.view(it.slice()); } }";
     check_first(slice, &[(None, "Text.view:5"), (Some(8), "Text.view:5")]);
+}
+
+/// Three modules, each with its own release, in one graph: the walk of one leaves nothing to the next.
+#[test]
+fn each_module_has_the_api_of_its_own_release() {
+    let source = "package p; import java.util.*; class Text {
+  static void take(Integer it) {}
+  static void take(Object it) {}
+  void t(Bag it) { take(it.getFirst()); } }
+class Bag extends ArrayList<String> {
+  Integer getFirst(Object... all) { return 1; } }";
+    let check = |builds: &[(&str, &str)], expected: [&str; 3]| {
+        let sources = ["a", "b", "c"].map(|it| (format!("{it}/src/main/java/p/Text.java"), source));
+        let sources = sources.iter().map(|it| (it.0.as_str(), it.1));
+        let all: Vec<_> = builds.iter().copied().chain(sources).collect();
+        let found = bound(&all);
+        let found = found.iter().filter_map(|it| it.split_once("take -> "));
+        assert_eq!(found.map(|it| it.1).collect::<Vec<_>>(), expected);
+    };
+    let (old, young) = ("Text.take:3?", "Text.take:3");
+    let pom = |name: &str, settings: &str| {
+        format!("<project><parent><artifactId>root</artifactId></parent><artifactId>{name}</artifactId><properties>{settings}</properties></project>")
+    };
+    let root = "<project><artifactId>root</artifactId><properties><jdk>21</jdk><maven.compiler.source>${jdk}</maven.compiler.source></properties></project>";
+    let (a, b, c) = (pom("a", ""), pom("b", "<jdk>17</jdk>"), pom("c", ""));
+    let maven = [
+        ("pom.xml", root),
+        ("a/pom.xml", &*a),
+        ("b/pom.xml", &*b),
+        ("c/pom.xml", &*c),
+    ];
+    check(&maven, [young, old, young]);
+    // Without the parent, no one knows what it asks for.
+    check(&maven[1..], [old, old, old]);
+    let gradle = [
+        ("build.gradle", "subprojects { sourceCompatibility = 21 }"),
+        ("a/build.gradle", ""),
+        ("b/build.gradle", "compileJava { options.release = 17 }"),
+        ("c/build.gradle", ""),
+    ];
+    check(&gradle, [young, old, young]);
 }
