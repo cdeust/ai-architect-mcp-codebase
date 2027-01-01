@@ -5,7 +5,7 @@ use super::members::Candidates;
 use super::relate::{sure, Fit, Phase, Relation};
 use super::select::{passes, Arg, Written};
 use super::types::Ty;
-use super::walk::Walk;
+use super::walk::{Mixed, Walk};
 
 impl Walk<'_, '_> {
     /// The program compiles: a call with one candidate left means it, whatever this resolver could not read.
@@ -58,14 +58,20 @@ impl Walk<'_, '_> {
 
     /// Whether `it` is applicable whenever `rival` is: wherever an argument leaves a doubt, the parameter of `rival` is a
     /// subtype of its own, or each one is, whatever the arguments say of the type parameters: what those of `rival` stand
-    /// for suits `it` then. The program compiles, so that one of the two is.
+    /// for suits `it` then. The program compiles, so that one of the two is. A bound that names a variable is a question of
+    /// its own, and a lambda in a conditional suits no supertype of its function that is none.
     fn is_implied(
         &self,
         (all, args, written): (&Candidates, &[Arg], &Written),
         (it, phase): (usize, Phase),
         (rival, at): (usize, Phase),
     ) -> bool {
+        let may_be_a_lambda =
+            |it: &Arg| matches!(it, Arg::Value(it) if it.mixed == Mixed::Yes && !it.is_read());
         let mut open = self.open(&all.list[it], written);
+        if open.relation.is_tied() || args.iter().any(may_be_a_lambda) {
+            return false;
+        }
         let rival = self.closed_params(&all.list[rival]);
         let by_argument = args.iter().enumerate().all(|(i, arg)| {
             let param = open.param(i, phase);

@@ -14,9 +14,15 @@ pub(super) enum Head {
     Package(String),
 }
 
-/// The value of an expression that takes the type of its target (JLS §15.27.3, §15.13.2).
+/// The value of an expression that takes the type of its target (JLS §15.27.3, §15.13.2). Not every type is one: `Object`
+/// takes no lambda.
 fn target(want: Option<&Ty>) -> Value {
-    want.map_or_else(Value::unknown, |it| Value::of(it.clone()))
+    let unread = || Value {
+        sure: false,
+        mixed: Mixed::Yes,
+        ..Value::unknown()
+    };
+    want.map_or_else(unread, |it| Value::of(it.clone()))
 }
 
 impl<'a> Walk<'_, 'a> {

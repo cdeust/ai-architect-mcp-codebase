@@ -276,6 +276,12 @@ impl Relation<'_, '_> {
         (0..self.vars.len() as u32).all(|it| self.is_settled_var(it))
     }
 
+    /// Whether the declared bound of a variable names one (`T extends Comparable<T>`).
+    pub(super) fn is_tied(&self) -> bool {
+        let mut declared = self.vars.iter().flat_map(|it| &it.declared);
+        declared.any(Ty::has_infer)
+    }
+
     /// Whether `ty` names a variable that stands for the least upper bound of several types: each of these has to fit the
     /// parameter that takes the value (JLS §18.5.2.1).
     pub(super) fn is_joined(&self, ty: &Ty) -> bool {

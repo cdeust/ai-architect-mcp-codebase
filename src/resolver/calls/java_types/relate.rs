@@ -38,6 +38,8 @@ pub(super) struct Relation<'w, 'a> {
     /// The type arguments of a generic call are fixed by its target (JLS §15.12.2.6): a difference in them refutes
     /// nothing.
     pub(super) is_poly: bool,
+    /// The question is on subtypes alone: a raw type is none of a parameterized one (JLS §4.10.2), and converts to it.
+    pub(super) is_strict: bool,
     depth: u8,
 }
 
@@ -47,6 +49,7 @@ impl<'w, 'a> Relation<'w, 'a> {
             world,
             vars: Vec::new(),
             is_poly: false,
+            is_strict: false,
             depth: 0,
         }
     }
@@ -197,9 +200,12 @@ impl<'w, 'a> Relation<'w, 'a> {
                     };
                 };
                 let raw = args.is_empty() && !world.decl(id).params.is_empty();
-                // Unchecked conversion (JLS §5.1.9).
-                if raw || wanted.is_empty() || with.is_empty() {
+                if wanted.is_empty() {
                     return Fit::Yes;
+                }
+                // Unchecked conversion (JLS §5.1.9).
+                if raw || with.is_empty() {
+                    return sure(!self.is_strict);
                 }
                 let with: Vec<Ty> = with.iter().map(|it| it.with_args(id, args)).collect();
                 self.contained_args(&with, wanted)

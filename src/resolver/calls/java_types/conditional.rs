@@ -80,9 +80,10 @@ impl<'a> Walk<'_, 'a> {
             Some(_) => Mixed::Yes,
             None => each.max().unwrap_or(Mixed::No),
         };
-        // A raw type converts to one that another of the values does not fit (JLS §5.1.9).
+        // A raw type converts to one that another of the values does not fit (JLS §5.1.9), and so does one left open.
         let is_raw = matches!(&ty, Ty::Class(id, args) if self.world.is_raw(*id, args));
-        let is_known = is_known && !(is_raw && mixed != Mixed::No);
+        let is_loose = is_raw || ty.any(&|it| *it == Ty::Free);
+        let is_known = is_known && !(is_loose && mixed != Mixed::No);
         Some(Value {
             sure: is_known && values.iter().all(|it| it.0.sure),
             poly: values.iter().any(|it| it.0.poly),

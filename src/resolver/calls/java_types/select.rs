@@ -396,7 +396,10 @@ pub(super) fn passes(relation: &mut Relation, a: &Ty, b: &Ty) -> Fit {
     if a == b {
         return Fit::Yes;
     }
-    relation.converts(a, b, Phase::Strict)
+    relation.is_strict = true;
+    let fit = relation.converts(a, b, Phase::Strict);
+    relation.is_strict = false;
+    fit
 }
 
 /// Whether no method can be more specific than `it` for these arguments: each has exactly the type of its parameter.

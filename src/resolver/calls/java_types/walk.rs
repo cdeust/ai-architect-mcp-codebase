@@ -397,6 +397,7 @@ impl<'w, 'a> Walk<'w, 'a> {
             };
             let ty = if ty == Ty::Free { Ty::Unknown } else { ty };
             let value = Value::of(self.world.opened(ty)).doubted(sure);
+            let value = self.standalone(value);
             self.env.push(Slot::Var(name, value));
         }
         let want = function.map(|it| it.result.clone());
