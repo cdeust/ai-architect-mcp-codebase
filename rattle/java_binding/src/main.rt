@@ -1,0 +1,121 @@
+//! Whether a compiler binds a Java call to the declaration that the resolver found and to no other, or whether that
+//! declaration is only likely, decided for every combination of what the resolver knows of the call.
+//!
+//! `admission` is proved to be `specs.admission`. `proofs/Properties.antt` says what it amounts to: a call is certain
+//! exactly when nothing that could give it another meaning is unread, unverified or left out.
+//! `main` is proved to write `specs.table` and nothing else. `src/decisions/java_binding.tsv` is that output, and the
+//! server reads each decision from there.
+//! What the proof doesn't cover: that the resolver reads each of these facts as the Java Language Specification has it.
+
+#![targets("x86_64-linux")]
+
+use decision_table::{Decision, print, push_table};
+
+/// What the graph says of a call and of what it is bound to.
+#[derive(Clone, Copy)]
+pub enum Admission {
+    /// The compiler can make no other choice.
+    Certain,
+    /// The call may mean something else.
+    Likely,
+}
+
+/// What the resolver knows of one call, and of the declaration that it found.
+#[derive(Clone, Copy)]
+pub struct Binding {
+    /// The parser left out nothing of the source around the call.
+    source_whole: bool,
+    /// The type that the call is made on was read, or the class whose body it is in.
+    receiver_known: bool,
+    /// Every declaration that the call may mean, read or not, is of no source of the project.
+    elsewhere: bool,
+    /// No declaration that was not read could be chosen.
+    candidates_whole: bool,
+    /// The declaration is accessible from the call, and nothing hides it.
+    visible: bool,
+    /// The arguments fit its parameters, or do whenever they fit those of another one: the source compiles.
+    applicable: bool,
+    /// No other declaration that the arguments may fit is as specific.
+    most_specific: bool,
+    /// The project holds no other copy of its class that the call may mean.
+    only_copy: bool,
+}
+
+#[total]
+pub fn admission(it: Binding) -> Admission
+    ensures { result ≡ specs.admission it }
+{
+    if it.source_whole && it.receiver_known
+        && (it.elsewhere
+            || it.candidates_whole && it.visible && it.applicable && it.most_specific && it.only_copy)
+    {
+        Admission::Certain
+    } else {
+        Admission::Likely
+    }
+}
+
+#[total]
+fn admission_name(it: Admission) -> &'static str
+    ensures { result.now ≡ specs.admission_name it }
+{
+    match it {
+        Admission::Certain => "certain",
+        Admission::Likely => "likely",
+    }
+}
+
+struct BindingTable;
+
+impl Decision for BindingTable {
+    ghost name = { specs.admission_section.name };
+    ghost title = { specs.admission_section.title };
+    ghost columns = { 8 };
+    ghost answer = { specs.admission_answer };
+
+    #[total]
+    fn name() -> &'static str {
+        ""
+    }
+
+    #[total]
+    fn title() -> &'static str {
+        "source_whole\treceiver_known\telsewhere\tcandidates_whole\tvisible\tapplicable\tmost_specific\tonly_copy\tadmission"
+    }
+
+    #[total]
+    fn columns() -> usize {
+        8
+    }
+
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        admission_name(admission(Binding {
+            source_whole: cells[0],
+            receiver_known: cells[1],
+            elsewhere: cells[2],
+            candidates_whole: cells[3],
+            visible: cells[4],
+            applicable: cells[5],
+            most_specific: cells[6],
+            only_copy: cells[7],
+        }))
+    }
+}
+
+#[total]
+fn table() -> Vec<u8>
+    ensures { result ≡ specs.table }
+{
+    let mut text = Vec::new();
+    push_table::<BindingTable>(&mut text);
+    text
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own (specs.Printing specs.table) io.log }
+    ensures io { specs.Exits specs.table result (specs.all_calls io.log) }
+{
+    print(&table())
+}

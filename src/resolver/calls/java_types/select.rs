@@ -1,4 +1,5 @@
 //! The choice of one method among those of a name (JLS §15.12.2).
+use super::admission::Choice;
 use super::functions::Function;
 use super::members::{Candidate, Candidates};
 use super::relate::{is_wildcard, sure, Fit, Phase, Relation, PHASES};
@@ -17,13 +18,6 @@ pub(super) enum Arg<'a> {
         types: Option<Vec<Ty>>,
     },
     Ref(super::refs::RefShape),
-}
-
-/// A choice, and whether a compiler can make no other.
-pub(super) struct Choice {
-    pub(super) index: usize,
-    pub(super) phase: Phase,
-    pub(super) sure: bool,
 }
 
 /// What a call writes beside its arguments.
@@ -150,12 +144,12 @@ impl<'w, 'a> Walk<'w, 'a> {
             Arg::Lambda { gives, .. } => gives.as_ref().is_some_and(|it| !it.sure),
             Arg::Ref(_) => false,
         };
-        if found.sure || !args.iter().any(is_doubted) {
+        if found.is_sure() || !args.iter().any(is_doubted) {
             return Some(found);
         }
         // Nothing is proved: the likely types decide.
         let likely = self.chosen(all, args, (written, true));
-        Some(likely.map_or(found, |it| Choice { sure: false, ..it }))
+        Some(likely.unwrap_or(found).likely())
     }
 
     fn chosen(
@@ -181,7 +175,7 @@ impl<'w, 'a> Walk<'w, 'a> {
                 if phase == Phase::Variable && earlier {
                     // A fixed number of parameters that is that of the arguments is seldom a coincidence.
                     let likely = self.most_likely(all, &maybe, (args, written));
-                    return likely.map(|it| Choice { sure: false, ..it });
+                    return likely.map(Choice::likely);
                 }
                 return self.best(all, &fits, (args, phase, &maybe));
             }
@@ -202,8 +196,13 @@ impl<'w, 'a> Walk<'w, 'a> {
             |other: usize| other == index || self.is_more_specific(at, index, other) == Fit::Yes;
         let alone =
             maybe.iter().all(|it| it.1 == phase && beats(it.0)) && fits.iter().all(|it| beats(*it));
-        let sure = alone && (!all.open || is_exact(&all.list[index], args));
-        Some(Choice { index, phase, sure })
+        Some(Choice {
+            index,
+            phase,
+            whole: !all.open || is_exact(&all.list[index], args),
+            applies: true,
+            alone,
+        })
     }
 
     fn fits(

@@ -4,6 +4,7 @@ use super::members::Asked;
 use super::names::{At, Locals};
 use super::types::{ClassId, MethodId, Ty};
 use super::world::World;
+use crate::decisions::java_binding::Binding;
 use crate::java_unit::{ExprId, Lambda, LambdaBody, Mods, Unit};
 use std::collections::HashMap;
 
@@ -56,8 +57,8 @@ pub(super) struct Bound {
     pub(super) site: u32,
     pub(super) file: u32,
     pub(super) target: Target,
-    /// The declaration that a compiler binds the site to, and no other: every candidate was read.
-    pub(super) sure: bool,
+    /// What is known of the choice: whether it is certain is read from there.
+    pub(super) facts: Binding,
 }
 
 /// What the walk of one file finds.
@@ -247,7 +248,7 @@ impl<'w, 'a> Walk<'w, 'a> {
         }
     }
 
-    pub(super) fn bind(&mut self, site: Option<u32>, target: Target, sure: bool) {
+    pub(super) fn bind(&mut self, site: Option<u32>, target: Target, facts: Binding) {
         let Some(site) = site.filter(|_| self.quiet == 0) else {
             return;
         };
@@ -255,7 +256,10 @@ impl<'w, 'a> Walk<'w, 'a> {
             site,
             file: self.file,
             target,
-            sure: sure && !self.broken,
+            facts: Binding {
+                source_whole: facts.source_whole && !self.broken,
+                ..facts
+            },
         });
     }
 

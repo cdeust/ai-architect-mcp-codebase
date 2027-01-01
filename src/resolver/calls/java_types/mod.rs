@@ -12,6 +12,7 @@ use super::*;
 use crate::ambiguity_policy::{confidence_for, Evidence};
 
 mod access;
+mod admission;
 mod ancestry;
 mod calls;
 mod conditional;
@@ -219,29 +220,32 @@ fn static_types(certain: bool) -> Evidence {
 
 fn answer(world: &World, it: Bound) -> Answer {
     let mut made = None;
-    let (node, class) = match it.target {
+    let node = match it.target {
         Target::Method(id) => {
             let method = world.method(id);
             // A constructor without source stands for its class, as the default one does.
             let is_new = method.name.as_ref() == crate::java_unit::CONSTRUCTOR;
             match &method.node {
-                None if is_new => (&world.decl(id.class).node, id.class),
+                None if is_new => &world.decl(id.class).node,
                 None if method.mods.has(Mods::GENERATED) => return Answer::Generated,
                 it => {
                     let class = world.decl(id.class).node.as_ref().filter(|_| is_new);
                     made = class.map(|it| it.to_string());
-                    (it, id.class)
+                    it
                 }
             }
         }
-        Target::Class(id) => (&world.decl(id).node, id),
-        Target::Outside => return Answer::Outside { proved: it.sure },
+        Target::Class(id) => &world.decl(id).node,
+        Target::Outside => {
+            let proved = it.is_certain(world);
+            return Answer::Outside { proved };
+        }
         Target::Unknown => return Answer::Unknown,
     };
     match node {
         Some(id) => Answer::Node {
             id: id.to_string(),
-            certain: it.sure && world.is_the_one(class, it.file),
+            certain: it.is_certain(world),
             made,
         },
         // A member of an anonymous class, which the graph does not name.

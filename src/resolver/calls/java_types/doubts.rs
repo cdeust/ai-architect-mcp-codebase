@@ -40,19 +40,11 @@ fn guessed_names<'a>(world: &World<'a>, found: &[Found]) -> HashMap<(&'a str, bo
             Target::Class(id) => (&*world.decl(id).name, true),
             _ => continue,
         };
-        if !it.sure || !world.is_the_one(class_of(it.target), it.file) {
+        if !it.is_certain(world) {
             *names.entry(key).or_default() += 1;
         }
     }
     names
-}
-
-fn class_of(target: Target) -> ClassId {
-    match target {
-        Target::Method(id) => id.class,
-        Target::Class(id) => id,
-        Target::Outside | Target::Unknown => ClassId(0),
-    }
 }
 
 /// The name that a call writes: that of the class for a constructor.

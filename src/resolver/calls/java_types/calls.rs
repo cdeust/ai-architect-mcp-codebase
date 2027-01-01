@@ -1,11 +1,13 @@
 //! Method invocations (JLS §15.12).
+use super::admission::{of_outside, Choice};
 use super::exprs::Head;
 use super::functions::Function;
 use super::members::{Asked, Candidates};
 use super::relate::{Fit, Phase};
-use super::select::{Choice, Opened, Written};
+use super::select::{Opened, Written};
 use super::types::{MethodId, Ty};
 use super::walk::{Slot, Target, Value, Walk};
+use crate::decisions::java_binding::Binding;
 use crate::java_unit::{Call, Expr, ExprId, Mods, CONSTRUCTOR};
 
 /// Where a call looks for its method.
@@ -203,14 +205,14 @@ impl<'w, 'a> Walk<'w, 'a> {
             } else {
                 Target::Unknown
             };
-            self.bind(site, target, away && on.sure);
+            self.bind(site, target, of_outside(on.sure, away));
             return Value::unknown();
         };
         let one = &on.all.list[choice.index];
         let is_self = one.id.class == self.class && Some(one.id.index) == self.method;
         let is_endless = is_self && self.always_runs(site, one.id);
-        let is_bettered = on.all.open && !choice.sure && self.takes_anything(one, passed.args);
-        if is_bettered || is_endless && !(on.sure && choice.sure) {
+        let is_bettered = on.all.open && !choice.is_sure() && self.takes_anything(one, passed.args);
+        if is_bettered || is_endless && !(on.sure && choice.is_sure()) {
             // The call means what no source shows: no program is written to call itself for ever, and a method of the unread
             // supertype that names the type of the library is more specific (JLS §15.12.2.5).
             self.read_all(passed.args);
@@ -219,17 +221,20 @@ impl<'w, 'a> Walk<'w, 'a> {
             } else {
                 Target::Unknown
             };
-            self.bind(site, target, false);
+            self.bind(site, target, of_outside(on.sure, false));
             return Value::of(self.world.near(std::slice::from_ref(&on.on))).doubted(false);
         }
         let mut open = self.open(one, &passed.written);
-        let chosen = (choice.phase, on.sure && choice.sure);
+        let chosen = (choice.phase, on.sure && choice.is_sure());
         let (fit, all_sure) = self.pass(&mut open, passed, chosen);
         // JLS §15.12.3: a type has no instance method to call. This source does not compile as it is.
         let is_static = self.world.method(one.id).mods.has(Mods::STATIC);
         let compiles = fit != Fit::No && (!on.is_type || is_static);
-        let sure = on.sure && choice.sure && compiles && !one.may_be_hidden;
-        self.bind(site, self.target(one.id), sure || away && on.sure);
+        let applies = choice.applies && compiles;
+        let facts = Choice { applies, ..choice }.of(one, on.sure);
+        let sure = facts.is_certain();
+        let elsewhere = away;
+        self.bind(site, self.target(one.id), Binding { elsewhere, ..facts });
         let poly = open.result.has_infer();
         let ty = if passed.want.is_some() {
             open.relation.applied(&open.result)
@@ -269,7 +274,9 @@ impl<'w, 'a> Walk<'w, 'a> {
                 return Some(Choice {
                     index,
                     phase,
-                    sure: true,
+                    whole: true,
+                    applies: true,
+                    alone: true,
                 });
             }
         }

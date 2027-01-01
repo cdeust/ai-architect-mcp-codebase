@@ -56,7 +56,7 @@ ai-architect-mcp-codebase/
 │   ├── graph_store/                ← opens the database, writes the graph into it and reads it back
 │   ├── graph_freshness.rs          ← says when the files are newer than the graph
 │   ├── graph_cache.rs · artifact.rs · write_diagnostics.rs
-│   ├── decisions/                  ← 18 tables of rules, read by the modules that decide
+│   ├── decisions/                  ← 19 tables of rules, read by the modules that decide
 │   ├── runtime_policy.rs           ← refuses to write inside the repository when it is told to only read it
 │   ├── response_budget/            ← gives a long answer page by page, and says that more follows
 │   └── token_surface.rs · atomic_file.rs · input_document.rs
@@ -138,7 +138,7 @@ ai-architect-mcp-codebase/
 | `codebase_brief` | the short brief that a planning tool reads |  | `git_provenance`, `graph_store`, `indexer`, `language_provider`, `prd_input`, `search`, `wiki` |
 | `wiki` | the pages of a wiki, one for each part of the code |  | `graph_store`, `indexer`, `language_provider`, `decisions` |
 | **5 Links** | Join the names. A call names a function. These modules find which one it is, and draw no link when they cannot tell. | | |
-| `resolver` | links each call, import and type to its definition |  | `ambiguity_policy`, `call_evidence`, `graph_store`, `indexer`, `language_provider`, `macro_expansion`, `parser`, `resolver_layers`, `stdlib_index`, `java_unit` |
+| `resolver` | links each call, import and type to its definition |  | `ambiguity_policy`, `call_evidence`, `graph_store`, `indexer`, `language_provider`, `macro_expansion`, `parser`, `resolver_layers`, `stdlib_index`, `decisions`, `java_unit` |
 | `ambiguity_policy` | says which candidate wins, and when none does |  | `graph_store` |
 | `lsp_resolver` | asks a language server about what is left, only when you want it |  | `graph_store`, `indexer`, `language_provider`, `lsp_client`, `macro_expansion`, `resolver`, `decisions` |
 | `lsp_client` | starts a language server and talks to it |  | `decisions` |
@@ -148,7 +148,7 @@ ai-architect-mcp-codebase/
 | **6 Reading** | Read the files. One module walks the folders, another reads the text of each file as the code it is. | | |
 | `indexer` | walks the repository and stores what the parser finds |  | `artifact`, `atomic_file`, `graph_store`, `language_provider`, `parser`, `resolver`, `decisions`, `java_unit` |
 | `parser` | finds the functions, types, calls and imports of a file, one rule book per language |  | `graph_store`, `macro_expansion`, `java_unit` |
-| `java_unit` | keeps of a Java file what a compiler reads to bind its calls |  |  |
+| `java_unit` | keeps of a Java file what a compiler reads to bind its calls |  | `parser` |
 | `language_provider` | how each language names its modules and its entry points |  |  |
 | `macro_expansion` | the calls that a known macro stands for |  |  |
 | `compiler_http` | reads the web routes that a compiler has listed |  | `graph_store`, `indexer` |
@@ -160,7 +160,7 @@ ai-architect-mcp-codebase/
 | `artifact` | a compressed copy of the graph that a team can share |  | `atomic_file`, `git_provenance`, `graph_store`, `indexer`, `runtime_policy` |
 | `write_diagnostics` | says which file could not be written, as when the disk is full |  | `runtime_policy` |
 | **8 Rules** | Look the answer up. Each rule is a line of a table, and a program that is proved prints the table. | | |
-| `decisions` | 18 tables of rules, read by the modules that decide |  | `simplification` |
+| `decisions` | 19 tables of rules, read by the modules that decide |  | `simplification` |
 | **9 Shared** | Keep every module within bounds. Limits that hold for the whole program, whatever the tool. | | |
 | `runtime_policy` | refuses to write inside the repository when it is told to only read it |  |  |
 | `response_budget` | gives a long answer page by page, and says that more follows |  | `decisions` |
@@ -203,7 +203,7 @@ ai-architect-mcp-codebase/
 | opens the database, writes the graph into it and reads it back | [`GraphStore`](../src/graph_store/mod.rs) | [`test_full_pipeline_on_fixture`](../tests/stage3a_integration.rs) |
 | says when the files are newer than the graph | [`check`](../src/graph_freshness.rs) | [`stale_when_a_manifested_file_changes_on_disk`](../src/graph_freshness_tests.rs) |
 | Each rule is a line of a table, and a program that is proved prints the table. | [`compare_tables()`](../scripts/ci_rattle.sh) | [`test_proved_programs_that_print_their_tables_pass`](../scripts/tests/test_ci_rattle.py) |
-| 18 tables of rules, read by the modules that decide | [`mod security_gates`](../src/decisions/mod.rs) · [`read_fact`](../scripts/diagram_sources.py) | [`every_row_of_every_table_is_read`](../src/decisions/tests.rs) · [`test_the_number_of_tables_is_that_of_the_folder`](../scripts/tests/test_diagram_views.py) |
+| 19 tables of rules, read by the modules that decide | [`mod security_gates`](../src/decisions/mod.rs) · [`read_fact`](../scripts/diagram_sources.py) | [`every_row_of_every_table_is_read`](../src/decisions/tests.rs) · [`test_the_number_of_tables_is_that_of_the_folder`](../scripts/tests/test_diagram_views.py) |
 | Limits that hold for the whole program, whatever the tool. | [`check_output_outside_repo`](../src/runtime_policy.rs) · [`next_offset`](../src/response_budget.rs) | [`read_only_repo_blocks_output_inside_repo_without_state_dir`](../src/runtime_policy.rs) · [`paging_reconstructs_full_list_no_dupes_no_gaps`](../src/response_budget.rs) |
 | refuses to write inside the repository when it is told to only read it | [`check_output_outside_repo`](../src/runtime_policy.rs) | [`read_only_repo_blocks_output_inside_repo_without_state_dir`](../src/runtime_policy.rs) |
 | gives a long answer page by page, and says that more follows | [`next_offset`](../src/response_budget.rs) | [`paging_reconstructs_full_list_no_dupes_no_gaps`](../src/response_budget.rs) · [`over_budget_truncates_and_flags`](../src/response_budget.rs) |

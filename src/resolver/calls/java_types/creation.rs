@@ -1,5 +1,6 @@
 //! Instance creations, and the calls between constructors (JLS §15.9, §8.8.7).
 use super::access::Through;
+use super::admission::{of_default_constructor, of_outside};
 use super::calls::{Passed, Receiver};
 use super::members::Asked;
 use super::select::Written;
@@ -31,7 +32,8 @@ impl<'a> Walk<'_, 'a> {
         is_open: bool,
     ) -> Value {
         self.read_all(&call.args);
-        self.bind(call.site, self.class_target(class), !is_open);
+        let facts = of_default_constructor(!is_open);
+        self.bind(call.site, self.class_target(class), facts);
         Value::unknown()
     }
 
@@ -79,7 +81,7 @@ impl<'a> Walk<'_, 'a> {
         let Ty::Class(id, args) = ty else {
             self.read_all(&new.args);
             let (target, proved) = self.outside(ty);
-            self.bind(new.site, target, proved);
+            self.bind(new.site, target, of_outside(true, proved));
             // `new Page<>(..)` takes its arguments from its target.
             let same =
                 |want: &&Ty| matches!((want, ty), (Ty::Outside(a, _), Ty::Outside(b, _)) if a == b);
@@ -101,7 +103,8 @@ impl<'a> Walk<'_, 'a> {
         if receiver.all.list.is_empty() {
             self.read_all(&new.args);
             // The default constructor: what the site names is the class.
-            self.bind(new.site, self.class_target(*id), !receiver.all.open);
+            let facts = of_default_constructor(!receiver.all.open);
+            self.bind(new.site, self.class_target(*id), facts);
             if !new.diamond {
                 return Value::of(ty.clone());
             }

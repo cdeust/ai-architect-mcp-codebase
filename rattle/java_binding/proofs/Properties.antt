@@ -1,0 +1,53 @@
+-- What the decision guarantees. The build fails if an edit of `specs.admission` breaks one of these.
+
+from Rattle.java_binding.specs use admission
+from Rattle.java_binding.types use Binding, Certain, Likely
+from std.Bool use false, true
+from std.Path use ◌≡◌
+
+-- A call is bound for certain to a declaration of the project only when nothing is missing of what a compiler reads.
+pub certain_only_when_all_is_known : (it : Binding)
+    → it.elsewhere ≡ false
+    → admission it ≡ Certain
+    → (it.source_whole ≡ true) × (it.receiver_known ≡ true) × (it.candidates_whole ≡ true)
+      × (it.visible ≡ true) × (it.applicable ≡ true) × (it.most_specific ≡ true) × (it.only_copy ≡ true)
+certain_only_when_all_is_known it here certain = grind_qf
+
+pub all_known_is_certain : (it : Binding)
+    → it.source_whole ≡ true
+    → it.receiver_known ≡ true
+    → it.candidates_whole ≡ true
+    → it.visible ≡ true
+    → it.applicable ≡ true
+    → it.most_specific ≡ true
+    → it.only_copy ≡ true
+    → admission it ≡ Certain
+all_known_is_certain it source receiver candidates visible applicable specific copy = grind_qf
+
+-- A declaration that was left out could be the one that the compiler chooses, whatever else is known.
+pub what_was_left_out_is_never_certain : (it : Binding)
+    → it.elsewhere ≡ false
+    → it.candidates_whole ≡ false
+    → admission it ≡ Likely
+what_was_left_out_is_never_certain it here unread = grind_qf
+
+pub what_may_not_apply_is_never_certain : (it : Binding)
+    → it.elsewhere ≡ false
+    → it.applicable ≡ false
+    → admission it ≡ Likely
+what_may_not_apply_is_never_certain it here unverified = grind_qf
+
+-- No fact makes up for an unknown receiver, or for a source that the parser read in part.
+pub an_unknown_receiver_is_never_certain : (it : Binding) → it.receiver_known ≡ false → admission it ≡ Likely
+an_unknown_receiver_is_never_certain it unknown = grind_qf
+
+pub a_broken_source_is_never_certain : (it : Binding) → it.source_whole ≡ false → admission it ≡ Likely
+a_broken_source_is_never_certain it broken = grind_qf
+
+-- A call is outside of the project for certain only when every declaration that it may mean is.
+pub elsewhere_is_certain : (it : Binding)
+    → it.source_whole ≡ true
+    → it.receiver_known ≡ true
+    → it.elsewhere ≡ true
+    → admission it ≡ Certain
+elsewhere_is_certain it source receiver away = grind_qf

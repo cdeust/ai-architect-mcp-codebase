@@ -15,6 +15,7 @@ Refused: documentation_only/src/main.rt
 Refused: git_history/src/main.rt
 Refused: god_node/src/main.rt
 Refused: graph_boundary/src/main.rt
+Refused: java_binding/src/main.rt
 Refused: job_retry/src/awaited.rt
 Refused: job_retry/src/earlier.rt
 Refused: job_retry/src/main.rt
@@ -162,6 +163,13 @@ Refused: verify_verdict/src/main.rt
  {
 -    if it.is_dispatched || it.has_a_guessed_edge || it.is_called_openly || it.is_an_unread_file || it.has_a_twin
 +    if it.is_dispatched || it.has_a_guessed_edge || it.is_called_openly || it.is_an_unread_file
+     {
+--- a/java_binding/src/main.rt
++++ b/java_binding/src/main.rt
+@@ -49,3 +49,3 @@
+         && (it.elsewhere
+-            || it.candidates_whole && it.visible && it.applicable && it.most_specific && it.only_copy)
++            || it.candidates_whole && it.visible && it.applicable && it.most_specific)
      {
 --- a/job_retry/src/awaited.rt
 +++ b/job_retry/src/awaited.rt

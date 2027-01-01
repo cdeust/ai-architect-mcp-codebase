@@ -1,0 +1,65 @@
+-- What the graph says of a Java call and of the declaration that the resolver found for it.
+
+from Prim.Native.Nat use ℕ
+pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
+from Rattle.decision_table.specs use Section, ascii, tables
+from Rattle.java_binding.types use Admission, Binding, Certain, Likely
+from native.List use get_or
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+-- A compiler chooses the declaration if it is visible, takes the arguments, and is the most specific of those that do
+-- (JLS §15.12.2), and if the resolver left out none that could be chosen instead, nor another copy of the class.
+abbrev pub declaration : Binding → Admission
+declaration it =
+    cond it.candidates_whole
+      (cond it.visible
+        (cond it.applicable
+          (cond it.most_specific (cond it.only_copy Certain Likely) Likely)
+          Likely)
+        Likely)
+      Likely
+
+-- Which one is chosen does not matter when none of them is of the project.
+abbrev pub admission : Binding → Admission
+admission it =
+    cond it.source_whole
+      (cond it.receiver_known (cond it.elsewhere Certain (declaration it)) Likely)
+      Likely
+
+-- ---- The table
+
+abbrev pub admission_name : Admission → List ℕ
+admission_name Certain = ascii "certain"
+admission_name Likely = ascii "likely"
+
+abbrev pub admission_cells : Binding → List Bool
+admission_cells it =
+    [ it.source_whole, it.receiver_known, it.elsewhere, it.candidates_whole, it.visible, it.applicable
+    , it.most_specific, it.only_copy ]
+
+abbrev pub admission_of : (cells : List Bool) → Binding
+admission_of cells = record {
+  source_whole = get_or cells 0 false;
+  receiver_known = get_or cells 1 false;
+  elsewhere = get_or cells 2 false;
+  candidates_whole = get_or cells 3 false;
+  visible = get_or cells 4 false;
+  applicable = get_or cells 5 false;
+  most_specific = get_or cells 6 false;
+  only_copy = get_or cells 7 false;
+}
+
+abbrev pub admission_answer : (cells : List Bool) → List ℕ
+admission_answer cells = admission_name (admission (admission_of cells))
+
+abbrev pub admission_section : Section
+admission_section = record {
+  name = [];
+  title = ascii "source_whole\treceiver_known\telsewhere\tcandidates_whole\tvisible\tapplicable\tmost_specific\tonly_copy\tadmission";
+  columns = 8;
+  answer = admission_answer;
+}
+
+abbrev pub table : List ℕ
+table = tables [ admission_section ]

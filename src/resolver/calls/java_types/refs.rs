@@ -1,12 +1,14 @@
 //! Method references (JLS §15.13).
 use super::access::Through;
+use super::admission::{of_default_constructor, of_outside, Choice};
 use super::exprs::Head;
 use super::functions::Function;
 use super::members::{Asked, Candidates};
 use super::relate::{sure, Fit, Phase, Relation};
-use super::select::{Arg, Choice, Written};
+use super::select::{Arg, Written};
 use super::types::Ty;
 use super::walk::{Target, Value, Walk};
+use crate::decisions::java_binding::Binding;
 use crate::java_unit::{Expr, MethodRef, Mods, RefTarget, CONSTRUCTOR};
 
 /// The methods that a reference may mean, for the choice of the method that takes it.
@@ -180,11 +182,12 @@ impl<'a> Walk<'_, 'a> {
         let is_new = it.name.as_ref() == CONSTRUCTOR;
         if is_new && !matches!(found.on.ty, Ty::Class(..)) {
             let (target, proved) = self.outside(&found.on.ty);
-            self.bind(it.site, target, proved);
+            self.bind(it.site, target, of_outside(true, proved));
             return found.on;
         }
         if let (true, true, Ty::Class(id, _)) = (is_new, found.all.list.is_empty(), &found.on.ty) {
-            self.bind(it.site, self.class_target(*id), !found.all.open);
+            let facts = of_default_constructor(!found.all.open);
+            self.bind(it.site, self.class_target(*id), facts);
             return found.on;
         }
         let Some((choice, skipped)) = self.choose_ref(&found, function, is_new) else {
@@ -193,14 +196,15 @@ impl<'a> Walk<'_, 'a> {
             } else {
                 (Target::Unknown, false)
             };
-            self.bind(it.site, target, proved);
+            self.bind(it.site, target, of_outside(true, proved));
             return Value::unknown();
         };
         let one = &found.all.list[choice.index];
         let away = self.is_away(&found.all, self.unread(&found.on.ty).as_ref());
-        let sure = choice.sure && !one.may_be_hidden;
-        let proved = (sure || away) && found.on.sure;
-        self.bind(it.site, self.target(one.id), proved);
+        let facts = choice.of(one, found.on.sure);
+        let sure = facts.is_certain();
+        let elsewhere = away;
+        self.bind(it.site, self.target(one.id), Binding { elsewhere, ..facts });
         if is_new {
             return self.new_type(&found);
         }
@@ -214,7 +218,7 @@ impl<'a> Walk<'_, 'a> {
         let ty = self.world.opened(open.relation.concluded(&open.result));
         Value {
             ty: self.localized(ty),
-            sure: sure && found.on.sure,
+            sure,
             poly: false,
         }
     }
@@ -264,8 +268,14 @@ impl<'a> Walk<'_, 'a> {
             // JLS §15.13.1: no function type changes what an exact reference means. Read in part, it is still the one.
             let mods = self.world.method(one.id).mods;
             let takes_receiver = found.of_type && !is_new && !mods.has(Mods::STATIC);
-            let (index, phase, sure) = (0, Phase::Strict, !all.open);
-            only = Some((Choice { index, phase, sure }, usize::from(takes_receiver)));
+            let choice = Choice {
+                index: 0,
+                phase: Phase::Strict,
+                whole: !all.open,
+                applies: true,
+                alone: true,
+            };
+            only = Some((choice, usize::from(takes_receiver)));
             if function.is_none() || !all.open {
                 return only;
             }
@@ -297,7 +307,7 @@ impl<'a> Walk<'_, 'a> {
             (Some(it), None) => Some((it, 0)),
             (None, Some(it)) => Some((it, 1)),
             // A compiler refuses a reference that both searches answer: one of the two was not read in full.
-            (Some(it), Some(_)) => Some((Choice { sure: false, ..it }, 0)),
+            (Some(it), Some(_)) => Some((it.likely(), 0)),
             (None, None) => only,
         }
     }

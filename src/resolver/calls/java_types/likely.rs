@@ -1,8 +1,9 @@
 //! The choice among methods when a type that no source shows leaves several. None of these rules proves anything: each
 //! says which declaration a program most often means, and the answer is marked as likely.
+use super::admission::Choice;
 use super::members::Candidates;
 use super::relate::{sure, Fit, Phase, Relation};
-use super::select::{passes, Arg, Choice, Written};
+use super::select::{passes, Arg, Written};
 use super::types::Ty;
 use super::walk::Walk;
 
@@ -27,7 +28,9 @@ impl Walk<'_, '_> {
         Some(Choice {
             index,
             phase,
-            sure: sure && !all.open,
+            whole: !all.open,
+            applies: sure,
+            alone: sure,
         })
     }
 
@@ -47,7 +50,9 @@ impl Walk<'_, '_> {
         Some(Choice {
             index,
             phase,
-            sure: false,
+            whole: !all.open,
+            applies: false,
+            alone: false,
         })
     }
 

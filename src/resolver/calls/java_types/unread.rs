@@ -1,6 +1,7 @@
 //! Calls on what no source shows: a method of a library, or of generated code. Nothing here proves a binding. The types that
 //! the program writes around such a call (its type arguments, `User.class`, the result of a lambda) say which classes of
 //! the project its value may be, and a later call can then find its likely method there.
+use super::admission::of_outside;
 use super::calls::Receiver;
 use super::functions::Function;
 use super::members::{Asked, Candidate};
@@ -59,7 +60,7 @@ impl<'a> Walk<'_, 'a> {
     ) -> Value {
         let outside = on.outside.as_ref();
         let (target, proved) = outside.map_or((Target::Unknown, false), |it| self.outside(it));
-        self.bind(call.site, target, proved && on.sure);
+        self.bind(call.site, target, of_outside(on.sure, proved));
         let mut from: Vec<Ty> = written.type_args.clone();
         let suggested = self.suggested(&call.name, &on.on);
         let is_attribute = suggested.is_some() && call.name.starts_with("get");
