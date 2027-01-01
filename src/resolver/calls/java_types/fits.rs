@@ -55,7 +55,7 @@ impl Walk<'_, '_> {
         if !value.sure {
             return Fit::Maybe;
         }
-        if value.mixed == Mixed::Yes && (is_number(to) || is_number(&value.ty)) {
+        if value.mixed >= Mixed::Joined && (is_number(to) || is_number(&value.ty)) {
             fit.min(Fit::Maybe)
         } else if !value.is_one_for(to) {
             Fit::Maybe

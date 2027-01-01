@@ -1,5 +1,6 @@
 //! The type of each expression (JLS §15).
 use super::fuel;
+use super::functions::Function;
 use super::members::Asked;
 use super::relate::Relation;
 use super::types::{promoted, ClassId, Ty};
@@ -26,6 +27,13 @@ fn target(want: Option<&Ty>) -> Value {
 }
 
 impl<'a> Walk<'_, 'a> {
+    /// The function type of the place that takes a lambda.
+    fn wanted(&self, want: Option<&Ty>) -> Option<Function> {
+        let mut function = self.world.function(want?)?;
+        function.sure &= !self.is_guessed;
+        Some(function)
+    }
+
     /// The value of `id`. `want`: the type of the place that takes it, for an expression whose type depends on it.
     pub(super) fn eval(&mut self, id: ExprId, want: Option<&Ty>) -> Value {
         if !fuel::spend(1) {
@@ -70,12 +78,12 @@ impl<'a> Walk<'_, 'a> {
             Expr::ArrayOf(list) => self.array(list, want),
             Expr::ClassOf(ty) => Value::of(self.class_literal(ty)),
             Expr::Lambda(lambda) => {
-                let function = want.and_then(|it| self.world.function(it));
+                let function = self.wanted(want);
                 self.lambda(lambda, function.as_ref());
                 target(want)
             }
             Expr::MethodRef(it) => {
-                let function = want.and_then(|it| self.world.function(it));
+                let function = self.wanted(want);
                 self.method_ref(it, function.as_ref());
                 target(want)
             }

@@ -260,7 +260,7 @@ impl<'w, 'a> Walk<'w, 'a> {
             ty: self.localized(self.world.opened(ty)),
             sure: sure && (all_sure || !poly),
             poly,
-            mixed: if mixed { Mixed::Yes } else { Mixed::No },
+            mixed: if mixed { Mixed::Joined } else { Mixed::No },
         }
     }
 
@@ -349,7 +349,7 @@ impl<'w, 'a> Walk<'w, 'a> {
                 later.push(i);
                 continue;
             }
-            let value = self.pass_value(open, *arg, open.param(i, phase));
+            let value = self.pass_value(open, *arg, (&open.param(i, phase), is_known));
             worst = worst.min(value.0);
             sure &= value.1;
         }
@@ -386,13 +386,20 @@ impl<'w, 'a> Walk<'w, 'a> {
         (worst, sure)
     }
 
-    fn pass_value(&mut self, open: &mut Opened<'w, 'a>, arg: ExprId, param: Ty) -> (Fit, bool) {
-        let want = open.relation.applied(&param);
+    fn pass_value(
+        &mut self,
+        open: &mut Opened<'w, 'a>,
+        arg: ExprId,
+        (param, is_known): (&Ty, bool),
+    ) -> (Fit, bool) {
+        let want = open.relation.applied(param);
+        let before = std::mem::replace(&mut self.is_guessed, !is_known);
         let value = self.eval(arg, Some(&want));
+        self.is_guessed = before;
         open.relation.is_poly = value.poly;
-        let fit = open.relation.converts(&value.ty, &param, Phase::Loose);
+        let fit = open.relation.converts(&value.ty, param, Phase::Loose);
         open.relation.is_poly = false;
-        let sure = value.sure && value.is_read() && value.is_one_for(&param);
+        let sure = value.sure && value.is_read() && value.is_one_for(param);
         (fit, sure)
     }
 
@@ -423,7 +430,7 @@ impl<'w, 'a> Walk<'w, 'a> {
         let value = match self.unit.expr(arg) {
             Expr::Lambda(it) => self.lambda(it, seen.as_ref()),
             Expr::MethodRef(it) => Some(self.method_ref(it, seen.as_ref())),
-            _ => return self.pass_value(open, arg, param.clone()).1,
+            _ => return self.pass_value(open, arg, (param, is_known)).1,
         };
         let (Some(value), Some(function)) = (value, function) else {
             return is_read;

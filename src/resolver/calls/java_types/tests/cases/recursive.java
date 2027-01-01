@@ -30,6 +30,22 @@ class A {
   static void c(Object a) { }
   static void d(B<Integer> a) { }
   static void d(Object a) { }
+  static <X extends CharSequence & Comparable<X>> void k(List<? super X> a) { }
+  static void k(List<? extends Number> a, int... b) { }
+  static void n(B<String> a) { }
+  static void n(Object a) { }
+  static <X extends Comparable<X>> void r(IntSupplier a, Supplier<X> b) { }
+  static void r(Supplier<String> a, Consumer<String> b) { }
+  static <X extends Comparable<X>> void r(Callable<X> a, Object b) { }
+  static <T> T make() { return null; }
+  static class H { H() { } H(Object a) { } }
+  void v(boolean b, int i, B<String> g, List<Integer> l, String s) {
+    k(l);
+    var q = b ? new B<>() : g;
+    n(q);
+    n(b ? new B<>() : g);
+    r(A::make, switch (i) { case 0 -> H::new; default -> s::concat; });
+  }
   void u() {
     app(new G<>(), y -> { e(y, y); return y; });
     app(new G<Integer>(), y -> { e(y, y); return y; });

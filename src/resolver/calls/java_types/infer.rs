@@ -295,6 +295,16 @@ impl Relation<'_, '_> {
         })
     }
 
+    /// Whether `ty` is within each of the bounds that the variable declares, when it stands for it.
+    fn keeps(&self, var: u32, ty: &Ty) -> bool {
+        let named = |it: &Ty| (*it == Ty::Infer(var)).then(|| ty.clone());
+        let mut declared = self.vars[var as usize].declared.iter();
+        declared.all(|it| {
+            let bound = it.map(&named);
+            !bound.has_infer() && Relation::new(self.world).sub(ty, &bound) == Fit::Yes
+        })
+    }
+
     fn is_settled_var(&self, var: u32) -> bool {
         let of = &self.vars[var as usize];
         let mut others = of.equal.iter().chain(&of.lower).chain(&of.upper);
@@ -308,6 +318,11 @@ impl Relation<'_, '_> {
         if refers {
             // What a generic call in the argument leaves open meets a bound that names the variable itself.
             if others.clone().any(|it| it.is_poly) {
+                return false;
+            }
+            // Only a type above it is known: that one has to keep the bounds itself, or what is below is not looked for.
+            let is_below = of.equal.is_empty() && !of.upper.is_empty();
+            if is_below && !of.upper.iter().any(|it| self.keeps(var, &it.ty)) {
                 return false;
             }
             let is_fixed = others.clone().next().is_none() || self.solution(var).is_some();

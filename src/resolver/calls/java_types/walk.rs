@@ -29,6 +29,8 @@ pub(super) enum Mixed {
     /// One leaves type arguments open that another has: what they become depends on the parameter. Or it is the number or
     /// the truth value of a conditional or of a `switch`, which a compiler may type again for a target.
     Open,
+    /// It is the least upper bound of what several arguments of a generic method say.
+    Joined,
     Yes,
 }
 
@@ -51,7 +53,7 @@ impl Value {
         match self.mixed {
             Mixed::No => true,
             Mixed::Open => !matches!(to, Ty::Infer(_)) || matches!(self.ty, Ty::Prim(_)),
-            Mixed::Yes => !to.has_infer(),
+            Mixed::Joined | Mixed::Yes => !to.has_infer(),
         }
     }
 
@@ -122,6 +124,8 @@ pub(super) struct Walk<'w, 'a> {
     pub(super) results: Vec<Results>,
     /// Above zero while an argument is read only for its type.
     pub(super) quiet: u32,
+    /// The type that an argument is read under is that of a method which is only likely.
+    pub(super) is_guessed: bool,
     /// The types already read, by expression and by round: the body of a lambda has a round for each type of its
     /// parameters.
     pub(super) memo: HashMap<(ExprId, u32), Value>,
@@ -152,6 +156,7 @@ pub(super) fn walk_file(world: &World, file: u32) -> Found {
         method: None,
         results: Vec::new(),
         quiet: 0,
+        is_guessed: false,
         memo: HashMap::new(),
         round: 0,
         statement: None,

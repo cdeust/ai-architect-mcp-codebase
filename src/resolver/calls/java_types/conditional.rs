@@ -97,7 +97,9 @@ impl<'a> Walk<'_, 'a> {
     pub(super) fn standalone(&self, value: Value) -> Value {
         let is_open = |it: &Ty| *it == Ty::Free;
         if !value.ty.any(&is_open) {
-            return value;
+            // Another of its values may have left open what this type says.
+            let is_one = !value.poly || matches!(value.mixed, Mixed::No | Mixed::Joined);
+            return value.doubted(is_one);
         }
         let object = |it: &Ty| is_open(it).then(|| self.world.object.clone());
         let ty = value.ty.map(&object);
