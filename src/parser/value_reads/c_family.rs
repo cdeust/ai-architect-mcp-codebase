@@ -1,14 +1,16 @@
 //! The rows of `grammars` for C, C++ and Objective-C.
 
 use super::grammars::{Names::At, Row, ValueGrammar, Where, NOTHING};
-use super::Role::{Before, Bind, Callee, Member, Name, Read, Skip};
-use Where::{Any, Field, First, Leaf};
+use super::Role::{Apart, Before, Bind, Callee, Given, Member, Name, Read, Skip};
+use Where::{Any, Field, First, Leaf, Only};
+
+const EXPRESSIONS: &[&str] = &["call_expression", "subscript_expression"];
 
 /// What C, C++ and Objective-C have in common.
 const C_ROLES: &[Row] = &[
     ("call_expression", Field("function"), Callee),
     ("function_definition", Field("declarator"), Name),
-    ("function_declarator", Field("parameters"), Read),
+    ("function_declarator", Field("parameters"), Apart),
     // `void f(void);` in a body declares the function of the file, and no variable.
     ("function_declarator", Leaf, Skip),
     ("array_declarator", Field("size"), Read),
@@ -33,6 +35,7 @@ pub(super) static C: ValueGrammar = ValueGrammar {
     scopes: &["function_definition", "compound_statement", "for_statement"],
     // source: ISO/IEC 9899:2018, 6.2.1: the scope of a name begins just after its declarator.
     binds_in_order: true,
+    expressions: EXPRESSIONS,
     roles: &[C_ROLES],
     ..NOTHING
 };
@@ -43,9 +46,12 @@ pub(super) static CPP: ValueGrammar = ValueGrammar {
     binds_in_order: true,
     classes: &["class_specifier", "struct_specifier", "union_specifier"],
     class_names_its_methods: true,
-    skipped: &["template_argument_list", "using_declaration"],
+    builds_by_declaration: true,
+    skipped: &["using_declaration"],
+    expressions: EXPRESSIONS,
     transparent: &["parenthesized_expression", "template_function"],
     scopes: &[
+        "template_declaration",
         "function_definition",
         "lambda_expression",
         "compound_statement",
@@ -59,7 +65,20 @@ pub(super) static CPP: ValueGrammar = ValueGrammar {
     roles: &[
         &[
             ("qualified_identifier", Field("scope"), Skip),
+            // `run<f>()`: where a type can stand too, the grammar takes the name for one. The type of an alias and the
+            // one behind `->` are read as well: `A a(1)` after `using A = K;`, and `return {1};`, call the constructor of
+            // `K` and do not name it.
+            ("type_descriptor", Only("type"), Given),
             ("qualified_identifier", Field("name"), Member),
+            // `k.save` is a function when `save` is static.
+            ("field_expression", Field("argument"), Read),
+            ("field_expression", Field("field"), Member),
+            ("lambda_expression", Field("declarator"), Name),
+            // `template <typename Args>`: the name is that of a type, below.
+            ("type_parameter_declaration", Leaf, Bind),
+            ("variadic_type_parameter_declaration", Leaf, Bind),
+            ("optional_type_parameter_declaration", Field("name"), Bind),
+            ("abstract_function_declarator", Field("parameters"), Apart),
             ("optional_parameter_declaration", Field("declarator"), Bind),
             ("for_range_loop", Field("declarator"), Bind),
             ("for_range_loop", Field("right"), Before),
@@ -87,6 +106,11 @@ pub(super) static OBJC: ValueGrammar = ValueGrammar {
         "catch_clause",
     ],
     binds_in_order: true,
+    expressions: &[
+        "call_expression",
+        "subscript_expression",
+        "message_expression",
+    ],
     roles: &[
         &[
             ("message_expression", Field("method"), Skip),

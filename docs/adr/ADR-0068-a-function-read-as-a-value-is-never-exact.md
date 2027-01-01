@@ -93,6 +93,40 @@ more, by an import of a `.tsx` file that this change reads right.
   follow an import under another name, and skipped the definition of a Rust macro. Correcting the three took "no doubt"
   from 9 more answers of the ten repositories, 8 of them right: functions that only a macro of ripgrep calls. It gave
   none back there. In C++ it adds a few constructors, whose address cannot be taken: the doubt is useless, not wrong.
+- **What a list of ways to hand a function over changed.** The reviews found holes one by one: a function given to a
+  template of C++, the key of a field in a pattern of Rust, a finder imported under another name. So some 200 ways were
+  written down, in the eleven languages, each with a function `target` that it hands over. 44 were missed: also
+  `Depends(target)` in an annotation of Python, `a[pick(target)] = 1`, `add(_:to:)` in Swift, `%i[save]` in Ruby, the
+  key of a map in Go (`map[int]string{keep(save): 1}`) and `object.save` in C++. All are read now, and the list is a test, with a second one of names that are no value. The table above does not change.
+  jq goes from 35 to 109 of 573: the 74 more are functions of its table `function_list`, which it fills through a macro,
+  and they were `exact` with no caller. sinatra goes from 99 to 101, two methods called by `%i[encode generate].each`.
+  fmt goes from 112 to 145: the constructors of the types that a template is given, which it can build
+  (`std::make_unique<Impl>()`).
+- **Why the type of an alias and the one behind `->` are read in C++.** They stand where a template takes a type, and a
+  review asked to leave them out, as they build nothing by themselves. What they name is built without its name:
+  `using One = K; One a(1);` and `auto make() -> K { return {1}; }` call `K::K(int)` in the object file of `g++`, and no
+  call site of the graph spells `K`. Without the read, the answer for that constructor is `exact` with no caller. An
+  alias that nobody uses costs a useless doubt.
+- **What a declaration of C++ builds.** The grammar takes `static Registrar r(save);` and `std::thread t(a), u(save);`
+  for declarations of functions with a parameter of the type `save`. They are read as constructions as well, at the level
+  of a file too, unless what they give back is a type of the language (`void f(save);`, `unsigned f(save);`). C has no such construction, and
+  nothing is read there.
+- **Where an import stands.** A function runs after its file is read, so the import that gives `getattr` another name can
+  stand below the function that calls it. The names that the imports give are kept before the walk, in the files that
+  spell a finder. They count in the whole file, so one word can stand for two finders, as when a function imports
+  `getattr as attrgetter` and another calls `attrgetter`. Which import a call sees is not followed: what either finder
+  takes is read.
+- **What stands between two names in Rust.** An invocation of a macro can take any token, so a name between `::<` and `>`
+  there is read as any other (`register!(route::<save>)`). Only in the definition of a macro, which is written as code
+  is, is it a type. A type that such an invocation names costs the `exact` of a function of the same name, and of no
+  other. An alias is followed through the aliases of the same file, each once, when the path before it names this module
+  or one around it (`use self::first as second`); `use api::first as second` names something of `api`.
+- **What a hostile file costs.** Each decorator of Python looked at every sibling after it, so 4,000 of them took 12
+  seconds, after the deadline of the parser. The walk now carries the place of a node and never asks the tree for a
+  parent or a sibling, which the tree finds by a walk of its own. 20,000 copies of each of 36 constructs take under a
+  second in a debug build, and a test holds it. A comment is a child of what it stands in, so what a call is given is
+  looked for in one pass. When each child was asked for by its number, the release binary indexed a file of 100,000
+  comments after `export default` in 20.6 s and one of 200,000 in 79.0 s; it takes 1.4 s and 1.8 s now.
 - **Cost**, of the first version. Three indexes each, alternated, on a shared machine: 8.1 to 10.5 s for ripgrep (7.9 to
   10.0 s before), 21.1 to 27.8 s for commons-lang (20.0 to 27.3 s), so no difference shows. The graph of zod grows by 0.2 %, that of ripgrep
   by 0.1 %. A question costs more, for it searches the names of every file: over 300 symbols asked in turn, the median
@@ -105,7 +139,8 @@ more, by an import of a `.tsx` file that this change reads right.
   refresh or a shared artifact of that age is refused with that advice.
 - A name is compared without its type, as an open call is. A property `text` read on any object lowers each method
   `text`. The way to win those back is to type the receiver, not to drop the reason.
-- A class that is passed as a value and constructed through a variable is not told.
+- A class that is passed as a value and constructed through a variable is not told. A type given to a template of C++
+  is: its constructor is a `lower-bound`.
 - A test that a decorator marks through a variable (`@needs_fd`, where `needs_fd = pytest.mark.skipif(..)`) loses
   `exact`. A decorator written `@pytest.mark.x` does not.
 - A new language does not compile without its row in `src/parser/value_reads/grammars.rs`, and a kind that its grammar

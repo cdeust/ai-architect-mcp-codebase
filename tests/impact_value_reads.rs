@@ -180,7 +180,12 @@ const NEAR_A_BINDING: &[Case] = &[
         source: "struct K {\n  static void probe_static() {}\n  static void probe_outside() {}\n  static void idle_method() {}\n\
                  \x20 static void run() { auto f = probe_static; f(); }\n  void go();\n};\n\
                  void K::go() { auto f = probe_outside; f(); int idle_method = 1; use(idle_method); }\n\
-                 void other() { use(idle_method); }\n",
+                 void other() { use(idle_method); }\n\
+                 void probe_argument() {}\nvoid probe_started() {}\nvoid probe_plain() {}\nvoid idle() {}\n\
+                 template <void (*F)()> void run_it() { F(); }\n\
+                 void start() { run_it<&probe_argument>(); run_it<probe_plain>(); std::thread t(probe_started); }\n\
+                 struct probe_built { probe_built() {} };\nstruct idle_built { idle_built() {} };\n\
+                 void build() { auto p = std::make_unique<probe_built>(); }\n",
     },
     Case {
         file: "b.rs",
@@ -188,7 +193,9 @@ const NEAR_A_BINDING: &[Case] = &[
                  fn probe_renamed() {}\nfn idle() {}\nfn probe_in_macro() {}\nfn probe_called_in_macro() {}\n\
                  fn probe_typed<T>() {}\nmod api { pub fn probe_behind() {} }\nuse self::api::probe_behind as kept;\n\
                  macro_rules! each { () => { register(probe_in_macro); probe_called_in_macro(); probe_typed::<u8>(); }; }\n\
-                 fn run() { let f = given; f(); let g = self::kept; g(); each!(); }\n",
+                 fn run() { let f = given; f(); let g = self::kept; g(); each!(); }\n\
+                 struct S { probe_field: u8 }\nfn probe_field() {}\n\
+                 fn take(s: S) { let S { probe_field: other } = s; let h = probe_field; h(); drop(other); }\n",
     },
     Case {
         file: "b.py",
@@ -196,7 +203,10 @@ const NEAR_A_BINDING: &[Case] = &[
                  def run():\n    from b import probe_two as two\n    register(given, two)\n\
                  def probe_global(): pass\n\
                  def outer():\n    idle = probe_global = 1\n    def inner():\n        nonlocal idle\n        global probe_global\n\
-                 \x20       use(idle, probe_global)\n",
+                 \x20       use(idle, probe_global)\n\
+                 from builtins import getattr as lookup\ndef probe_looked_up(): pass\ndef probe_injected(): pass\n\
+                 def ask(o): return lookup(o, 'probe_looked_up')()\n\
+                 def route(db: Annotated[Session, Depends(probe_injected)]): pass\n",
     },
     Case {
         file: "b.ts",
@@ -217,8 +227,49 @@ const NEAR_A_BINDING: &[Case] = &[
     },
 ];
 
+/// What stands between the name and the call that reaches it: a macro, two imports, the key of a map, an object.
+const BEHIND_ANOTHER_NAME: &[Case] = &[
+    Case {
+        file: "a.rs",
+        source: "mod api {\n  pub fn probe_twice() {}\n}\nfn probe_route() {}\nfn idle() {}\n\
+                 use self::api::probe_twice as first;\nuse self::first as second;\n\
+                 macro_rules! made { () => { build::<idle>() }; }\n\
+                 fn run(call: fn(fn())) {\n  register!(route::<probe_route>);\n  call(second);\n}\n",
+    },
+    Case {
+        file: "a.go",
+        source: "package a\n\nfunc probeKey() {}\nfunc probeIndex() {}\nfunc idle() {}\n\n\
+                 var table = map[int]string{keep(probeKey): \"x\"}\nvar other = map[int]K{keep(probeIndex): K{idle: 1}}\n",
+    },
+    Case {
+        file: "a.py",
+        source: "class K:\n    def probe_late(self): pass\n    def idle(self): pass\n\n\
+                 def ask(o):\n    find(o, 'probe_late')()\n    other(o, 'idle')\n\n\
+                 def ask_again(o):\n    find(o, 'probe_too')()\n\ndef probe_too(): pass\n\n\
+                 from builtins import getattr as find, max as other\nask(K())\n",
+    },
+    Case {
+        file: "b.py",
+        source: "from operator import attrgetter\nclass K:\n    def probe_path(self): pass\n    def idle(self): pass\n\n\
+                 def run(): attrgetter('probe_path')(K())()\n\ndef probe_near(): pass\nTABLE = [probe_near]\n\n\
+                 def unrelated():\n    from builtins import getattr as attrgetter\n\nrun()\n",
+    },
+    // `One a(1)` and `return {1};` call a constructor that they do not name (ISO/IEC 14882:2017, 11.6).
+    Case {
+        file: "b.cpp",
+        source: "struct ProbeAlias {\n  ProbeAlias(int a) {}\n};\nstruct ProbeBack {\n  ProbeBack(int a) {}\n};\nvoid idle() {}\n\
+                 using One = ProbeAlias;\nvoid run() { One a(1); }\nauto make() -> ProbeBack { return {1}; }\n",
+    },
+    Case {
+        file: "a.cpp",
+        source: "struct K {\n  static void probe_dot() {}\n  static void probe_arrow() {}\n  static void idle() {}\n};\n\
+                 void run(K k, K* p) { auto f = k.probe_dot; f(); f = p->probe_arrow; f(); k.idle = 1; }\n",
+    },
+];
+
 fn cases() -> impl Iterator<Item = &'static Case> {
-    CASES.iter().chain(NEAR_A_BINDING)
+    let near = CASES.iter().chain(NEAR_A_BINDING);
+    near.chain(BEHIND_ANOTHER_NAME)
 }
 
 fn index(dir: &Path, file: &str, source: &str) -> GraphStore {

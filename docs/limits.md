@@ -95,10 +95,17 @@ there is none. Four kinds of call leave nothing that the server could show:
   import of TypeScript, `export { save as keep }`, or a Python module that
   imports `save as keep` for others. An alias is followed only in the file that
   writes it, and in Rust not behind the name of a module (`api::keep`).
+  The same goes for a function that finds others by a name: `getattr` imported
+  as `lookup` is known, `lookup = getattr` is not.
+
+In C++, a constructor is called without its name by a declaration (`Account a(1);`), by
+`return {1};` and by a conversion. The call is not in the graph, so a constructor
+can have no caller and the label `exact`.
 
 A class whose name is read as a value and constructed later through a variable is
-not told either. Before you delete a function that has no caller, search the text
-of your code for its name and run your tests.
+not told either, but for a type given to a template of C++. Before you delete a
+function that has no caller, search the text of your code for its name and run
+your tests.
 
 The name read as a value is compared without its type, as for an open call. So
 the reason can be there for a homonym: a property `text` of another class, or a

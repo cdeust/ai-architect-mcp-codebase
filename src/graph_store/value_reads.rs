@@ -7,8 +7,8 @@ use lbug::{LogicalType, Value};
 use super::{last_segment, strings, GraphStore, BULK_BATCH_SIZE};
 
 /// The version of what the parser puts in the column. Bump it when a row of `parser::value_reads::grammars` changes
-/// what is read, so that a graph written before is not believed.
-const VALUE_READS_FORM: u32 = 1;
+/// what is read, so that a graph written before is not believed. 2: the ways that the review of the first form found.
+const VALUE_READS_FORM: u32 = 2;
 const MARKER_ID: &str = "value_reads_form";
 const COLUMN: (&str, &str) = ("File", "value_reads");
 

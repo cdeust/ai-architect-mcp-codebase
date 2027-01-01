@@ -31,6 +31,8 @@ fn every_kind_and_field_is_of_its_grammar() {
             rules.strings,
             rules.decorators,
             rules.skipped,
+            rules.types,
+            rules.expressions,
             rules.scopes,
             rules.closed_scopes,
             rules.classes,
@@ -50,7 +52,8 @@ fn every_kind_and_field_is_of_its_grammar() {
         }
         for (kind, place, _) in roles() {
             let is_known = match place {
-                Where::Field(name) | Where::Leading(name) => {
+                Where::Kind(kind) => has(kind),
+                Where::Field(name) | Where::Leading(name) | Where::Only(name) => {
                     parsed_with.field_id_for_name(name).is_some()
                 }
                 Where::After(token) => {
@@ -67,7 +70,7 @@ fn every_kind_and_field_is_of_its_grammar() {
 }
 
 /// What a source reads as values, on one line.
-fn reads(language: Language, source: &str) -> String {
+pub(super) fn reads(language: Language, source: &str) -> String {
     let (_, file) = LANGUAGES
         .into_iter()
         .find(|(it, _)| *it == language)
@@ -171,7 +174,7 @@ fn c_and_cpp_read_addresses_tables_and_designated_fields() {
                for (auto& r : rs) { use(r); } auto [a1, b1] = pr; X x{ini}; ns::g(ns::h); tmpl<targ>(); this->fld; use(cb, l, n); }\n";
     assert_eq!(
         reads(Language::Cpp, cpp),
-        ".dn .h .ini .m2 .meth .pr .rs dn ini pr rs"
+        ".dn .fld .h .ini .m2 .meth .pr .rs .targ dn ini pr rs targ"
     );
 }
 
@@ -219,6 +222,50 @@ fn a_finder_reads_the_argument_that_is_a_name() {
     assert_eq!(reads(Language::Kotlin, kotlin), ".m m");
     let swift = "func f() { go(Selector(\"a:b:\"), \"no\") }\n";
     assert_eq!(reads(Language::Swift, swift), ".a:b: @swift.a a:b:");
+}
+
+/// A function runs after the whole file is read, so the import that names its finder can stand below it. Another import
+/// of the same name, or one of what finds nothing, does not make a string the name of a member.
+#[test]
+fn a_finder_is_known_by_its_alias_wherever_the_import_stands() {
+    let call = "def ask(o): lookup(o, 'found')\n";
+    let import = |name: &str| format!("from builtins import {name} as lookup\n");
+    for source in [
+        import("getattr") + call,
+        call.to_string() + &import("getattr"),
+    ] {
+        assert_eq!(reads(Language::Python, &source), ".found found", "{source}");
+    }
+    let nested =
+        "if a():\n  def ask(o): lookup(o, 'found')\n  from builtins import getattr as lookup\n";
+    assert_eq!(reads(Language::Python, nested), ".found found");
+    for source in [import("max") + call, call.to_string() + &import("max")] {
+        let source = source + "getattr\nfrom builtins import getattr as other\n";
+        assert_eq!(reads(Language::Python, &source), "getattr", "{source}");
+    }
+}
+
+/// Which import a call sees is not followed, so what each finder of that name takes is read.
+#[test]
+fn one_word_for_two_finders_reads_what_either_takes() {
+    let run = "def run(): attrgetter('found')(K())()\n";
+    let other = "def other():\n  from builtins import getattr as attrgetter\n";
+    let import = "from operator import attrgetter\n";
+    for source in [
+        [import, run, other],
+        [import, other, run],
+        [other, import, run],
+    ] {
+        let source = source.concat();
+        assert_eq!(reads(Language::Python, &source), ".found found", "{source}");
+    }
+    let first = "def first(o):\n  from builtins import getattr as look\n  look(o, 'second')()\n";
+    let whole = "def whole(o):\n  from operator import attrgetter as look\n  look('first')(o)()\n";
+    for source in [[first, whole], [whole, first]] {
+        let source = source.concat();
+        let expected = ".first .second first second";
+        assert_eq!(reads(Language::Python, &source), expected, "{source}");
+    }
 }
 
 /// The arguments of the type stand between `::` and the name, and are no name themselves.

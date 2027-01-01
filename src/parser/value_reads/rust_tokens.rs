@@ -7,30 +7,49 @@ use super::{Name, Walk};
 pub(super) const TOKEN_TREE: &str = "token_tree";
 pub(super) const MACRO_DEFINITION: &str = "macro_definition";
 
+/// What a list of tokens is given to.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Tokens {
+    Attribute,
+    /// The body of a macro, which is written as code is.
+    Definition,
+    /// The macro takes any token, and can read `route::<save>` as a label and a function.
+    Invocation,
+}
+
 impl Walk<'_> {
     /// `criterion_group!(benches, bench_parse)`, `#[arg(value_parser = parse_size)]`, `#[serde(default = "limit")]`: a
     /// macro that nobody expands here can call any function that it is given.
-    pub(super) fn tokens(&mut self, tree: Node) {
-        let is_attribute = tree.parent().is_some_and(|p| p.kind() == "attribute");
+    pub(super) fn tokens(&mut self, tree: Node, given_to: Tokens) {
         let mut cursor = tree.walk();
         let children: Vec<Node> = tree.children(&mut cursor).collect();
+        let ends = ends_of_type_arguments(&children);
         let mut types_end = 0;
         for (index, child) in children.iter().enumerate() {
             let before = index.checked_sub(1).map(|i| children[i]);
-            let next = after_type_arguments(&children, index + 1);
+            let next = ends[index + 1];
             let after = children.get(next);
-            // No type argument is a value.
-            let is_a_type = index < types_end;
+            let is_a_type = given_to == Tokens::Definition && index < types_end;
             types_end = types_end.max(next);
             match child.kind() {
-                TOKEN_TREE => self.tokens(*child),
+                TOKEN_TREE => {
+                    let is_a_body = given_to == Tokens::Definition;
+                    let is_given = before.is_some_and(|b| b.kind() == "!");
+                    self.tokens(
+                        *child,
+                        match is_a_body && !is_given {
+                            true => Tokens::Definition,
+                            false => Tokens::Invocation,
+                        },
+                    );
+                }
                 "identifier" if is_a_type => {}
                 "identifier"
                     if is_a_value(before, after) || self.is_called_by_a_macro(before, after) =>
                 {
                     self.named_after(&children[..index], self.text(*child));
                 }
-                "string_literal" if is_attribute => {
+                "string_literal" if given_to == Tokens::Attribute => {
                     let path = self.text(*child).trim_matches('"');
                     self.both(path.rsplit("::").next().unwrap_or(path));
                 }
@@ -46,7 +65,7 @@ impl Walk<'_> {
         match before {
             [.., dot] if dot.kind() == "." => self.record(Name::Member(name.to_string())),
             // The path of a type with arguments (`Vec::<T>::new`) names no single owner here.
-            [.., end, colons] if colons.kind() == "::" && end.kind() == ">" => {
+            [.., end, colons] if colons.kind() == "::" && matches!(end.kind(), ">" | ">>") => {
                 self.record(Name::Member(name.to_string()));
             }
             [.., owner, colons] if colons.kind() == "::" => {
@@ -64,29 +83,30 @@ impl Walk<'_> {
     }
 }
 
-/// How many tokens of type arguments are followed, so that a text that opens many and closes none is read in linear time.
-const TYPE_TOKENS: usize = 64;
-
-/// The index of the token after the type arguments that start at `start` (`::<u8>`), or `start` when there are none.
-fn after_type_arguments(tokens: &[Node], start: usize) -> usize {
-    let kind = |index: usize| tokens.get(index).map(|token| token.kind());
-    if kind(start) != Some("::") || kind(start + 1) != Some("<") {
-        return start;
-    }
-    let mut depth = 0_usize;
-    let opened = tokens.iter().enumerate().skip(start + 1);
-    for (index, token) in opened.take(TYPE_TOKENS) {
-        match token.kind() {
-            "<" => depth += 1,
-            ">" => depth = depth.saturating_sub(1),
-            ">>" => depth = depth.saturating_sub(2),
-            _ => {}
+/// For each index, that of the token after the type arguments that start there (`::<u8>`), or the index itself when none
+/// do. One pass over the tokens, so a text that opens many and closes none costs no more.
+fn ends_of_type_arguments(tokens: &[Node]) -> Vec<usize> {
+    let mut ends: Vec<usize> = (0..=tokens.len()).collect();
+    let mut open: Vec<usize> = Vec::new();
+    for (index, token) in tokens.iter().enumerate() {
+        let follows_a_path = |at: usize| at > 0 && tokens[at - 1].kind() == "::";
+        let closed = match token.kind() {
+            // Elsewhere `<` compares two numbers.
+            "<" if !open.is_empty() || follows_a_path(index) => {
+                open.push(index);
+                0
+            }
+            ">" => 1,
+            ">>" => 2,
+            _ => 0,
+        };
+        for _ in 0..closed {
+            if let Some(start) = open.pop().filter(|start| follows_a_path(*start)) {
+                ends[start - 1] = index + 1;
+            }
         }
-        if depth == 0 {
-            return index + 1;
-        }
     }
-    start
+    ends
 }
 
 /// Whether an identifier among tokens stands alone: not a member, a label, the start of a path or of a call.
