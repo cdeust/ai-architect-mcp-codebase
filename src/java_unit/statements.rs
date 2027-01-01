@@ -39,9 +39,8 @@ impl Lower<'_> {
             }
             "yield_statement" => Stmt::Yield(self.only_expr(node)),
             "throw_statement" => Stmt::Throw(self.only_expr(node)),
-            "break_statement" => Stmt::Break {
-                labeled: child(node, "identifier").is_some(),
-            },
+            "break_statement" => Stmt::Break(child(node, "identifier").map(|it| self.text(it))),
+            "labeled_statement" => self.labeled(node),
             "continue_statement" => Stmt::Continue,
             "switch_expression" => Stmt::Expr(self.expr(node)),
             _ => match self.local_type(node) {
@@ -70,15 +69,23 @@ impl Lower<'_> {
         }
     }
 
-    /// A statement that this reader keeps by its parts: `synchronized (x) {..}`, `assert x : y`, `label: {..}`, `;`, and an
+    fn labeled(&mut self, node: Node) -> Stmt {
+        let parts = children(node);
+        let label = parts
+            .first()
+            .map_or_else(Name::default, |it| self.text(*it));
+        let body = match parts.get(1) {
+            Some(it) => self.stmt(*it),
+            None => self.add_stmt(Stmt::Block(Vec::new())),
+        };
+        Stmt::Labeled(label, body)
+    }
+
+    /// A statement that this reader keeps by its parts: `synchronized (x) {..}`, `assert x : y`, `;`, and an
     /// error of the parser, in which the calls are still calls.
     fn parts(&mut self, node: Node) -> Stmt {
         let (mut exprs, mut stmts) = (Vec::new(), Vec::new());
-        let labeled = node.kind() == "labeled_statement";
-        for (i, it) in children(node).into_iter().enumerate() {
-            if labeled && i == 0 {
-                continue;
-            }
+        for it in children(node) {
             if is_statement(it.kind()) {
                 stmts.push(self.stmt(it));
             } else {

@@ -61,10 +61,6 @@ impl<'w, 'a> Walk<'w, 'a> {
 
     /// JLS §15.12.1: the type to search.
     fn receiver(&mut self, call: &'a Call) -> Receiver {
-        let asked = Asked {
-            name: &call.name,
-            from: self.class,
-        };
         let Some(on) = call.on else {
             return self.enclosing(&call.name);
         };
@@ -72,8 +68,12 @@ impl<'w, 'a> Walk<'w, 'a> {
             return self.explicit_constructor(on);
         }
         let mut is_type = false;
+        let mut asked = Asked::of_value(&call.name, self.class);
         let value = match self.unit.expr(on) {
-            Expr::Super(of) => Value::of(self.super_type(of.as_ref())),
+            Expr::Super(of) => {
+                asked = Asked::of_itself(&call.name, self.class);
+                Value::of(self.super_type(of.as_ref()))
+            }
             _ => match self.head(on) {
                 Head::Value(value) => value,
                 Head::Type(ty) => {
@@ -115,10 +115,7 @@ impl<'w, 'a> Walk<'w, 'a> {
             let Slot::Class(id) = slot else {
                 continue;
             };
-            let asked = Asked {
-                name,
-                from: self.class,
-            };
+            let asked = Asked::of_itself(name, self.class);
             let on = self.world.this_type(*id);
             let all = self.world.methods(&on, asked);
             if !all.list.is_empty() {
@@ -169,10 +166,7 @@ impl<'w, 'a> Walk<'w, 'a> {
                     found.outside = Some(Ty::outside(class));
                     continue;
                 };
-                let asked = Asked {
-                    name,
-                    from: self.class,
-                };
+                let asked = Asked::of_itself(name, self.class);
                 let more = self.world.methods(&Ty::plain(id), asked);
                 found.all.open |= more.open;
                 let is_static = |it: &super::members::Candidate| {
@@ -321,6 +315,8 @@ impl<'w, 'a> Walk<'w, 'a> {
             sure &= value.1;
         }
         if let Some(want) = passed.want {
+            // A cast is a target too, and asks for less than an assignment (JLS §5.5): it refutes nothing.
+            open.relation.is_poly = true;
             let result = open.result.clone();
             match want {
                 Ty::Prim(it) => {
@@ -334,6 +330,7 @@ impl<'w, 'a> Walk<'w, 'a> {
                 }
                 _ => {}
             }
+            open.relation.is_poly = false;
         }
         while !later.is_empty() {
             let ready = later.iter().position(|i| {

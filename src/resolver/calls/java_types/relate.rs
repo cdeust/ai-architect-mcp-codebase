@@ -120,10 +120,7 @@ impl<'w, 'a> Relation<'w, 'a> {
         match (a, b) {
             (Ty::Infer(i), Ty::Infer(j)) if i == j => Fit::Yes,
             (_, Ty::Infer(i)) => self.bound_below(*i, a),
-            (Ty::Infer(i), _) => {
-                self.bound_above(*i, b);
-                Fit::Yes
-            }
+            (Ty::Infer(i), _) => self.bound_above(*i, b),
             (Ty::Unknown | Ty::Near(_), _) | (_, Ty::Unknown | Ty::Near(_)) => Fit::Maybe,
             (Ty::Free | Ty::Null, _) => sure(!is_prim(b)),
             (_, Ty::Free) => sure(!is_prim(a)),
@@ -230,7 +227,7 @@ impl<'w, 'a> Relation<'w, 'a> {
         self.softened(fit.unwrap_or(Fit::Yes))
     }
 
-    fn softened(&self, fit: Fit) -> Fit {
+    pub(super) fn softened(&self, fit: Fit) -> Fit {
         if self.is_poly && fit == Fit::No {
             Fit::Maybe
         } else {
@@ -287,6 +284,8 @@ impl<'w, 'a> Relation<'w, 'a> {
                 Ty::Any | Ty::Extends(_) => Fit::Maybe,
                 _ => self.sub(lower, a),
             },
+            // Only the type of an argument itself is captured (JLS §5.1.10, §6.5.6.1), and some were captured before.
+            Ty::Infer(_) if self.depth > 1 && is_wildcard(a) => self.same(a, b).min(Fit::Maybe),
             _ => self.same(a, b),
         }
     }
@@ -307,7 +306,12 @@ impl<'w, 'a> Relation<'w, 'a> {
                 }
                 let pairs = xs.iter().zip(ys.iter());
                 pairs
-                    .map(|(a, b)| self.same(a, b))
+                    .map(|(a, b)| {
+                        let fit = self.same(a, b);
+                        // JLS §18.2.4: a wildcard equals no variable; here it may be read for its capture.
+                        let (one, other) = (is_wildcard(a), is_wildcard(b));
+                        fit.min(if one != other { Fit::Maybe } else { Fit::Yes })
+                    })
                     .min()
                     .unwrap_or(Fit::Yes)
             }
@@ -343,6 +347,10 @@ pub(super) fn sure(holds: bool) -> Fit {
     } else {
         Fit::No
     }
+}
+
+pub(super) fn is_wildcard(ty: &Ty) -> bool {
+    matches!(ty, Ty::Extends(_) | Ty::Super(_) | Ty::Any)
 }
 
 fn is_prim(ty: &Ty) -> bool {

@@ -22,10 +22,7 @@ impl<'a> Walk<'_, 'a> {
         let Ty::Near(list) = on else {
             return None;
         };
-        let asked = Asked {
-            name: &call.name,
-            from: self.class,
-        };
+        let asked = Asked::of_value(&call.name, self.class);
         let count = call.args.len();
         let takes = |it: &Candidate| {
             let params = it.params.len();

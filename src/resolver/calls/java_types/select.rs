@@ -1,7 +1,7 @@
 //! The choice of one method among those of a name (JLS §15.12.2).
 use super::functions::Function;
 use super::members::{Candidate, Candidates};
-use super::relate::{sure, Fit, Phase, Relation, PHASES};
+use super::relate::{is_wildcard, sure, Fit, Phase, Relation, PHASES};
 use super::types::{ClassId, Ty};
 use super::walk::{Value, Walk};
 use crate::java_unit::{Expr, ExprId, Gives, Lambda, Mods, Prim, TypeRef};
@@ -13,6 +13,8 @@ pub(super) enum Arg<'a> {
         written: &'a Lambda,
         /// The value that its body gives, for a lambda whose parameters have their types written (JLS §15.12.2.2).
         gives: Option<Value>,
+        /// The types written for its parameters, when each has one.
+        types: Option<Vec<Ty>>,
     },
     Ref(super::refs::RefShape),
 }
@@ -38,6 +40,9 @@ pub(super) struct Opened<'w, 'a> {
     pub(super) params: Vec<Ty>,
     pub(super) result: Ty,
     pub(super) varargs: bool,
+    /// Whether the type arguments that the call writes are as many as the parameters, and within their bounds
+    /// (JLS §15.12.2.1, §15.12.2.2).
+    pub(super) written: Fit,
 }
 
 impl Opened<'_, '_> {
@@ -83,8 +88,15 @@ impl<'w, 'a> Walk<'w, 'a> {
                 bounds.push(list.iter().map(&through).collect());
             }
         }
+        let mut fits = sure(given || own == 0 || written.type_args.is_empty());
+        for (arg, list) in written.type_args.iter().zip(&bounds).filter(|_| given) {
+            for bound in list {
+                fits = fits.min(relation.sub(arg, bound));
+            }
+        }
         relation.add_vars(bounds);
         Opened {
+            written: fits,
             relation,
             params: it.params.iter().map(&through).collect(),
             result: through(&it.result),
@@ -107,7 +119,16 @@ impl<'w, 'a> Walk<'w, 'a> {
                 let gives = (explicit && written.gives.value)
                     .then(|| self.lambda(written, None))
                     .flatten();
-                Arg::Lambda { written, gives }
+                let types = explicit.then(|| {
+                    let types = written.params.iter();
+                    let types = types.map(|it| self.world.resolve(&it.1, &self.at()));
+                    types.collect()
+                });
+                Arg::Lambda {
+                    written,
+                    gives,
+                    types,
+                }
             }
             Expr::MethodRef(it) => Arg::Ref(self.ref_shape(it)),
             _ => Arg::Value(self.eval(id, None)),
@@ -201,7 +222,7 @@ impl<'w, 'a> Walk<'w, 'a> {
             return Fit::No;
         }
         let mut open = self.open(it, written);
-        let mut worst = Fit::Yes;
+        let mut worst = open.written;
         for (i, arg) in args.iter().enumerate() {
             let param = open.param(i, phase);
             let fit = match arg {
@@ -244,9 +265,16 @@ impl<'w, 'a> Walk<'w, 'a> {
                     Fit::Maybe
                 }
             }
-            Arg::Lambda { written, gives } => match self.function_or(to) {
+            Arg::Lambda {
+                written,
+                gives,
+                types,
+            } => match self.function_or(to) {
                 Ok(function) => {
-                    let shape = lambda_fits(written.gives, written.params.len(), &function);
+                    let mut shape = lambda_fits(written.gives, written.params.len(), &function);
+                    for (own, param) in types.iter().flatten().zip(&function.params) {
+                        shape = shape.min(takes(relation, (own, param), to));
+                    }
                     let Some(value) = gives.as_ref().filter(|_| !function.result.is_void()) else {
                         return shape;
                     };
@@ -258,7 +286,7 @@ impl<'w, 'a> Walk<'w, 'a> {
                 Err(fit) => fit,
             },
             Arg::Ref(shape) => match self.function_or(to) {
-                Ok(function) => shape.fits(&function),
+                Ok(function) => shape.fits(relation, &function),
                 Err(fit) => fit,
             },
         }
@@ -346,6 +374,7 @@ impl<'w, 'a> Walk<'w, 'a> {
             params: it.params.clone(),
             result: Ty::Unknown,
             varargs: it.varargs,
+            written: Fit::Yes,
         }
     }
 
@@ -355,17 +384,22 @@ impl<'w, 'a> Walk<'w, 'a> {
             // JLS §15.12.2.5: a primitive argument prefers the primitive parameter through the phases alone.
             return by_type;
         }
-        let (Some(a), Some(b)) = (self.world.function(a), self.world.function(b)) else {
+        let (Some(from), Some(to)) = (self.world.function(a), self.world.function(b)) else {
             return by_type;
         };
-        if a.params.len() != b.params.len() {
+        if from.params.len() != to.params.len() {
             return Fit::No;
         }
+        // A subtype is the more specific of the two, whatever its function gives.
+        if matches!((a, b), (Ty::Class(a, _), Ty::Class(b, _)) if a != b && self.world.ancestor(*b, *a).is_some())
+        {
+            return by_type;
+        }
         let gives = match arg {
-            Arg::Lambda { gives, written } => match gives {
-                Some(value) => Some(value.ty.clone()),
-                None if written.params.iter().all(|it| it.1 != TypeRef::Inferred) => None,
-                None => return by_type,
+            Arg::Lambda { gives, types, .. } => match (gives, types) {
+                (Some(value), _) => Some(value.ty.clone()),
+                (None, Some(_)) => None,
+                (None, None) => return by_type,
             },
             Arg::Ref(shape) => match shape.exact_result() {
                 Some(ty) => Some(ty),
@@ -373,18 +407,47 @@ impl<'w, 'a> Walk<'w, 'a> {
             },
             Arg::Value(_) => return by_type,
         };
-        if b.result.is_void() {
-            return Fit::Yes;
+        let pairs = from.params.iter().zip(&to.params);
+        let same = pairs.map(|(a, b)| relation.same(a, b)).min();
+        let same = same.unwrap_or(Fit::Yes);
+        if same == Fit::No {
+            return by_type;
         }
-        if a.result.is_void() {
-            return Fit::No;
-        }
-        let is_prim = |it: &Ty| matches!(it, Ty::Prim(_));
-        match (is_prim(&a.result), is_prim(&b.result)) {
-            (true, false) => sure(gives.as_ref().is_some_and(is_prim)),
-            (false, true) => sure(!gives.as_ref().is_some_and(is_prim)),
-            _ => passes(relation, &a.result, &b.result),
-        }
+        same.min(result_beats(
+            relation,
+            gives.as_ref(),
+            (&from.result, &to.result),
+        ))
+    }
+}
+
+/// The last condition of JLS §15.12.2.5: of two functions with the same parameters, the one whose result is the better
+/// for what the lambda or the method gives.
+fn result_beats(relation: &mut Relation, gives: Option<&Ty>, (a, b): (&Ty, &Ty)) -> Fit {
+    if b.is_void() {
+        return Fit::Yes;
+    }
+    if a.is_void() {
+        return Fit::No;
+    }
+    let is_prim = |it: &Ty| matches!(it, Ty::Prim(_));
+    match (is_prim(a), is_prim(b)) {
+        (true, false) => sure(gives.is_some_and(is_prim)),
+        (false, true) => sure(!gives.is_some_and(is_prim)),
+        _ => passes(relation, a, b),
+    }
+}
+
+/// Whether a lambda can write `own` for a parameter of this type: it has to be the same (JLS §15.27.3). A wildcard in the
+/// type `of` the function leaves it a choice (§18.5.3), but no primitive type is one.
+fn takes(relation: &mut Relation, (own, param): (&Ty, &Ty), of: &Ty) -> Fit {
+    let fit = relation.same(own, param);
+    let is_prim = matches!(own, Ty::Prim(_));
+    let has_choice = of.parts().iter().any(is_wildcard);
+    if has_choice && !is_prim {
+        fit.max(Fit::Maybe)
+    } else {
+        fit
     }
 }
 

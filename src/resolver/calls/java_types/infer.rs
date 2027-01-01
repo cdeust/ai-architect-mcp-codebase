@@ -4,11 +4,21 @@ use super::types::{ClassId, Ty, VarId};
 use super::world::World;
 use std::sync::Arc;
 
+/// A type that an argument or the target sets against a variable.
+#[derive(Debug, Clone, PartialEq)]
+struct Bound {
+    ty: Ty,
+    /// It comes from a generic call, whose own target may still change it (JLS §15.12.2.6).
+    is_poly: bool,
+}
+
 #[derive(Debug, Default, Clone)]
 pub(super) struct Bounds {
-    equal: Vec<Ty>,
-    lower: Vec<Ty>,
-    upper: Vec<Ty>,
+    equal: Vec<Bound>,
+    lower: Vec<Bound>,
+    upper: Vec<Bound>,
+    /// The wildcards whose capture the variable is: each is a type of its own (JLS §5.1.10).
+    captured: Vec<Bound>,
     /// The bounds that the declaration writes.
     pub(super) declared: Vec<Ty>,
 }
@@ -36,30 +46,107 @@ impl Relation<'_, '_> {
         if matches!(ty, Ty::Prim(_)) {
             return Fit::No;
         }
-        let fit = self.within_declared(var, ty);
-        push(&mut self.var(var).lower, ty);
+        let bound = self.noted(ty);
+        if !push(&mut self.var(var).lower, &bound) {
+            return Fit::Yes;
+        }
+        let mut fit = self.within_declared(var, ty);
+        let of = self.var(var).clone();
+        for it in of.equal.iter().chain(&of.upper) {
+            fit = fit.min(self.agree(&bound, it, Self::sub));
+        }
+        for it in &of.captured {
+            // Nothing but the lower bound of a capture is below it (JLS §4.10.2).
+            fit = fit.min(
+                self.agree(&bound, it, |relation, ty, captured| match captured {
+                    Ty::Super(lower) => relation.sub(ty, lower),
+                    _ => unlike(ty),
+                }),
+            );
+        }
         fit
     }
 
-    pub(super) fn bound_above(&mut self, var: u32, ty: &Ty) {
-        push(&mut self.var(var).upper, ty);
+    pub(super) fn bound_above(&mut self, var: u32, ty: &Ty) -> Fit {
+        let bound = self.noted(ty);
+        if !push(&mut self.var(var).upper, &bound) {
+            return Fit::Yes;
+        }
+        let of = self.var(var).clone();
+        let below = of.equal.iter().chain(&of.lower).chain(&of.captured);
+        below.fold(Fit::Yes, |fit, it| {
+            fit.min(self.agree(it, &bound, Self::sub))
+        })
     }
 
     pub(super) fn bound_equal(&mut self, var: u32, ty: &Ty) -> Fit {
         if matches!(ty, Ty::Prim(_)) {
             return Fit::No;
         }
-        // `List<? extends T>` against `List<X>` captures: the bound is what later calls read.
-        match ty {
-            Ty::Extends(it) => {
-                push(&mut self.var(var).lower, it);
-                return Fit::Yes;
-            }
-            Ty::Any | Ty::Super(_) => return Fit::Yes,
-            _ => {}
+        let bound = self.noted(ty);
+        if matches!(ty, Ty::Extends(_) | Ty::Any | Ty::Super(_)) {
+            return self.bound_by_capture(var, bound);
         }
-        let fit = self.within_declared(var, ty);
-        push(&mut self.var(var).equal, ty);
+        if !push(&mut self.var(var).equal, &bound) {
+            return Fit::Yes;
+        }
+        let mut fit = self.within_declared(var, ty);
+        // JLS §18.3.1: what equals a variable equals, contains and is below what its other bounds say.
+        let of = self.var(var).clone();
+        for it in of.equal.iter().filter(|it| **it != bound) {
+            fit = fit.min(self.agree(it, &bound, Self::same));
+        }
+        for it in &of.lower {
+            fit = fit.min(self.agree(it, &bound, Self::sub));
+        }
+        for it in &of.upper {
+            fit = fit.min(self.agree(&bound, it, Self::sub));
+        }
+        for it in &of.captured {
+            fit = fit.min(self.agree(&bound, it, |_, ty, _| unlike(ty)));
+        }
+        fit
+    }
+
+    /// `List<? extends Number>` against `List<T>`: the variable is the capture, and no other type is.
+    fn bound_by_capture(&mut self, var: u32, bound: Bound) -> Fit {
+        let of = self.var(var).clone();
+        self.var(var).captured.push(bound.clone());
+        let mut fit = match &bound.ty {
+            Ty::Extends(upper) => self.within_declared(var, upper),
+            // The parameter that the wildcard stands for may have a bound of its own.
+            _ => {
+                let object = self.world.object.clone();
+                self.within_declared(var, &object).max(Fit::Maybe)
+            }
+        };
+        for it in of.equal.iter().chain(&of.lower).chain(&of.captured) {
+            fit = fit.min(self.agree(it, &bound, |_, ty, _| unlike(ty)));
+        }
+        for it in &of.upper {
+            fit = fit.min(self.agree(&bound, it, Self::sub));
+        }
+        fit
+    }
+
+    fn noted(&self, ty: &Ty) -> Bound {
+        Bound {
+            ty: ty.clone(),
+            is_poly: self.is_poly,
+        }
+    }
+
+    /// Whether two bounds of one variable can hold at once.
+    fn agree(
+        &mut self,
+        a: &Bound,
+        b: &Bound,
+        holds: impl FnOnce(&mut Self, &Ty, &Ty) -> Fit,
+    ) -> Fit {
+        let before = std::mem::replace(&mut self.is_poly, a.is_poly || b.is_poly);
+        let fit = holds(self, &a.ty, &b.ty);
+        let fit = self.softened(fit);
+        self.is_poly = before;
         fit
     }
 
@@ -71,10 +158,6 @@ impl Relation<'_, '_> {
         let declared = self.var(var).declared.clone();
         let mut worst = Fit::Yes;
         for bound in declared {
-            if matches!(bound, Ty::Infer(_)) {
-                self.sub(ty, &bound);
-                continue;
-            }
             let fit = self.sub(ty, &bound);
             // The arguments of a bound may name variables that later arguments fix.
             let fit = if fit == Fit::No && bound.has_infer() {
@@ -105,15 +188,24 @@ impl Relation<'_, '_> {
         }
         open.push(var);
         let bounds = self.vars.get(var as usize)?;
-        let mut proper = |list: &[Ty]| -> Vec<Ty> {
-            let found = list.iter().filter_map(|it| self.closed(it, open));
+        let mut proper = |list: &[Bound]| -> Vec<Ty> {
+            let found = list.iter().filter_map(|it| self.closed(&it.ty, open));
             found
                 .filter(|it| !matches!(it, Ty::Null | Ty::Free))
                 .collect()
         };
         let mut found = proper(&bounds.equal).into_iter().next();
         if found.is_none() {
-            let lower = proper(&bounds.lower);
+            // The bound of a capture is what later calls read.
+            let captured = bounds.captured.iter().filter_map(|it| match &it.ty {
+                Ty::Extends(upper) => Some(Bound {
+                    ty: (**upper).clone(),
+                    ..*it
+                }),
+                _ => None,
+            });
+            let lower: Vec<Bound> = bounds.lower.iter().cloned().chain(captured).collect();
+            let lower = proper(&lower);
             if !lower.is_empty() {
                 found = Some(self.world.least_upper(&lower));
             }
@@ -176,9 +268,21 @@ impl Relation<'_, '_> {
     }
 }
 
-fn push(list: &mut Vec<Ty>, ty: &Ty) {
-    if !list.contains(ty) {
-        list.push(ty.clone());
+/// Adds a bound, unless it is there.
+fn push(list: &mut Vec<Bound>, bound: &Bound) -> bool {
+    let is_new = !list.contains(bound);
+    if is_new {
+        list.push(bound.clone());
+    }
+    is_new
+}
+
+/// Whether a type may stand for the capture of a wildcard, which is no type that a program can write.
+fn unlike(ty: &Ty) -> Fit {
+    match ty {
+        Ty::Null | Ty::Free | Ty::Infer(_) => Fit::Yes,
+        it if !it.is_known() => Fit::Maybe,
+        _ => Fit::No,
     }
 }
 

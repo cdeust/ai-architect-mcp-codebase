@@ -1,5 +1,7 @@
 //! The members of a type (JLS §8.2, §9.2, §10.7) as a place in the program can use them (§6.6).
-use super::names::At;
+use super::access::Through;
+use super::names::{At, Locals};
+use super::relate::Fit;
 use super::types::{ClassId, MethodId, Ty};
 use super::world::{Signature, World};
 use crate::java_unit::{Mods, CONSTRUCTOR};
@@ -26,7 +28,7 @@ pub(super) struct Candidate {
     pub(super) result: Ty,
     pub(super) bounds: Vec<Vec<Ty>>,
     pub(super) varargs: bool,
-    /// A nearer class, which was not read in full, may override or hide it (JLS §8.4.8).
+    /// A nearer class, which was not read in full, may override or hide it (JLS §8.4.8), or the access to it hangs on one.
     pub(super) may_be_hidden: bool,
 }
 
@@ -42,12 +44,34 @@ pub(super) struct Candidates {
 pub(super) struct Asked<'n> {
     pub(super) name: &'n str,
     pub(super) from: ClassId,
+    pub(super) through: Through,
+}
+
+impl<'n> Asked<'n> {
+    pub(super) fn of_itself(name: &'n str, from: ClassId) -> Self {
+        let through = Through::Itself;
+        Asked {
+            name,
+            from,
+            through,
+        }
+    }
+
+    pub(super) fn of_value(name: &'n str, from: ClassId) -> Self {
+        let through = Through::Value;
+        Asked {
+            name,
+            from,
+            through,
+        }
+    }
 }
 
 /// The type of a field; whether a supertype that no source shows may declare one of that name nearer.
 pub(super) struct FieldFound {
     pub(super) ty: Ty,
     pub(super) sure: bool,
+    pub(super) is_static: bool,
 }
 
 impl World<'_> {
@@ -63,6 +87,7 @@ impl World<'_> {
                 class: Some(class),
                 method: Some(index as u32),
                 header_of: None,
+                locals: Locals::At(None),
             };
             let params = method.params.iter().map(|it| self.resolve(&it.1, &at));
             let of = |it: &crate::java_unit::TypeParam| -> Vec<Ty> {
@@ -81,12 +106,13 @@ impl World<'_> {
         slot.get().map_or(&[], Vec::as_slice)
     }
 
-    fn inside(&self, class: ClassId) -> At {
+    fn inside(&self, class: ClassId) -> At<'_> {
         At {
             file: self.file(class),
             class: Some(class),
             method: None,
             header_of: None,
+            locals: Locals::At(None),
         }
     }
 
@@ -147,15 +173,22 @@ impl World<'_> {
         args.is_empty() && !self.decl(class).params.is_empty()
     }
 
-    /// The field `name` of the class (JLS §8.3), its own first, then those it inherits.
-    pub(super) fn field(&self, class: ClassId, args: &Arc<[Ty]>, name: &str) -> Option<FieldFound> {
+    /// The field of the class that the asking place can reach (JLS §8.3), its own first, then those it inherits.
+    pub(super) fn field(
+        &self,
+        class: ClassId,
+        args: &Arc<[Ty]>,
+        asked: Asked,
+    ) -> Option<FieldFound> {
         let ancestry = self.ancestry(class);
         for (id, its) in &ancestry.all {
             let mut fields = self.decl(*id).fields.iter();
-            let Some(index) = fields.position(|it| it.name.as_ref() == name) else {
+            let Some(index) = fields.position(|it| it.name.as_ref() == asked.name) else {
                 continue;
             };
-            if *id != class && self.decl(*id).fields[index].mods.has(Mods::PRIVATE) {
+            let mods = self.decl(*id).fields[index].mods;
+            let access = self.reaches((*id, mods), class, asked);
+            if access == Fit::No {
                 continue;
             }
             let ty = self.field_types(*id).get(index)?;
@@ -163,7 +196,8 @@ impl World<'_> {
             let ty = ty.with_args(*id, its).with_args(class, &seen);
             return Some(FieldFound {
                 ty,
-                sure: *id == class || ancestry.outside.is_empty(),
+                sure: access == Fit::Yes && (*id == class || ancestry.outside.is_empty()),
+                is_static: mods.has(Mods::STATIC),
             });
         }
         None
@@ -220,8 +254,9 @@ impl World<'_> {
             Ty::All(list) => self.of_all(list, asked),
             Ty::Extends(it) => self.methods(it, asked),
             Ty::Array(_) => {
-                let mut found = self.methods(&self.object, asked);
-                // JLS §10.7: `clone` of an array returns its own type.
+                // JLS §10.7: `clone` of an array is public, and returns its own type.
+                let through = Through::Itself;
+                let mut found = self.methods(&self.object, Asked { through, ..asked });
                 if asked.name == "clone" {
                     for it in &mut found.list {
                         it.result = on.clone();
@@ -244,8 +279,17 @@ impl World<'_> {
             found.open |= more.open;
             for mut it in more.list {
                 it.may_be_hidden |= may_be_hidden;
-                if !found.list.iter().any(|other| self.overrides(other, &it)) {
-                    found.list.push(it);
+                match found
+                    .list
+                    .iter_mut()
+                    .find(|other| self.overrides(other, &it))
+                {
+                    // `<T extends Parent & Child>`: of two bounds, the one below the other overrides (JLS §8.4.8).
+                    Some(other) if self.ancestor(it.id.class, other.id.class).is_some() => {
+                        *other = it;
+                    }
+                    Some(_) => {}
+                    None => found.list.push(it),
                 }
             }
         }
@@ -281,7 +325,11 @@ impl World<'_> {
                 break;
             }
             for (index, method) in self.decl(*id).methods.iter().enumerate() {
-                if method.name.as_ref() != asked.name || !self.can_use(*id, index, (class, asked)) {
+                if method.name.as_ref() != asked.name || self.is_kept_by(*id, class, method.mods) {
+                    continue;
+                }
+                let access = self.reaches((*id, method.mods), class, asked);
+                if access == Fit::No {
                     continue;
                 }
                 let seen = seen.get_or_insert_with(|| self.seen_through(class, args));
@@ -293,7 +341,8 @@ impl World<'_> {
                     it.result = self.erased(&it.result);
                     it.bounds.clear();
                 }
-                it.may_be_hidden = is_hidden || ancestry.is_cut && self.is_interface(*id);
+                it.may_be_hidden =
+                    is_hidden || access == Fit::Maybe || ancestry.is_cut && self.is_interface(*id);
                 if !found.list.iter().any(|other| self.overrides(other, &it)) {
                     found.list.push(it);
                 }
@@ -326,17 +375,9 @@ impl World<'_> {
         })
     }
 
-    /// Whether the method is a member of `class` that the asking place can reach (JLS §6.6, §8.4.8).
-    fn can_use(&self, id: ClassId, index: usize, (class, asked): (ClassId, Asked)) -> bool {
-        let mods = self.decl(id).methods[index].mods;
-        if mods.has(Mods::PRIVATE) {
-            // A private member is not inherited, and the whole top level class can reach it.
-            return id == class && self.outermost(id) == self.outermost(asked.from);
-        }
-        if id != class && mods.has(Mods::STATIC) && self.is_interface(id) {
-            return false;
-        }
-        mods.has(Mods::PUBLIC.with(Mods::PROTECTED)) || self.package(id) == self.package(asked.from)
+    /// Whether `class` does not inherit the method for being a static one of an interface (JLS §8.4.8).
+    fn is_kept_by(&self, id: ClassId, class: ClassId, mods: Mods) -> bool {
+        id != class && mods.has(Mods::STATIC) && self.is_interface(id)
     }
 
     /// Whether `a`, found first, overrides or hides `b` (JLS §8.4.2, §8.4.8.1).

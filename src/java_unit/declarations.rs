@@ -24,6 +24,7 @@ impl Lower<'_> {
         let kind = kind_of(node)?;
         let mut decl = self.empty_type(self.field_text(node, "name"), kind);
         decl.mods = self.type_mods(node);
+        decl.at = node.start_byte() as u32;
         decl.params = self.type_params(node);
         for clause in children(node) {
             match clause.kind() {
@@ -55,6 +56,12 @@ impl Lower<'_> {
             parent: self.place.of,
             within: self.place.method,
             is_local: false,
+            // That of the type around it, for one that Lombok writes there.
+            at: self
+                .place
+                .of
+                .map_or(0, |it| self.unit.types[it as usize].at),
+            until: 0,
             node: None,
             params: Vec::new(),
             extends: Vec::new(),
@@ -301,6 +308,7 @@ impl Lower<'_> {
         let new = New {
             site: self.ids.sites.get(&node.id()).copied(),
             outer: None,
+            type_args: Vec::new(),
             ty: ty.clone(),
             diamond: false,
             args: self.args(node),
@@ -319,6 +327,7 @@ impl Lower<'_> {
     pub(super) fn anonymous(&mut self, ty: TypeRef, body: Node) -> TypeId {
         let mut decl = self.empty_type(Name::default(), TypeKind::Anonymous);
         decl.is_local = true;
+        decl.at = body.start_byte() as u32;
         decl.extends.push(ty);
         decl.mods = Mods::default().when(body.has_error(), Mods::BROKEN);
         let id = self.push_type(decl);
@@ -328,7 +337,10 @@ impl Lower<'_> {
 
     pub(super) fn local_type(&mut self, node: Node) -> Option<Stmt> {
         let id = self.type_declaration(node)?;
-        self.unit.types[id as usize].is_local = true;
+        let decl = &mut self.unit.types[id as usize];
+        decl.is_local = true;
+        // JLS §6.3: the rest of the block, or of the group of a `switch`.
+        decl.until = node.parent().unwrap_or(node).end_byte() as u32;
         Some(Stmt::Type(id))
     }
 

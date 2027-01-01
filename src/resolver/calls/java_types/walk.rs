@@ -1,7 +1,7 @@
 //! The walk over the bodies of one file: what is in scope at each place, and what each call site binds to.
 use super::functions::Function;
 use super::members::Asked;
-use super::names::At;
+use super::names::{At, Locals};
 use super::types::{ClassId, MethodId, Ty};
 use super::world::World;
 use crate::java_unit::{ExprId, Lambda, LambdaBody, Mods, Unit};
@@ -71,6 +71,8 @@ pub(super) struct Found {
 pub(super) enum Slot<'a> {
     Var(&'a str, Value),
     Class(ClassId),
+    /// A local class, from its declaration to the end of the block around it (JLS §6.3).
+    Local(ClassId),
 }
 
 /// The body whose results are gathered: a method, a lambda, or a switch.
@@ -97,6 +99,8 @@ pub(super) struct Walk<'w, 'a> {
     /// The expression that a statement reads for its effect alone (JLS §14.8).
     pub(super) statement: Option<ExprId>,
     pub(super) rounds: u32,
+    /// The label of the statement that is read next.
+    pub(super) label: Option<&'a str>,
     pub(super) broken: bool,
     /// What is left of the work that one body may cost.
     pub(super) budget: u32,
@@ -126,6 +130,7 @@ pub(super) fn walk_file(world: &World, file: u32) -> Found {
         round: 0,
         statement: None,
         rounds: 0,
+        label: None,
         broken: false,
         budget: BUDGET,
         found: Found::default(),
@@ -211,12 +216,13 @@ impl<'w, 'a> Walk<'w, 'a> {
         self.env.truncate(mark);
     }
 
-    pub(super) fn at(&self) -> At {
+    pub(super) fn at(&self) -> At<'_> {
         At {
             file: Some(self.file),
             class: Some(self.class),
             method: self.method,
             header_of: None,
+            locals: Locals::Around(&self.env),
         }
     }
 
@@ -244,10 +250,7 @@ impl<'w, 'a> Walk<'w, 'a> {
 
     /// Notes a method without parameters that a statement calls by itself, and gives the type of its result.
     pub(super) fn insert(&mut self, on: &Ty, name: &str) -> Ty {
-        let asked = Asked {
-            name,
-            from: self.class,
-        };
+        let asked = Asked::of_value(name, self.class);
         let list = self.world.methods(on, asked).list;
         let Some(it) = list.into_iter().find(|it| it.params.is_empty()) else {
             return Ty::Unknown;
@@ -260,17 +263,18 @@ impl<'w, 'a> Walk<'w, 'a> {
 
     /// The class whose member a variable of the scope is, or the variable itself (JLS §6.4.1).
     pub(super) fn variable(&self, name: &str) -> Option<Value> {
+        let asked = Asked::of_itself(name, self.class);
         let (mut sure, mut unread) = (true, Vec::new());
         for slot in self.env.iter().rev() {
             match slot {
                 Slot::Var(it, value) if *it == name => return Some(value.clone().doubted(sure)),
-                Slot::Var(..) => {}
+                Slot::Var(..) | Slot::Local(_) => {}
                 Slot::Class(id) => {
                     let this = self.world.this_type(*id);
                     let Ty::Class(_, args) = this else {
                         continue;
                     };
-                    if let Some(found) = self.world.field(*id, &args, name) {
+                    if let Some(found) = self.world.field(*id, &args, asked) {
                         let value = Value::of(self.world.opened(found.ty));
                         return Some(value.doubted(sure && found.sure));
                     }
@@ -284,29 +288,34 @@ impl<'w, 'a> Walk<'w, 'a> {
             .or_else(|| (!sure).then(|| Value::of(self.world.near(&unread)).doubted(false)))
     }
 
-    /// A field that `import static` names (JLS §7.5.3, §7.5.4).
+    /// A field that `import static` names (JLS §7.5.3, §7.5.4): a single import hides those on demand (§6.4.1).
     fn imported_field(&self, name: &str) -> Option<Value> {
-        for it in self.unit.imports.iter().filter(|it| it.is_static) {
-            let class = if it.on_demand {
-                it.path.as_ref()
-            } else {
-                match it.path.rsplit_once('.') {
-                    Some((class, member)) if member == name => class,
-                    _ => continue,
-                }
-            };
+        let statics = self.unit.imports.iter().filter(|it| it.is_static);
+        let single = statics.clone().filter(|it| !it.on_demand);
+        for (class, _) in single
+            .filter_map(|it| it.path.rsplit_once('.'))
+            .filter(|it| it.1 == name)
+        {
             let Some(id) = self.world.find_path(class, self.file) else {
-                if it.on_demand {
-                    continue;
-                }
                 return Some(Value::unknown());
             };
-            let none = std::sync::Arc::new([]);
-            if let Some(found) = self.world.field(id, &(none as _), name) {
-                return Some(Value::of(self.world.opened(found.ty)).doubted(found.sure));
+            if let Some(found) = self.static_field(id, name) {
+                return Some(found);
             }
         }
-        None
+        let mut on_demand = statics.filter(|it| it.on_demand);
+        on_demand.find_map(|it| {
+            let id = self.world.find_path(&it.path, self.file)?;
+            self.static_field(id, name)
+        })
+    }
+
+    /// An import names the static members that the file can reach, and no other.
+    fn static_field(&self, class: ClassId, name: &str) -> Option<Value> {
+        let asked = Asked::of_itself(name, self.class);
+        let found = self.world.field(class, &std::sync::Arc::from([]), asked)?;
+        let value = Value::of(self.world.opened(found.ty)).doubted(found.sure);
+        found.is_static.then_some(value)
     }
 
     /// The body of a lambda under its function type: the values that it gives, none for a body without any.

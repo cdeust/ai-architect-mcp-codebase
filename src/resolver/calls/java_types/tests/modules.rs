@@ -28,6 +28,7 @@ fn calls(builds: &[(&str, &str)]) -> Vec<String> {
 }
 
 const OUT: &str = "Some(Outside { proved: false })";
+const OUT_RAW: &str = "Outside { proved: false }";
 
 #[test]
 fn a_dependency_of_the_module_says_which_copy_is_meant() {
@@ -86,4 +87,46 @@ fn a_script_of_gradle_calls_the_java_of_build_src_alone() {
         doubted,
         ["buildSrc/src/main/java/a/Version.java::Version::next#1"]
     );
+}
+
+/// Maven and Gradle compile `src/main` without `src/test`: a class of that name is then another one, of an
+/// artifact. A build may hand the tests to another source set, or to another module.
+#[test]
+fn the_main_sources_never_see_a_class_of_the_tests() {
+    let of = |from: &str, item: &str| {
+        let (found, ..) = resolved(&[(from, CLIENT), (item, ITEM)]);
+        let mut answers: Vec<(&u32, &Answer)> = found.answers[from].iter().collect();
+        answers.sort_by_key(|it| *it.0);
+        let sure = answers.iter().map(|it| match it.1 {
+            Answer::Node { certain, .. } => certain.to_string(),
+            it => format!("{it:?}"),
+        });
+        sure.collect::<Vec<_>>()
+    };
+    let (main, test) = ("src/main/java/p", "src/test/java/p");
+    let file = |root: &str, name: &str| format!("{root}/{name}.java");
+    let between = |from: &str, item: &str| of(&file(from, "Use"), &file(item, "Item"));
+    assert_eq!(between(main, test), [OUT_RAW, OUT_RAW]);
+    assert_eq!(between(test, main), ["true", "true"]);
+    assert_eq!(between(test, test), ["true", "true"]);
+    assert_eq!(between(main, main), ["true", "true"]);
+    assert_eq!(between("src/jmh/java/p", test), ["false", "false"]);
+    assert_eq!(
+        between(&format!("app/{main}"), &format!("lib/{test}")),
+        ["false", "false"]
+    );
+}
+
+/// The class of another module, and not its double in the tests of this one.
+#[test]
+fn a_double_of_the_tests_does_not_stand_for_the_class_of_another_module() {
+    let from = "app/src/main/java/p/Use.java";
+    let (found, ..) = resolved(&[
+        (from, CLIENT),
+        ("app/src/test/java/p/Item.java", ITEM),
+        ("lib/src/main/java/p/Item.java", ITEM),
+    ]);
+    let is_of_lib = |it: &Answer| matches!(it, Answer::Node { id, .. } if id.starts_with("lib/"));
+    assert_eq!(found.answers[from].len(), 2);
+    assert!(found.answers[from].values().all(is_of_lib));
 }

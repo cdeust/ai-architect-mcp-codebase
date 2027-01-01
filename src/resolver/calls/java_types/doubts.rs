@@ -2,7 +2,7 @@
 //! bound, with the reason in words. The causes are those of the language, of Lombok and of the annotations that the
 //! sources write; none is a guess on a name.
 use super::members::Asked;
-use super::names::At;
+use super::names::{At, Locals};
 use super::types::{ClassId, MethodId, Ty};
 use super::walk::{Found, Target};
 use super::world::World;
@@ -132,10 +132,7 @@ impl Doubts<'_, '_> {
         if decl.kind != TypeKind::Class || !(has_none || constructors.any(is_silent)) {
             return;
         }
-        let asked = Asked {
-            name: CONSTRUCTOR,
-            from: class,
-        };
+        let asked = Asked::of_itself(CONSTRUCTOR, class);
         let above = self.world.superclass(class);
         for it in self.world.methods(&above, asked).list {
             if it.params.is_empty() || it.varargs && it.params.len() == 1 {
@@ -147,7 +144,7 @@ impl Doubts<'_, '_> {
     /// What Lombok writes for `equals`, `hashCode` and `toString` can call the same method of the superclass.
     fn object_methods(&mut self, class: ClassId) {
         for name in ["equals", "canEqual", "hashCode", "toString"] {
-            let asked = Asked { name, from: class };
+            let asked = Asked::of_itself(name, class);
             for it in self
                 .world
                 .methods(&self.world.superclass(class), asked)
@@ -166,6 +163,7 @@ impl Doubts<'_, '_> {
                 class: None,
                 method: None,
                 header_of: None,
+                locals: Locals::At(None),
             };
             for ty in &it.unit.named_by_annotations {
                 let Ty::Class(class, _) = self.world.resolve(ty, &at) else {

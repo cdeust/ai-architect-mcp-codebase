@@ -252,6 +252,7 @@ impl Lower<'_> {
         Expr::New(Box::new(New {
             site: self.ids.sites.get(&node.id()).copied(),
             outer,
+            type_args: child(node, "type_arguments").map_or_else(Vec::new, |it| self.types(it)),
             ty,
             diamond,
             args,

@@ -6,6 +6,7 @@
 //! factories and the properties of their classes (JavaBeans 1.01 §8.3), and so on for the class of each property. The
 //! same holds of a framework that does so when the program runs. No source shows these calls.
 use super::doubts::Doubts;
+use super::members::Asked;
 use super::types::{ClassId, MethodId, Ty};
 use crate::graph_store::java_units::Doubt;
 use crate::java_unit::{Method, Mods, Prim, TypeDecl, TypeKind, TypeRef, CONSTRUCTOR};
@@ -91,7 +92,8 @@ impl Doubts<'_, '_> {
             let decl = world.decl(*above);
             // A field that is not private is a property too, and Lombok may write the accessors of any other.
             for it in decl.fields.iter().filter(|it| !it.mods.has(Mods::STATIC)) {
-                if let Some(field) = world.field(*above, &std::sync::Arc::from([]), &it.name) {
+                let asked = Asked::of_itself(&it.name, *above);
+                if let Some(field) = world.field(*above, &std::sync::Arc::from([]), asked) {
                     classes_of(&field.ty, &mut found);
                 }
             }

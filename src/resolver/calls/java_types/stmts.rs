@@ -1,4 +1,5 @@
 //! Statements, and the scope of the variables that they declare (JLS §6.3).
+use super::members::Asked;
 use super::types::ClassId;
 use super::types::Ty;
 use super::walk::{Results, Slot, Value, Walk};
@@ -42,6 +43,7 @@ impl<'a> Walk<'_, 'a> {
 
     /// One statement of a block. What it declares for the statements after it stays in scope.
     fn step(&mut self, id: StmtId) {
+        let label = self.label.take();
         match self.unit.stmt(id) {
             Stmt::Block(list) => self.block(list),
             Stmt::Local(ty, variables) => self.local(ty, variables),
@@ -56,22 +58,29 @@ impl<'a> Walk<'_, 'a> {
             Stmt::While(condition, body) => {
                 let scope = self.condition(*condition);
                 self.within(&scope.when_true, *body);
-                self.declare(&scope.when_false);
+                self.after_loop(scope, (*body, label));
             }
             Stmt::DoWhile(body, condition) => {
                 self.stmt(*body);
                 let scope = self.condition(*condition);
-                self.declare(&scope.when_false);
+                self.after_loop(scope, (*body, label));
             }
-            Stmt::For(it) => self.for_loop(it),
+            Stmt::For(it) => self.for_loop(it, label),
             Stmt::ForEach(it) => self.for_each(it),
             Stmt::Try(it) => self.try_catch(it),
             Stmt::Return(value) => self.give(*value, false),
             Stmt::Yield(value) => self.give(Some(*value), true),
-            Stmt::Break { .. } | Stmt::Continue => {}
+            Stmt::Break(_) | Stmt::Continue => {}
+            // It introduces what the statement in it does (JLS §6.3.2.6).
+            Stmt::Labeled(label, body) => {
+                self.label = Some(label);
+                self.step(*body);
+            }
             Stmt::Type(index) => {
                 let start = self.world.starts[self.file as usize];
-                self.class_body(ClassId(start + index));
+                let id = ClassId(start + index);
+                self.env.push(Slot::Local(id));
+                self.class_body(id);
             }
             Stmt::Parts(exprs, stmts) => {
                 for it in exprs {
@@ -122,7 +131,7 @@ impl<'a> Walk<'_, 'a> {
         }
     }
 
-    fn for_loop(&mut self, it: &'a For) {
+    fn for_loop(&mut self, it: &'a For, label: Option<&str>) {
         let mark = self.env.len();
         for init in &it.init {
             self.step(*init);
@@ -138,7 +147,15 @@ impl<'a> Walk<'_, 'a> {
         self.stmt(it.body);
         self.env.truncate(inside);
         self.env.truncate(mark);
-        self.declare(&scope.when_false);
+        self.after_loop(scope, (it.body, label));
+    }
+
+    /// JLS §6.3.2.3 to §6.3.2.5: what the condition introduces when it is false is in scope after the loop, unless a
+    /// `break` in its body leaves the loop.
+    fn after_loop(&mut self, scope: Bindings<'a>, (body, label): (StmtId, Option<&str>)) {
+        if !scope.when_false.is_empty() && !self.unit.leaves(body, label) {
+            self.declare(&scope.when_false);
+        }
     }
 
     fn for_each(&mut self, it: &'a ForEach) {
@@ -313,7 +330,10 @@ impl<'a> Walk<'_, 'a> {
         };
         let fields = &self.world.decl(*id).fields;
         let found = fields.get(index);
-        let found = found.and_then(|it| self.world.field(*id, args, &it.name));
+        let found = found.and_then(|it| {
+            let asked = Asked::of_itself(&it.name, *id);
+            self.world.field(*id, args, asked)
+        });
         // Without arguments they are inferred from the value (JLS §18.5.5), which is not read here.
         let is_raw = args.is_empty() && !self.world.decl(*id).params.is_empty();
         found.filter(|_| !is_raw).map_or(Ty::Unknown, |it| it.ty)
@@ -331,6 +351,11 @@ impl<'a> Walk<'_, 'a> {
             self.arm(arm, &on.ty, want);
             if arm.arrow {
                 self.env.truncate(mark);
+            } else {
+                // JLS §6.3: a variable is in scope in the next groups, a local class is not.
+                let group = self.env.split_off(mark);
+                let stays = |it: &Slot| !matches!(it, Slot::Local(_));
+                self.env.extend(group.into_iter().filter(stays));
             }
         }
         self.env.truncate(mark);

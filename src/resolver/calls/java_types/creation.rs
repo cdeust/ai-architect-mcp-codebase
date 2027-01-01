@@ -1,4 +1,5 @@
 //! Instance creations, and the calls between constructors (JLS §15.9, §8.8.7).
+use super::access::Through;
 use super::calls::{Passed, Receiver};
 use super::members::Asked;
 use super::select::Written;
@@ -10,9 +11,9 @@ impl<'a> Walk<'_, 'a> {
     /// `this(..)` and `super(..)`.
     pub(super) fn explicit_constructor(&self, on: ExprId) -> Receiver {
         if !matches!(self.unit.expr(on), Expr::This(_)) {
-            return self.constructors(&self.world.superclass(self.class));
+            return self.constructors(&self.world.superclass(self.class), Through::Itself);
         }
-        let mut found = self.constructors(&self.world.this_type(self.class));
+        let mut found = self.constructors(&self.world.this_type(self.class), Through::Itself);
         // JLS §8.8.7: no constructor invokes itself.
         let own = self.method.map(|index| MethodId {
             class: self.class,
@@ -34,10 +35,11 @@ impl<'a> Walk<'_, 'a> {
         Value::unknown()
     }
 
-    fn constructors(&self, ty: &Ty) -> Receiver {
+    fn constructors(&self, ty: &Ty, through: Through) -> Receiver {
         let asked = Asked {
             name: CONSTRUCTOR,
             from: self.class,
+            through,
         };
         Receiver {
             all: self.world.methods(ty, asked),
@@ -88,7 +90,14 @@ impl<'a> Walk<'_, 'a> {
         } else {
             ty.clone()
         };
-        let receiver = self.constructors(&on);
+        // JLS §6.6.2.2: a protected constructor makes an instance of a subclass alone.
+        let receiver = self.constructors(
+            &on,
+            match new.body {
+                Some(_) => Through::Itself,
+                None => Through::Value,
+            },
+        );
         if receiver.all.list.is_empty() {
             self.read_all(&new.args);
             // The default constructor: what the site names is the class.
@@ -101,10 +110,12 @@ impl<'a> Walk<'_, 'a> {
                 ..Value::of(self.diamond_type(*id, want))
             };
         }
+        let type_args = new.type_args.iter();
+        let type_args = type_args.map(|it| self.world.resolve(it, &self.at()));
         let passed = Passed {
             args: &new.args,
             written: Written {
-                type_args: Vec::new(),
+                type_args: type_args.collect(),
                 diamond: new.diamond.then_some(*id),
             },
             want: want.filter(|_| new.diamond),

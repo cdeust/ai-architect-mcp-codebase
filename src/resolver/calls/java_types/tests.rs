@@ -98,6 +98,23 @@ fn check(source: &str, expected: &[&str]) {
     assert_eq!(found, expected);
 }
 
+/// The sources of a case: one file, or several that each start with `//- path`.
+fn files(source: &str) -> Vec<(&str, &str)> {
+    let mut several = source.split("//- ");
+    match several.next() {
+        Some("") => several.filter_map(|it| it.split_once('\n')).collect(),
+        _ => vec![("p/A.java", source)],
+    }
+}
+
+macro_rules! cases {
+    ($($name:literal),+) => {[$((
+        $name,
+        include_str!(concat!("tests/cases/", $name, ".java")),
+        include_str!(concat!("tests/cases/", $name, ".txt")),
+    )),+]};
+}
+
 /// The methods that `javac` 21 calls in these sources, as `javap -c -l -p` shows them line by line. Each list was compared
 /// with that output on 31 December 2026: the descriptor of each call against the line of the declaration that has it, and
 /// no two overloads share a line. The lists differ from the bytecode in this: a default constructor is the line of its
@@ -105,26 +122,32 @@ fn check(source: &str, expected: &[&str]) {
 /// record pattern; a class of a method body has no node; a call through `this` in such a class names the superclass.
 #[test]
 fn a_case_is_bound_as_the_compiler_binds_it() {
-    let cases = [
-        (
-            include_str!("tests/cases/expressions.java"),
-            include_str!("tests/cases/expressions.txt"),
-        ),
-        (
-            include_str!("tests/cases/statements.java"),
-            include_str!("tests/cases/statements.txt"),
-        ),
-        (
-            include_str!("tests/cases/inference.java"),
-            include_str!("tests/cases/inference.txt"),
-        ),
-        (
-            include_str!("tests/cases/names.java"),
-            include_str!("tests/cases/names.txt"),
-        ),
+    let cases = cases!["expressions", "statements", "inference", "names"];
+    for (name, source, expected) in cases {
+        let found = bound(&files(source));
+        assert_eq!(found, expected.lines().collect::<Vec<_>>(), "{name}");
+    }
+}
+
+/// The cases of the review of #677, each with its opposites. The lists were compared on 1 January 2027 with what `javac` 21
+/// binds each name to (`com.sun.source.util.Trees`), and with `javap` for the constructor that an anonymous class calls.
+/// A `?` stands where the engine only guesses: in `bounds`, a wildcard deep in a type, or an argument that takes its type
+/// from the method, where the guess may be another overload than the one of `javac`.
+#[test]
+fn a_case_of_the_review_is_bound_as_the_compiler_binds_it() {
+    let cases = cases![
+        "access",
+        "bounds",
+        "interfaces",
+        "labels",
+        "lambdas",
+        "local_classes",
+        "references",
+        "static_fields",
+        "type_arguments"
     ];
-    for (source, expected) in cases {
-        let found = bound(&[("p/A.java", source)]);
-        assert_eq!(found, expected.lines().collect::<Vec<_>>());
+    for (name, source, expected) in cases {
+        let found = bound(&files(source));
+        assert_eq!(found, expected.lines().collect::<Vec<_>>(), "{name}");
     }
 }

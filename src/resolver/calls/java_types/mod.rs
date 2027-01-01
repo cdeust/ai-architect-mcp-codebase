@@ -11,6 +11,7 @@ use super::reason::{Decline, Gated};
 use super::*;
 use crate::ambiguity_policy::{confidence_for, Evidence};
 
+mod access;
 mod ancestry;
 mod calls;
 mod conditional;

@@ -1,5 +1,5 @@
 //! The supertypes of a class (JLS §8.1.4, §8.1.5, §9.1.3).
-use super::names::At;
+use super::names::{At, Locals};
 use super::types::{ClassId, Ty};
 use super::world::{Ancestry, World};
 use crate::java_unit::TypeKind;
@@ -8,6 +8,9 @@ use std::sync::Arc;
 /// A policy value: the nesting of names and supertypes past which a class is read as one of unknown supertypes, so that a
 /// cycle, which no compiler accepts, ends.
 const DEEPEST: usize = 64;
+
+/// A supertype, with its arguments in the variables of the class below.
+type Above = (ClassId, Arc<[Ty]>);
 
 /// Computes the ancestry of a class of the project, and first those of its supertypes. Sequential: the resolution of the
 /// name of a supertype may read the ancestry of an enclosing class.
@@ -80,6 +83,7 @@ impl World<'_> {
             class: self.parent(class),
             method: decl.within,
             header_of: Some(class),
+            locals: Locals::At(Some(decl.at)),
         };
         let written = decl.extends.iter().chain(&decl.implements);
         let mut found: Vec<Ty> = written.map(|it| self.resolve(it, &at)).collect();
@@ -161,9 +165,19 @@ fn merge(world: &World, class: ClassId, direct: &[Ty]) -> Ancestry {
         }
         found.outside.extend(above.outside.iter().cloned());
     }
-    found.all.append(&mut interfaces);
+    found.all.append(&mut last_of_each(interfaces));
     close(world, class, &mut found);
     found
+}
+
+/// Each interface once, where it stands last: below it stands every interface that extends it, whatever the order of
+/// `implements`, and a default method of these overrides its own (JLS §8.4.8, §9.4.1.1).
+fn last_of_each(mut all: Vec<Above>) -> Vec<Above> {
+    let mut seen = std::collections::HashSet::new();
+    all.reverse();
+    all.retain(|it| seen.insert(it.0));
+    all.reverse();
+    all
 }
 
 /// Puts `Object` at the end, and leaves each class once.

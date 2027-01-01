@@ -1,4 +1,5 @@
 //! The type of each expression (JLS §15).
+use super::members::Asked;
 use super::relate::Relation;
 use super::types::{promoted, ClassId, Ty};
 use super::walk::{Value, Walk};
@@ -215,7 +216,13 @@ impl<'a> Walk<'_, 'a> {
                 }
             }
             Expr::Field(on, name) => match self.head(*on) {
-                Head::Value(on) => Head::Value(self.field_of(&on, name)),
+                Head::Value(value) => {
+                    let asked = match self.unit.expr(*on) {
+                        Expr::Super(_) => Asked::of_itself(name, self.class),
+                        _ => Asked::of_value(name, self.class),
+                    };
+                    Head::Value(self.field_of(&value, asked))
+                }
                 Head::Type(ty) => self.static_member(&ty, name),
                 Head::Package(package) => {
                     let full = format!("{package}.{name}");
@@ -254,10 +261,10 @@ impl<'a> Walk<'_, 'a> {
         false
     }
 
-    fn field_of(&self, on: &Value, name: &str) -> Value {
+    fn field_of(&self, on: &Value, asked: Asked) -> Value {
         let ty = match &on.ty {
-            Ty::Array(_) if name == "length" => Ty::INT,
-            Ty::Class(id, args) => match self.world.field(*id, args, name) {
+            Ty::Array(_) if asked.name == "length" => Ty::INT,
+            Ty::Class(id, args) => match self.world.field(*id, args, asked) {
                 Some(found) => {
                     let ty = self.localized(self.world.opened(found.ty));
                     return Value::of(ty).doubted(on.sure && found.sure);
@@ -267,7 +274,7 @@ impl<'a> Walk<'_, 'a> {
             Ty::Var(var) => {
                 let bounds = self.world.var_bounds(*var).to_vec();
                 let each = bounds.into_iter().map(|ty| Value { ty, ..on.clone() });
-                let mut each = each.map(|it| self.field_of(&it, name));
+                let mut each = each.map(|it| self.field_of(&it, asked));
                 return each
                     .find(|it| it.ty.is_known())
                     .unwrap_or_else(Value::unknown);
@@ -284,7 +291,8 @@ impl<'a> Walk<'_, 'a> {
     fn static_member(&self, ty: &Ty, name: &str) -> Head {
         match ty {
             Ty::Class(id, args) => {
-                if let Some(found) = self.world.field(*id, args, name) {
+                let asked = Asked::of_value(name, self.class);
+                if let Some(found) = self.world.field(*id, args, asked) {
                     return Head::Value(Value::of(self.world.opened(found.ty)).doubted(found.sure));
                 }
                 match self.world.member_type(*id, name) {

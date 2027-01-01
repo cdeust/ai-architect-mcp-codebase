@@ -195,29 +195,29 @@ impl<'a> World<'a> {
     /// Among classes of one name, the one that `from` sees; and whether it can be no other. None when its build shows none
     /// of them to it: the class is then that of an artifact, or one that a build generates.
     fn nearest(&self, list: &[ClassId], from: u32) -> Option<(ClassId, bool)> {
+        let list = list.iter().filter(|it| !self.is_unseen(**it, from));
         let near = |id: &ClassId| {
             let file = self.file_of[id.0 as usize];
             let (a, b) = (self.roots[file as usize], self.roots[from as usize]);
             let sight = self.modules.sight(from, file);
-            // A class of the tests is on the class path of the tests alone.
-            let is_apart = is_of_tests(a) && !is_of_tests(b);
+            let is_apart = self.is_apart(*id, from);
             let pairs = a.split('/').zip(b.split('/'));
             let shared = pairs.take_while(|(a, b)| a == b).count();
             (file == from, a == b, !is_apart, sight, shared)
         };
-        let best = list.iter().map(near).max()?;
+        let best = list.clone().map(near).max()?;
         if best.3 == Sight::Hidden && !best.0 && !best.1 {
             return None;
         }
-        let mut found = list.iter().filter(|it| near(it) == best);
+        let mut found = list.clone().filter(|it| near(it) == best);
         let first = found.next().copied()?;
         let is_told = best.0 || best.1 || best.3 >= Sight::Visible(0);
         // Of several on the class path the first counts, and an exclusion that no one reads may change the order.
         let seen = |it: &&ClassId| near(it).2 && near(it).3 >= Sight::Visible(0);
         let is_alone =
-            best.0 || best.1 || best.3 == Sight::Own || list.iter().filter(seen).count() == 1;
-        let is_sure = list.len() == 1 || is_told && is_alone && found.next().is_none();
-        Some((first, is_sure))
+            best.0 || best.1 || best.3 == Sight::Own || list.clone().filter(seen).count() == 1;
+        let is_sure = list.count() == 1 || is_told && is_alone && found.next().is_none();
+        Some((first, is_sure && best.2))
     }
 
     /// Whether the file `from` can only mean this copy of the class.
@@ -225,7 +225,30 @@ impl<'a> World<'a> {
         let outer = self.outermost(class);
         let first = self.same_as.get(outer.0 as usize);
         let copies = first.and_then(|first| self.copies.get(first));
-        copies.is_none_or(|list| self.nearest(list, from) == Some((outer, true)))
+        match copies {
+            Some(list) => self.nearest(list, from) == Some((outer, true)),
+            None => !self.is_project(outer) || !self.is_apart(outer, from),
+        }
+    }
+
+    /// A class of the tests, asked by a file that is none: a class path holds it only when a build says so.
+    fn is_apart(&self, class: ClassId, from: u32) -> bool {
+        let root = |file: u32| self.roots[file as usize];
+        let of_class = self.file_of.get(class.0 as usize);
+        of_class.is_some_and(|it| is_of_tests(root(*it)) && !is_of_tests(root(from)))
+    }
+
+    /// Maven and Gradle compile `src/main` before the tests of the same module, and never with them.
+    /// source: maven.apache.org, "Introduction to the Standard Directory Layout"; docs.gradle.org, "The Java Plugin"
+    fn is_unseen(&self, class: ClassId, from: u32) -> bool {
+        let (a, b) = (self.file_of[class.0 as usize], from);
+        let set = |file: u32| self.roots[file as usize].split_once("src/");
+        match (set(a), set(b)) {
+            (Some(a), Some(b)) => {
+                self.is_apart(class, from) && a.0 == b.0 && b.1.split('/').next() == Some("main")
+            }
+            _ => false,
+        }
     }
 
     pub(super) fn is_same(&self, a: ClassId, b: ClassId) -> bool {

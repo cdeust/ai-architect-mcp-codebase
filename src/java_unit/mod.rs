@@ -132,6 +132,10 @@ pub(crate) struct TypeDecl {
     pub(crate) within: Option<u32>,
     /// Declared in a body, and thus no member of `parent`.
     pub(crate) is_local: bool,
+    /// The byte where its declaration starts.
+    pub(crate) at: u32,
+    /// The byte where the scope of its name ends, for a named local type (JLS §6.3).
+    pub(crate) until: u32,
     /// The id of its node in the graph; none for a local or an anonymous type.
     pub(crate) node: Option<Name>,
     pub(crate) params: Vec<TypeParam>,
@@ -269,6 +273,8 @@ pub(crate) struct Call {
 pub(crate) struct New {
     pub(crate) site: Option<u32>,
     pub(crate) outer: Option<ExprId>,
+    /// `new <T>C(..)`: those of the constructor itself.
+    pub(crate) type_args: Vec<TypeRef>,
     pub(crate) ty: TypeRef,
     pub(crate) diamond: bool,
     pub(crate) args: Vec<ExprId>,
@@ -350,12 +356,12 @@ pub(crate) enum Stmt {
     Return(Option<ExprId>),
     Yield(ExprId),
     Throw(ExprId),
-    Break {
-        labeled: bool,
-    },
+    /// With its label.
+    Break(Option<Name>),
     Continue,
     Type(TypeId),
-    /// An assertion, `synchronized`, a labeled statement, and what this reader does not know: its parts, in order.
+    Labeled(Name, StmtId),
+    /// An assertion, `synchronized`, and what this reader does not know: its parts, in order.
     Parts(Vec<ExprId>, Vec<StmtId>),
 }
 
