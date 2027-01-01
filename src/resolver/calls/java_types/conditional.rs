@@ -1,5 +1,5 @@
 //! The type of an expression that gives one of several values (JLS §15.25, §15.28.1).
-use super::relate::{Fit, Relation};
+use super::relate::{is_wildcard, Fit, Relation};
 use super::types::{promoted, Ty};
 use super::walk::{Mixed, Value, Walk};
 use crate::java_unit::{Expr, ExprId, Prim, TypeRef};
@@ -67,7 +67,10 @@ impl<'a> Walk<'_, 'a> {
         if let Some(prim) = boxed {
             ty = relation.boxed(prim);
         }
+        // Each value is captured by itself, and two captures of one wildcard are two types (JLS §5.1.10).
+        let is_captured = values.len() > 1 && ty.parts().iter().any(is_wildcard);
         let mut differs = |it: &Ty| match relation.same(it, &ty) {
+            _ if is_captured => Mixed::Yes,
             _ if *it == ty => Mixed::No,
             Fit::Yes => Mixed::Open,
             _ => Mixed::Yes,

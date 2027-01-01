@@ -416,6 +416,8 @@ impl World<'_> {
         }
     }
 
+    /// What the classes have in common of `target`. Two arguments that differ give a wildcard (JLS §4.10.4), of which the
+    /// bound is not read.
     fn shared_type(&self, classes: &[(ClassId, &Arc<[Ty]>)], target: ClassId) -> Ty {
         let mut each = classes.iter().map(|(id, args)| {
             let with = self.ancestor(*id, target);
@@ -427,7 +429,7 @@ impl World<'_> {
         for other in each {
             for (i, arg) in found.iter_mut().enumerate() {
                 if other.get(i) != Some(arg) {
-                    *arg = Ty::Unknown;
+                    *arg = Ty::Extends(Arc::new(Ty::Unknown));
                 }
             }
         }
