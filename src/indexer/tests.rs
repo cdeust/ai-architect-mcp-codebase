@@ -609,7 +609,7 @@ fn an_update_takes_back_the_pass_of_the_java_resolver() {
     assert!(has_pass());
 }
 
-/// Review of #677: the doubts of a run that failed before its calls were written made the next answers "exact".
+/// Review of #677: the doubts of a run that failed before its calls were written made the next answers "no-known-gap".
 #[test]
 fn a_run_that_fails_attests_nothing_of_java() {
     let tmp = tempfile::tempdir().expect("tempdir");

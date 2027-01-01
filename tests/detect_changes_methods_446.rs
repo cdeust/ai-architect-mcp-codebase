@@ -1,6 +1,6 @@
 // detect_changes_methods_446 — issue #446: `detect_changes` reported a modified
 // method as its class (TypeScript, Python), a modified Rust `impl` method as
-// nothing, and labelled a zero-symbol answer for a non-empty diff `exact`.
+// nothing, and labelled a zero-symbol answer for a non-empty diff `no-known-gap`.
 // Real indexer, no LSP. Paths are relative to the indexed root (`File.path`).
 
 use crate::common;
@@ -122,7 +122,7 @@ fn modified_nested_symbols_are_reported_as_themselves_not_their_container() {
             analysis.epistemic_reasons
         );
         // No caller reaches these methods, so a fully covered diff stays exact.
-        assert_eq!(analysis.epistemic, "exact", "{path}");
+        assert_eq!(analysis.epistemic, "no-known-gap", "{path}");
     }
 }
 
@@ -262,11 +262,11 @@ fn a_deleted_file_reports_every_symbol_it_held() {
         "{:?}",
         analysis.epistemic_reasons
     );
-    assert_eq!(analysis.epistemic, "exact");
+    assert_eq!(analysis.epistemic, "no-known-gap");
 }
 
 /// Claude review of PR #482: on an indexed file, a binary section and a hunk
-/// that overruns its header are reported, not answered `exact`.
+/// that overruns its header are reported, not answered `no-known-gap`.
 #[test]
 fn binary_and_unreadable_sections_of_an_indexed_file_are_lower_bounds() {
     let (store, _root) = indexed();

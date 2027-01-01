@@ -156,7 +156,7 @@ fn a_target_whose_only_open_sites_name_another_type_reports_no_carrier() {
 
     assert_eq!(r.unresolved_callsites_naming_target, 0);
     assert_eq!(r.unresolved_callsites_excluded_other_owner, 1);
-    assert_eq!(r.epistemic, crate::epistemic::Boundary::Exact);
+    assert_eq!(r.epistemic, crate::epistemic::Boundary::NoKnownGap);
 }
 
 /// A receiver hint of another type excludes; an unknown receiver, the owner's

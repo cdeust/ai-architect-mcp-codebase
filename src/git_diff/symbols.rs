@@ -27,7 +27,7 @@
 // paths with the text that each id begins with.
 //
 // Lines that fall in no candidate, and queries that fail, are reported, so the
-// caller can refuse to call an incomplete answer `exact`.
+// caller can refuse to call an incomplete answer `no-known-gap`.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 

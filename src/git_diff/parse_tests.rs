@@ -115,7 +115,7 @@ fn a_hunk_ends_at_its_counts() {
 }
 
 /// Claude review of PR #482: parser edge cases that must not yield a
-/// silent `exact`.
+/// silent `no-known-gap`.
 #[test]
 fn parser_edge_cases_from_review() {
     // An empty `+++ ` path is no `/dev/null`: the section is unreadable,

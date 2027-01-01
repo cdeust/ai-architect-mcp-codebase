@@ -77,10 +77,10 @@ pub struct DiffAnalysis {
     /// a changed line or pure removal of a modified or added file lies in no
     /// indexed symbol (blank-only ones excepted), or the symbol load failed;
     /// or when a changed symbol's impact is itself a lower bound (dynamic
-    /// dispatch, heuristic edges, unresolved call sites). `exact` otherwise.
+    /// dispatch, heuristic edges, unresolved call sites). `no-known-gap` otherwise.
     /// source: epistemic module.
     pub epistemic: &'static str,
-    /// Carriers of epistemic uncertainty (empty when `exact`): a changed
+    /// Carriers of epistemic uncertainty (empty when `no-known-gap`): a changed
     /// symbol and why its impact under-counts, a changed file and why some of
     /// its changes reach no symbol, or one diff-level reason when the query
     /// loading the changed files' symbols failed (issue #446).
@@ -206,7 +206,7 @@ pub(super) fn build_analysis(
     let (mean_dependency_confidence, mut epistemic_reasons) =
         assess_dependency_confidence(&impacts, &all_symbols);
     // A change no symbol carries is a change the risk does not see: the answer
-    // is a lower bound, never `exact` (issue #446).
+    // is a lower bound, never `no-known-gap` (issue #446).
     let change = Change {
         some_symbol_is_lower: impacts
             .values()

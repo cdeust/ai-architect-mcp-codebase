@@ -52,6 +52,7 @@ mod graph_cache;
 mod graph_freshness;
 mod java_unit;
 mod mcp_prompts;
+mod measured_rates;
 mod stdio_frame;
 mod tool_profile;
 

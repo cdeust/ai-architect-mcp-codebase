@@ -4,7 +4,7 @@ from Prim.Native.Nat use ℕ
 pub from Rattle.decision_table.specs use Exits, Own, Printing, all_calls
 from Rattle.decision_table.specs use Section, ascii, tables
 from Rattle.graph_boundary.types use
-    Boundary, Callers, Change, Complete, Exact, Found, Impact, LowerBound, NoneFound, SomeFound,
+    Boundary, Callers, Change, Complete, Found, Impact, LowerBound, NoKnownGap, NoneFound, SomeFound,
     Symbol
 from Rattle.row_rules.specs use each, is_over
 from native.List use get_or
@@ -16,21 +16,21 @@ symbol it =
     cond it.is_dispatched LowerBound
       (cond it.has_a_guessed_edge LowerBound
         (cond it.is_called_openly LowerBound
-          (cond it.is_an_unread_file LowerBound (cond it.has_a_twin LowerBound Exact))))
+          (cond it.is_an_unread_file LowerBound (cond it.has_a_twin LowerBound NoKnownGap))))
 
 abbrev pub change : Change → Boundary
-change it = cond it.some_symbol_is_lower LowerBound (cond it.some_part_is_unread LowerBound (cond it.base_is_lower LowerBound Exact))
+change it = cond it.some_symbol_is_lower LowerBound (cond it.some_part_is_unread LowerBound (cond it.base_is_lower LowerBound NoKnownGap))
 
 abbrev pub impact : Impact → Boundary
-impact it = cond it.is_lower LowerBound (cond it.has_foreign_callers LowerBound (cond it.is_covered Exact LowerBound))
+impact it = cond it.is_lower LowerBound (cond it.has_foreign_callers LowerBound (cond it.is_covered NoKnownGap LowerBound))
 
 abbrev pub callers : Callers → Found
-callers it = cond it.is_exact Complete (cond it.some_caller SomeFound NoneFound)
+callers it = cond it.has_no_known_gap Complete (cond it.some_caller SomeFound NoneFound)
 
 -- ---- A diff, with any number of symbols and of files
 
 abbrev pub is_lower_bound : Boundary → Bool
-is_lower_bound it = elim it [ Exact ↦ false | LowerBound ↦ true ]
+is_lower_bound it = elim it [ NoKnownGap ↦ false | LowerBound ↦ true ]
 
 abbrev pub is_a_lower_symbol : Symbol → Bool
 is_a_lower_symbol it = is_lower_bound (symbol it)
@@ -57,11 +57,11 @@ both_sides now before = boundary_of now (is_lower_bound (boundary_of before fals
 -- ---- The table
 
 abbrev pub boundary_name : Boundary → List ℕ
-boundary_name Exact = ascii "exact"
+boundary_name NoKnownGap = ascii "no-known-gap"
 boundary_name LowerBound = ascii "lower-bound"
 
 abbrev pub found_name : Found → List ℕ
-found_name Complete = ascii "exact"
+found_name Complete = ascii "no_known_gap"
 found_name NoneFound = ascii "none_found"
 found_name SomeFound = ascii "found_more_may_exist"
 
@@ -133,11 +133,11 @@ impact_section = record {
 }
 
 abbrev pub callers_cells : Callers → List Bool
-callers_cells it = [ it.is_exact, it.some_caller ]
+callers_cells it = [ it.has_no_known_gap, it.some_caller ]
 
 abbrev pub callers_of : (cells : List Bool) → Callers
 callers_of cells = record {
-  is_exact = get_or cells 0 false;
+  has_no_known_gap = get_or cells 0 false;
   some_caller = get_or cells 1 false;
 }
 
@@ -147,7 +147,7 @@ callers_answer cells = found_name (callers (callers_of cells))
 abbrev pub callers_section : Section
 callers_section = record {
   name = ascii "callers\t";
-  title = ascii "is_exact\tsome_caller\tanswer";
+  title = ascii "has_no_known_gap\tsome_caller\tanswer";
   columns = 2;
   answer = callers_answer;
 }

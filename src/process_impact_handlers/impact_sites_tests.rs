@@ -16,7 +16,7 @@ fn base_impact() -> ImpactResult {
         users: Vec::new(),
         implementors: Vec::new(),
         references: Vec::new(),
-        epistemic: epistemic::Boundary::Exact,
+        epistemic: epistemic::Boundary::NoKnownGap,
         epistemic_reasons: Vec::new(),
         unresolved_callsites_naming_target: 0,
         unresolved_callsites_outside_targets: 0,
@@ -99,7 +99,7 @@ fn callers_completeness_counts_foreign_callers_and_reads_the_final_boundary() {
     let mut out = json!({"epistemic": "lower-bound"});
     attach_callers_completeness(&mut out, &impact).unwrap();
     assert_eq!(out["callers_completeness"], json!("none_found"));
-    let mut out = json!({"epistemic": "exact"});
+    let mut out = json!({"epistemic": "no-known-gap"});
     attach_callers_completeness(&mut out, &impact).unwrap();
-    assert_eq!(out["callers_completeness"], json!("exact"));
+    assert_eq!(out["callers_completeness"], json!("no_known_gap"));
 }

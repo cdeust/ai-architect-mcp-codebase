@@ -173,12 +173,12 @@ fn each_side_of_two_tags_is_read_against_its_own_graph() {
         cmp.base.epistemic_reasons
     );
     assert_eq!(
-        cmp.head.epistemic, "exact",
+        cmp.head.epistemic, "no-known-gap",
         "{:?}",
         cmp.head.epistemic_reasons
     );
     assert_eq!(
-        cmp.base.epistemic, "exact",
+        cmp.base.epistemic, "no-known-gap",
         "{:?}",
         cmp.base.epistemic_reasons
     );
@@ -272,7 +272,7 @@ fn detect_changes_with_base_graph_path_over_stdio() {
             ("stays", "modified")
         ])
     );
-    assert_eq!(result["epistemic"], "exact", "{result}");
+    assert_eq!(result["epistemic"], "no-known-gap", "{result}");
 
     // Without base_graph_path the response keeps its shape.
     let alone = call_detect_changes(json!({
@@ -370,12 +370,12 @@ fn a_function_added_between_two_others_is_no_base_side_gap() {
         cmp.base.symbols_affected
     );
     assert_eq!(
-        cmp.base.epistemic, "exact",
+        cmp.base.epistemic, "no-known-gap",
         "{:?}",
         cmp.base.epistemic_reasons
     );
     assert_eq!(
-        cmp.head.epistemic, "exact",
+        cmp.head.epistemic, "no-known-gap",
         "{:?}",
         cmp.head.epistemic_reasons
     );

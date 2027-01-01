@@ -482,7 +482,7 @@ fn assert_image_impact_is_exact(store: &GraphStore) {
     );
     assert_eq!(
         confident.epistemic,
-        Boundary::Exact,
+        Boundary::NoKnownGap,
         "a dependent reached only through 1.0 edges must be exact"
     );
 }

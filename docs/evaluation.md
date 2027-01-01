@@ -87,6 +87,10 @@ resolver was tuned on these twelve, so the figures are those of a regression
 test, not of a repository that it never saw. The program that compares is not
 in this repository.
 
+An `exact` answer, in these tables, is one without a known gap: the label was
+renamed `no-known-gap` after the measure, by the same rules
+([ADR-0072](adr/ADR-0072-an-answer-carries-a-measured-probability-and-never-exact.md)).
+
 | | `c68b015`, before | ADR-0067 |
 |---|---:|---:|
 | Calls found | 45.79 % | 99.89 % (30,094 of 30,128) |

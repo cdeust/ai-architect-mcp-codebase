@@ -76,7 +76,7 @@ fn related_symbols_json(items: &[search::RelatedSymbol]) -> Vec<Value> {
 /// exact. source: epistemic module.
 fn context_epistemic(ctx: &search::SymbolContext) -> (&'static str, Vec<String>) {
     if !epistemic::is_dynamic_dispatch_surface(&ctx.label) {
-        return (epistemic::Boundary::Exact.as_str(), Vec::new());
+        return (epistemic::Boundary::NoKnownGap.as_str(), Vec::new());
     }
     (
         epistemic::Boundary::LowerBound.as_str(),

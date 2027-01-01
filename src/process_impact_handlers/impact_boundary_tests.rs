@@ -1,4 +1,4 @@
-//! `get_impact` never answers `exact` of a graph that it could not read, its own or a sibling (ADR-0061).
+//! `get_impact` never answers `no-known-gap` of a graph that it could not read, its own or a sibling (ADR-0061).
 
 use super::super::impact::{do_get_impact, run_get_impact};
 use super::*;
@@ -75,7 +75,7 @@ fn a_sibling_that_calls_a_numbered_symbol_makes_the_impact_a_lower_bound() {
     let sibling = index_file(tmp.path(), "shop", ("Shop.java", shop));
     let pay = json!({ "graph_path": graph, "qualified_name": "Till.java::Till::pay#1" });
     let alone = do_get_impact(&pay).expect("impact");
-    assert_eq!(alone["epistemic"], "exact", "{alone}");
+    assert_eq!(alone["epistemic"], "no-known-gap", "{alone}");
 
     let mut asked = pay;
     asked["sibling_graphs"] = json!([sibling]);
@@ -104,7 +104,7 @@ fn a_java_answer_is_exact_only_over_a_whole_pass_of_the_resolver() {
         let said = answer["epistemic"].as_str();
         said.unwrap_or_else(|| panic!("{answer}")).to_owned()
     };
-    assert_eq!(ask("calm#2"), "exact");
+    assert_eq!(ask("calm#2"), "no-known-gap");
     assert_eq!(ask("refresh#1"), "lower-bound");
     let changed = |change: &dyn Fn(&graph_store::GraphStore)| {
         change(&graph_store::GraphStore::open_or_create(&graph).expect("open"));
@@ -112,7 +112,7 @@ fn a_java_answer_is_exact_only_over_a_whole_pass_of_the_resolver() {
     changed(&|it| it.set_java_pass(false).expect("the marker"));
     assert_eq!(ask("calm#2"), "lower-bound");
     changed(&|it| it.set_java_pass(true).expect("the marker"));
-    assert_eq!(ask("calm#2"), "exact");
+    assert_eq!(ask("calm#2"), "no-known-gap");
 
     // A row that cannot be read hides what its file calls, until an index writes it again.
     changed(&|it| {
@@ -152,8 +152,8 @@ fn a_caller_in_another_encoding_leaves_a_doubt() {
     let xml = "<bean class=\"p.Api\" init-method=\"refresh\"/>\n";
     let (both, one, none) = (
         ["lower-bound", "lower-bound"],
-        ["exact", "lower-bound"],
-        ["exact", "exact"],
+        ["no-known-gap", "lower-bound"],
+        ["no-known-gap", "no-known-gap"],
     );
     let cases: [(&str, Vec<u8>, [&str; 2]); 11] = [
         ("Client.java", client.into(), none),

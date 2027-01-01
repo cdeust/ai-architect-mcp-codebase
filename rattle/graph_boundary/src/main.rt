@@ -1,7 +1,7 @@
 //! Whether an answer about dependents is all of them, or a lower bound.
 //!
 //! Every decision is proved to be what `specs` says. `proofs/Properties.antt` says what they amount
-//! to, over any number of changed symbols and of changed files: `exact` is said only when nothing
+//! to, over any number of changed symbols and of changed files: `no-known-gap` is said only when nothing
 //! that the server read can hide a dependent. `main` is proved to write `specs.table` and nothing
 //! else. `src/decisions/graph_boundary.tsv` is that output: `src/clustering/impact_reasons.rs`,
 //! `src/git_diff.rs`, `src/analyze_handlers/detect_changes_page.rs` and
@@ -13,8 +13,8 @@ use decision_table::{Decision, print, push_table};
 
 #[derive(Clone, Copy)]
 pub enum Boundary {
-    /// These are all the dependents.
-    Exact,
+    /// Nothing that was read can hide a dependent. What was not read can.
+    NoKnownGap,
     /// There may be more.
     LowerBound,
 }
@@ -51,7 +51,7 @@ pub fn symbol(it: Symbol) -> Boundary
     {
         Boundary::LowerBound
     } else {
-        Boundary::Exact
+        Boundary::NoKnownGap
     }
 }
 
@@ -73,7 +73,7 @@ pub fn change(it: Change) -> Boundary
     if it.some_symbol_is_lower || it.some_part_is_unread || it.base_is_lower {
         Boundary::LowerBound
     } else {
-        Boundary::Exact
+        Boundary::NoKnownGap
     }
 }
 
@@ -95,14 +95,14 @@ pub fn impact(it: Impact) -> Boundary
     if it.is_lower || it.has_foreign_callers || !it.is_covered {
         Boundary::LowerBound
     } else {
-        Boundary::Exact
+        Boundary::NoKnownGap
     }
 }
 
 /// The callers of the answer.
 #[derive(Clone, Copy)]
 pub struct Callers {
-    is_exact: bool,
+    has_no_known_gap: bool,
     some_caller: bool,
 }
 
@@ -110,7 +110,7 @@ pub struct Callers {
 pub fn callers(it: Callers) -> Found
     ensures { result ≡ specs.callers it }
 {
-    if it.is_exact {
+    if it.has_no_known_gap {
         return Found::Complete;
     }
     if it.some_caller { Found::SomeFound } else { Found::NoneFound }
@@ -121,7 +121,7 @@ fn boundary_name(it: Boundary) -> &'static str
     ensures { result.now ≡ specs.boundary_name it }
 {
     match it {
-        Boundary::Exact => "exact",
+        Boundary::NoKnownGap => "no-known-gap",
         Boundary::LowerBound => "lower-bound",
     }
 }
@@ -131,7 +131,7 @@ fn found_name(it: Found) -> &'static str
     ensures { result.now ≡ specs.found_name it }
 {
     match it {
-        Found::Complete => "exact",
+        Found::Complete => "no_known_gap",
         Found::NoneFound => "none_found",
         Found::SomeFound => "found_more_may_exist",
     }
@@ -253,7 +253,7 @@ impl Decision for CallersTable {
 
     #[total]
     fn title() -> &'static str {
-        "is_exact\tsome_caller\tanswer"
+        "has_no_known_gap\tsome_caller\tanswer"
     }
 
     #[total]
@@ -264,7 +264,7 @@ impl Decision for CallersTable {
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         found_name(callers(Callers {
-            is_exact: cells[0],
+            has_no_known_gap: cells[0],
             some_caller: cells[1],
         }))
     }

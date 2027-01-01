@@ -244,7 +244,7 @@ mod impact_next_steps_tests {
             users: Vec::new(),
             implementors: Vec::new(),
             references: Vec::new(),
-            epistemic: epistemic::Boundary::Exact,
+            epistemic: epistemic::Boundary::NoKnownGap,
             epistemic_reasons: Vec::new(),
             unresolved_callsites_naming_target: 0,
             unresolved_callsites_outside_targets: 0,

@@ -1,6 +1,6 @@
 //! `get_impact` on a symbol whose id carries a mark of the parser: a sequence number (`A::is#4`) or, for the second
 //! definition of a name in a file, its line (`a.py::is@4`). A call spells the name alone, so an open call that names
-//! the target was never tied to it, and the answer was `exact` without a caller.
+//! the target was never tied to it, and the answer was `no-known-gap` without a caller.
 
 use ai_architect_mcp::clustering::get_impact;
 use ai_architect_mcp::epistemic::Boundary;
@@ -122,5 +122,5 @@ fn an_open_call_that_names_a_marked_symbol_makes_its_impact_a_lower_bound() {
 
 #[test]
 fn a_marked_symbol_that_no_call_names_keeps_its_exact_answer() {
-    assert_eq!(answers("idle"), every_case(0, Boundary::Exact));
+    assert_eq!(answers("idle"), every_case(0, Boundary::NoKnownGap));
 }

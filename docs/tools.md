@@ -53,11 +53,13 @@ get_context(graph_path, qualified_name: "src/main.rs::handle_tool_call")
 
 get_impact(graph_path, qualified_name: "src/main.rs::handle_tool_call")
   → callers, importers, users and implementors, the communities and processes
-    affected, and an epistemic label (exact or lower-bound) with its reasons
+    affected, an epistemic label (no-known-gap or lower-bound) with its reasons,
+    and how often such an answer was right against a compiler
 
 detect_changes(graph_path, codebase_path: "/path/to/repo", base_ref: "main", head_ref: "HEAD")
   → symbols the diff adds, modifies or deletes, one heuristic risk score for the
-    diff, and an epistemic label (exact or lower-bound) with its reasons;
+    diff, and an epistemic label (no-known-gap or lower-bound) with its
+    reasons;
     with base_graph_path (a graph indexed at base_ref), base_snapshot lists the
     base symbols the change deletes or whose lines it removes or rewrites
 

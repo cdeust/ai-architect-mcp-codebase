@@ -152,7 +152,11 @@ mod tests {
             let args = json!({"graph_path": graph, "diff_text": diff, "offset": at});
             let out = do_detect_changes(&args).unwrap();
             assert_eq!(out["symbols_affected_count"], 3000);
-            assert_eq!(out["epistemic"], "exact", "{}", out["epistemic_reasons"]);
+            assert_eq!(
+                out["epistemic"], "no-known-gap",
+                "{}",
+                out["epistemic_reasons"]
+            );
             for told in ["risk_score", "communities_affected", "processes_affected"] {
                 assert!(out.get(told).is_some(), "the answer lacks {told}");
             }

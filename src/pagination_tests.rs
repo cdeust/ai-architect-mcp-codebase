@@ -253,11 +253,11 @@ fn get_impact_on_a_file_target_is_not_symbol_not_found() {
     );
     // Issue #445: the clustering answer for this File is exact, and only the
     // coverage check (no coverage record in this fixture) lowers it, so a
-    // completeness read before that check would say "exact" here.
+    // completeness read before that check would say "no-known-gap" here.
     let store = graph_store::GraphStore::open_or_create(&graph).unwrap();
     let local = clustering::get_impact(&store, &helpers).expect("get_impact");
     drop(store);
-    assert_eq!(local.epistemic, crate::epistemic::Boundary::Exact);
+    assert_eq!(local.epistemic, crate::epistemic::Boundary::NoKnownGap);
     assert_eq!(out["epistemic"], json!("lower-bound"), "{out}");
     assert_eq!(out["callers_completeness"], json!("none_found"), "{out}");
 

@@ -1,6 +1,6 @@
 use super::*;
 
-/// A diff whose symbols could not be read has no analysis: `exact` or `lower-bound`, it would speak of a graph
+/// A diff whose symbols could not be read has no analysis: `no-known-gap` or `lower-bound`, it would speak of a graph
 /// that nothing was read of. A store with no schema fails every query.
 #[test]
 fn a_failed_query_is_an_error() {
@@ -45,7 +45,7 @@ diff --git a/src/main.rs b/src/main.rs
     // No symbols in an empty graph
     assert!(result.symbols_affected.is_empty());
     assert_eq!(result.risk_score, 0.0);
-    // Issue #446: zero symbols for a non-empty diff is never `exact`.
+    // Issue #446: zero symbols for a non-empty diff is never `no-known-gap`.
     assert_eq!(result.epistemic, "lower-bound");
     assert_eq!(
         result.epistemic_reasons.len(),
@@ -128,7 +128,7 @@ fn unreadable_diff_text_is_a_lower_bound() {
     );
     assert!(result.epistemic_reasons[0].contains("Only in"));
     // Real `git diff` output whose sections change no line is readable:
-    // a chmod, an empty new file, and the empty diff are all `exact`.
+    // a chmod, an empty new file, and the empty diff are all `no-known-gap`.
     for text in [
         "",
         "diff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\n",
@@ -136,7 +136,7 @@ fn unreadable_diff_text_is_a_lower_bound() {
     ] {
         let result = analyze_diff(&store, text).unwrap();
         assert_eq!(
-            result.epistemic, "exact",
+            result.epistemic, "no-known-gap",
             "{text:?}: {:?}",
             result.epistemic_reasons
         );

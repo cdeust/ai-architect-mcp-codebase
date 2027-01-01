@@ -7,7 +7,7 @@ from Rattle.graph_boundary.specs use
     change_of, change_section, found_name, impact, impact_cells, impact_of, impact_section, symbol,
     symbol_cells, symbol_of, symbol_section, table
 from Rattle.graph_boundary.types use
-    Boundary, Callers, Change, Complete, Exact, Found, Impact, LowerBound, NoneFound, SomeFound,
+    Boundary, Callers, Change, Complete, Found, Impact, LowerBound, NoKnownGap, NoneFound, SomeFound,
     Symbol
 from std.Bool use Bool, true
 from std.List use List, [], ◌∷◌
@@ -15,7 +15,7 @@ from std.Option use some
 from std.Path use refl, ◌≡◌
 
 boundary_name_fits : (it : Boundary) → is_in_line (boundary_name it) ≡ true
-boundary_name_fits Exact = refl
+boundary_name_fits NoKnownGap = refl
 boundary_name_fits LowerBound = refl
 
 found_name_fits : (it : Found) → is_in_line (found_name it) ≡ true

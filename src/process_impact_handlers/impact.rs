@@ -10,6 +10,7 @@ use crate::decisions::graph_boundary::{Boundary, Callers};
 use crate::decisions::Answer;
 use crate::graph_cache;
 use crate::graph_store;
+use crate::measured_rates;
 use crate::response_budget::{self, ListsPage};
 use crate::search;
 use crate::token_surface;
@@ -75,10 +76,10 @@ pub(crate) fn do_get_impact(arguments: &Value) -> Result<Value, String> {
     // clustering::get_impact does only strict `n.id`/`n.qualified_name`
     // equality, and the parser strips the leading path component when building
     // qualified_names — so the README's `src/main.rs::foo` form matched no node
-    // and returned empty callers/users with `epistemic: "exact"`, a misleading
+    // and returned empty callers/users with `epistemic: "no-known-gap"`, a misleading
     // empty result instead of an error. On a genuine miss return
     // `symbol_not_found` with suggestions, like the peer tools, rather than a
-    // vacuous "exact" blast radius.
+    // vacuous "no-known-gap" blast radius.
     //
     // The resolver is `search::resolve_impact_target`, not the symbol-only
     // `resolve_qualified_name` the peer tools use, because this tool also
@@ -151,16 +152,25 @@ fn impact_response(
     out["next_steps"] = impact_followups::impact_next_steps(&impact, &target.key);
 
     foreign.attach(&mut out, &page);
-    // `exact` is a completeness claim, and every other surface of this server
+    // `no-known-gap` is close to a completeness claim, and every other surface of this server
     // disclaims completeness. It must rest on a positive coverage signal rather
     // than on the absence of a negative one. source: ADR-9839.
+    let java = JavaPass::of(store, impact.is_callable)?;
     super::coverage_evidence::require_coverage_evidence(
         &mut out,
         graph_path,
         foreign.are_possible(),
-        JavaPass::of(store, impact.is_callable)?,
+        java,
     )?;
     attach_callers_completeness(&mut out, &impact)?;
+    // ADR-0072: the label names no certainty, so the answer carries how often such a one was right.
+    let judged = measured_rates::Judged {
+        qualified_name: &target.key,
+        is_callable: impact.is_callable,
+        is_as_measured: java != JavaPass::Missing && !foreign.are_possible(),
+    };
+    let label = out["epistemic"].as_str().unwrap_or_default();
+    out["completeness_probability"] = measured_rates::probability(judged, label);
     Ok(out)
 }
 
@@ -175,7 +185,7 @@ pub(super) fn attach_callers_completeness(
 ) -> Result<(), String> {
     let foreign = out["foreign_callers_total"].as_u64().unwrap_or(0);
     let callers = Callers {
-        is_exact: out["epistemic"].as_str() == Some(Boundary::Exact.as_str()),
+        has_no_known_gap: out["epistemic"].as_str() == Some(Boundary::NoKnownGap.as_str()),
         some_caller: !impact.callers.is_empty() || foreign > 0,
     };
     out["callers_completeness"] = json!(callers.decide()?.name());

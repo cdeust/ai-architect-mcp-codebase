@@ -209,6 +209,7 @@
         "search": "finds symbols and documents from words",
         "clustering": "finds the parts of the code that work together, and what depends on a symbol",
         "epistemic": "says when a count is only a lower bound",
+        "measured_rates": "says how often such an answer was right",
         "bridge": "follows a name into the graph of another repository",
         "history": "the versions of each symbol, from git",
         "cochange": "the files that change together in git",

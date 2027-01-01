@@ -6,8 +6,8 @@ decision! {
     /// How far a set of dependents goes. For `detect_changes`, a part of the diff that reaches no indexed symbol, that
     /// could not be read or that is binary makes a lower bound too (issue #446).
     pub answers Boundary {
-        /// These are all the dependents.
-        Exact = "exact",
+        /// Nothing that was read can hide a dependent. What was not read can (ADR-0072).
+        NoKnownGap = "no-known-gap",
         /// There may be more.
         LowerBound = "lower-bound",
     }
@@ -59,7 +59,7 @@ decision! {
 decision! {
     /// What a list of callers is worth.
     pub(crate) answers Completeness {
-        Complete = "exact",
+        NoKnownGap = "no_known_gap",
         /// None was found, and there may be some.
         NoneFound = "none_found",
         SomeFound = "found_more_may_exist",
@@ -69,7 +69,7 @@ decision! {
 decision! {
     /// The callers of the answer.
     pub(crate) cells Callers in "graph_boundary.tsv" "callers" {
-        is_exact,
+        has_no_known_gap,
         some_caller,
     }
     gives Completeness

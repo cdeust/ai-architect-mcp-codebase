@@ -58,8 +58,13 @@ absence. An empty coverage report is still not proof of completeness.
 
 ## Epistemic boundary on impact
 
-`get_impact` labels its answer `lower-bound` or `exact`. The label tells what
-the server saw, and nothing about what it could not see.
+`get_impact` labels its answer `lower-bound` or `no-known-gap`. The label tells
+what the server saw, and nothing about what it could not see. No label says that
+a list is complete, for no program can decide that of every other program
+([ADR-0072](adr/ADR-0072-an-answer-carries-a-measured-probability-and-never-exact.md)).
+`completeness_probability` gives what a measure can: how often an answer with
+this label was right when a compiler judged it. Java alone has such a measure; for
+any other language `value` is null, and `reason` says why.
 
 `lower-bound` means that the server saw a gap, and `epistemic_reasons` names
 it. One of these is enough:
@@ -86,12 +91,12 @@ it. One of these is enough:
 - The target is a method of Java that may have a caller which no call site
   shows ([below](#calls-of-java)).
 
-`exact` means that the server saw none of these. It does not promise that
+`no-known-gap` means that the server saw none of these. It does not promise that
 there is none. Four kinds of call leave nothing that the server could show:
 
 - The program computes the name. A Python function called only by
   `globals()[name]()` or `getattr(module, prefix + key)()` has no caller and the
-  label `exact`, and so has a handler that a framework finds by its name.
+  label `no-known-gap`, and so has a handler that a framework finds by its name.
 - A macro of C or C++ makes the call, and the name stands only in the definition
   of that macro, or a macro of any language builds the name.
 - A framework calls what an annotation marks: a Java `@Bean`, a `#[test]` of Rust,
@@ -105,7 +110,7 @@ there is none. Four kinds of call leave nothing that the server could show:
 
 In C++, a constructor is called without its name by a declaration (`Account a(1);`), by
 `return {1};` and by a conversion. The call is not in the graph, so a constructor
-can have no caller and the label `exact`.
+can have no caller and the label `no-known-gap`.
 
 A class whose name is read as a value and constructed later through a variable is
 not told either, but for a type given to a template of C++. Before you delete a
@@ -172,7 +177,7 @@ overloads
 ([ADR-0067](adr/ADR-0067-a-java-call-is-bound-by-the-rules-of-its-compiler.md)).
 It is no compiler, and it errs: on 268 public repositories measured once, it
 found 99.17 % of the calls that `javac` writes, 99.80 % of its edges were
-right, and 69 of 93,867 `exact` answers (0.07 %) were wrong, in 15 of the
+right, and 69 of 93,867 `no-known-gap` answers (0.07 %) were wrong, in 15 of the
 repositories. Of the 69, 54 missed a caller that only generated code holds
 ([the measure](evaluation.md#calls-of-java-compared-with-a-compiler)).
 The server knows the signatures of the public Java SE API, those of Java 21,
@@ -217,7 +222,7 @@ call site:
   for the classes of `buildSrc`, which alone it sees. A source that a tool wrote
   and that is in the repository is read as it stands there.
 
-An `exact` answer can still miss a caller. Of the 42 wrong ones on twenty-five
+An answer without a known gap can still miss a caller. Of the 42 wrong ones on twenty-five
 other repositories, 30 lack a caller that exists only in code that the build
 generates, 4 lack a call that the source writes, and 8 name a caller that does
 not call.

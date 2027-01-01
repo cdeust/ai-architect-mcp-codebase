@@ -133,7 +133,7 @@ fn get_impact_reports_community_membership() {
     // when zero heuristic edges exist.
     assert_eq!(
         result.epistemic,
-        Boundary::Exact,
+        Boundary::NoKnownGap,
         "no heuristic edges ⇒ the impact boundary is exact"
     );
     assert!(
@@ -184,7 +184,7 @@ fn get_impact_reports_process_participation() {
     );
     assert_eq!(
         result.epistemic,
-        Boundary::Exact,
+        Boundary::NoKnownGap,
         "no heuristic edges ⇒ the impact boundary is exact"
     );
     assert!(
@@ -287,7 +287,7 @@ fn get_impact_reports_file_reference_fan_in_as_exact() {
     );
     assert_eq!(
         result.epistemic,
-        Boundary::Exact,
+        Boundary::NoKnownGap,
         "reference edges exist in the graph ⇒ code-only fan-in is not flagged as unindexed"
     );
 }
@@ -352,7 +352,7 @@ fn get_impact_does_not_flag_orphan_file_when_graph_has_reference_indexing() {
     assert!(result.references.is_empty());
     assert_eq!(
         result.epistemic,
-        Boundary::Exact,
+        Boundary::NoKnownGap,
         "reference-edge indexing ran elsewhere in this graph ⇒ an orphan file is not a coverage gap"
     );
     assert!(result.epistemic_reasons.is_empty());
@@ -418,7 +418,7 @@ fn get_impact_reports_exact_when_no_unresolved_callsite_names_the_target() {
 
     assert_eq!(
         result.epistemic,
-        Boundary::Exact,
+        Boundary::NoKnownGap,
         "no unresolved CallSite nodes exist ⇒ nothing to flag, got {:?}",
         result.epistemic_reasons
     );
@@ -476,7 +476,7 @@ fn get_impact_ignores_unresolved_callsite_naming_a_different_symbol() {
 
     assert_eq!(
         result.epistemic,
-        Boundary::Exact,
+        Boundary::NoKnownGap,
         "unresolved call sites naming a different symbol must not flip this target's \
          boundary, got {:?}",
         result.epistemic_reasons

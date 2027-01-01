@@ -1,0 +1,4 @@
+# How often an answer of `get_impact` was right against a compiler (ADR-0072). One row: one language and one label.
+# A row is written from a run over public projects that served no rule, and never from a guess. docs/evaluation.md has each run.
+# language	epistemic	answers	wrong	right_at_least_95	projects	judge	measured_on
+java	no-known-gap	90650	68	0.9970	262	the bytecode of javac 21	2027-01-01

@@ -1,5 +1,5 @@
 //! `get_impact` on a function that a call reaches without naming it: through a table, a variable, a parameter, a field
-//! or reflection (ADR-0068). The call site names nothing that ties it to the function, so the answer was `exact`, with
+//! or reflection (ADR-0068). The call site names nothing that ties it to the function, so the answer was `no-known-gap`, with
 //! no caller. The name of the function read as a value is what gives it away.
 
 use ai_architect_mcp::clustering::{get_impact, ImpactNode, ImpactResult};
@@ -347,7 +347,7 @@ fn a_function_whose_name_no_file_reads_as_a_value_keeps_its_exact_answer() {
         assert!(!idle.is_empty(), "{}", case.file);
         for (name, id) in idle {
             let found = impact(&store, &id);
-            if found.epistemic != Boundary::Exact {
+            if found.epistemic != Boundary::NoKnownGap {
                 wrong.push((case.file, name, found.epistemic_reasons));
             }
         }
@@ -367,23 +367,23 @@ fn a_name_read_of_another_type_or_in_another_language_is_not_the_function() {
     let store = index(dir.path(), "a.rs", source);
     let boundary = |id: &str| impact(&store, id).epistemic;
     assert!(is_told_as_a_value(&impact(&store, "a.rs::B::make")));
-    assert_eq!(boundary("a.rs::A::make"), Boundary::Exact);
-    assert_eq!(boundary("a.rs::make"), Boundary::Exact);
-    assert_eq!(boundary("a.rs::other"), Boundary::Exact);
+    assert_eq!(boundary("a.rs::A::make"), Boundary::NoKnownGap);
+    assert_eq!(boundary("a.rs::make"), Boundary::NoKnownGap);
+    assert_eq!(boundary("a.rs::other"), Boundary::NoKnownGap);
 }
 
 #[test]
 fn a_graph_that_does_not_keep_the_names_read_as_values_is_never_exact_about_a_function() {
     let dir = tempfile::tempdir().expect("tempdir");
     let store = index(dir.path(), "a.py", "def idle(): pass\nclass K: pass\n");
-    assert_eq!(impact(&store, "a.py::idle").epistemic, Boundary::Exact);
+    assert_eq!(impact(&store, "a.py::idle").epistemic, Boundary::NoKnownGap);
     store
         .execute_query("MATCH (m:GraphMarker {id: 'value_reads_form'}) DELETE m")
         .expect("a graph of an earlier release");
     let older = impact(&store, "a.py::idle");
     assert_eq!(older.epistemic, Boundary::LowerBound);
     assert!(older.epistemic_reasons[0].contains("full: true"));
-    assert_eq!(impact(&store, "a.py::K").epistemic, Boundary::Exact);
+    assert_eq!(impact(&store, "a.py::K").epistemic, Boundary::NoKnownGap);
 }
 
 #[test]
@@ -408,7 +408,10 @@ fn a_refresh_forgets_a_name_that_is_no_longer_read_and_learns_a_new_one() {
     let options = indexer::IndexOptions::default();
     indexer::index_incremental(&sources, &graph, &manifest, &options, &prior).expect("refresh");
     let store = GraphStore::open_or_create(&graph).expect("open");
-    assert_eq!(impact(&store, "a.py::first").epistemic, Boundary::Exact);
+    assert_eq!(
+        impact(&store, "a.py::first").epistemic,
+        Boundary::NoKnownGap
+    );
     assert_eq!(
         impact(&store, "a.py::second").epistemic,
         Boundary::LowerBound
@@ -425,7 +428,10 @@ fn an_open_construction_with_type_arguments_names_its_class() {
     let found = impact(&store, "Shop.java::Box");
     let known = found.users.len() as u64 + found.unresolved_callsites_naming_target;
     assert!(known > 0, "{:?}", found.epistemic_reasons);
-    assert_eq!(impact(&store, "Shop.java::Lid").epistemic, Boundary::Exact);
+    assert_eq!(
+        impact(&store, "Shop.java::Lid").epistemic,
+        Boundary::NoKnownGap
+    );
 }
 
 /// The call of a constructor that the source declares goes to its method; the class has that dependent too (ADR-0067).

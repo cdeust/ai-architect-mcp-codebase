@@ -55,7 +55,7 @@ What the graph cannot hold is in [limits.md](limits.md), and every tool in
    - query\_graph: Ask the graph a question of your own. It can only read.
    - detect\_changes: What does this change touch?
 7. **Say what the map does not show**. An empty answer can mean that nobody calls a function, or that a caller was not seen. The answer names the gaps that the server saw. There can be others.
-   - Marked exact: The server saw no gap. It does not promise that there is none: a call whose name the program computes, or that a macro makes, can be missing from such a list too.
+   - Marked no-known-gap: The server saw no gap. It does not promise that there is none: a call whose name the program computes, or that a macro makes, can be missing from such a list too.
    - Open calls: If an open call has the same name, the count is marked as a minimum.
    - Old map: search\_codebase, get\_symbol, get\_impact and build\_codebase\_brief say when a file has changed since the map was drawn.
    - Not read: query\_graph lists each file that the graph does not cover.

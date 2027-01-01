@@ -4,7 +4,7 @@
 //! no call site tells which one. The function itself has to be handed over first, and the source spells its name there:
 //! in a table (`{"x": handler}`), as an argument (`register(handler)`), in an assignment, behind a dot
 //! (`self.on_close`), or as a string given to a function that looks a member up by its name. This module collects these
-//! names, one set for each file. `get_impact` does not say `exact` of a function whose name is in one of them.
+//! names, one set for each file. `get_impact` does not say `no-known-gap` of a function whose name is in one of them.
 //! An alias that an import gives is the name that it stands for.
 //!
 //! A name bound inside the function that reads it (a parameter, a local variable) is not collected there: it is another

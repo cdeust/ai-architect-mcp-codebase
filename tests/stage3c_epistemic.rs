@@ -233,7 +233,7 @@ fn test_get_impact_reports_exact_for_concrete_leaf() {
 
     assert_eq!(
         impact.epistemic,
-        Boundary::Exact,
+        Boundary::NoKnownGap,
         "concrete leaf with no dependents must be exact, got {:?} (reasons: {:?})",
         impact.epistemic,
         impact.epistemic_reasons

@@ -1,4 +1,4 @@
-// process_impact_handlers::coverage_evidence — `exact` must be earned.
+// process_impact_handlers::coverage_evidence — `no-known-gap` must be earned.
 //
 // source: ADR-9839, measured on DYResearch/dy-wcet @ 1e93ccd on 2026-09-09.
 
@@ -43,12 +43,12 @@ impl JavaPass {
     }
 }
 
-/// Settles the boundary of a `get_impact` response: `exact` needs a graph that says so of the symbol, no caller in
+/// Settles the boundary of a `get_impact` response: `no-known-gap` needs a graph that says so of the symbol, no caller in
 /// another repository, and a coverage record showing no known gap.
 ///
 /// precondition: `out` carries `epistemic`, as the graph says of the symbol, and an `epistemic_reasons` array;
 /// `graph_path` is the graph directory.
-/// postcondition: `epistemic` is `exact` only when a coverage sidecar exists
+/// postcondition: `epistemic` is `no-known-gap` only when a coverage sidecar exists
 /// AND reports zero gaps AND its Cargo target map is not `unknown` (issue
 /// #316); a missing record appends exactly one reason naming
 /// why. The record is read only when nothing else makes the answer a lower bound, which has its own reasons.
@@ -59,11 +59,11 @@ pub(crate) fn require_coverage_evidence(
     java: JavaPass,
 ) -> Result<(), String> {
     let mut impact = Impact {
-        is_lower: out["epistemic"].as_str() != Some(Boundary::Exact.as_str()),
+        is_lower: out["epistemic"].as_str() != Some(Boundary::NoKnownGap.as_str()),
         has_foreign_callers,
         is_covered: true,
     };
-    if impact.decide()? == Boundary::Exact {
+    if impact.decide()? == Boundary::NoKnownGap {
         let is_java = out["qualified_name"]
             .as_str()
             .is_some_and(crate::java_unit::is_source);
@@ -100,7 +100,7 @@ fn missing_evidence_reason(summary: &Value) -> Option<String> {
     if summary.is_null() {
         return Some(
             "this graph carries no coverage record, so completeness cannot be \
-             established; `exact` would rest on the absence of a signal rather \
+             established; `no-known-gap` would rest on the absence of a signal rather \
              than on a signal. Re-index to generate one."
                 .to_string(),
         );
@@ -169,7 +169,7 @@ mod tests {
 
     fn exact_response() -> Value {
         json!({
-            "epistemic": Boundary::Exact.as_str(),
+            "epistemic": Boundary::NoKnownGap.as_str(),
             "epistemic_reasons": [],
         })
     }
@@ -179,7 +179,7 @@ mod tests {
     }
 
     /// The defect this module exists for: a graph with no coverage record
-    /// cannot support an `exact` claim, because nothing positive attests that
+    /// cannot support an `no-known-gap` claim, because nothing positive attests that
     /// the files holding potential callers were read at all.
     #[test]
     fn no_coverage_record_cannot_support_exact() {
@@ -190,7 +190,7 @@ mod tests {
         );
     }
 
-    /// A clean coverage record IS positive evidence, so `exact` survives it.
+    /// A clean coverage record IS positive evidence, so `no-known-gap` survives it.
     /// Without this the rule would collapse to "never exact", which is honest
     /// but carries no information.
     #[test]
@@ -207,7 +207,7 @@ mod tests {
     }
 
     /// Every bucket must block on its own. A test that only covered one would
-    /// pass while the others silently kept fabricating `exact`.
+    /// pass while the others silently kept fabricating `no-known-gap`.
     #[test]
     fn each_gap_bucket_blocks_exact_on_its_own() {
         for bucket in GAP_BUCKETS {
@@ -242,7 +242,7 @@ mod tests {
     }
 
     /// Issue #316: an unknown Cargo target map means the two Cargo-derived
-    /// buckets were never computed, so their zeros cannot support `exact`.
+    /// buckets were never computed, so their zeros cannot support `no-known-gap`.
     #[test]
     fn an_unknown_cargo_target_map_blocks_exact_and_names_its_cause() {
         let summary =
@@ -342,7 +342,11 @@ mod tests {
             |target: &str, path: &str, detail: &str| of(JavaPass::OfMethods, target, path, detail);
         let java = "p/A.java::A::m#1";
         for path in ["web/jquery.min.js", "chart/values.yaml", "a/desert.tsx"] {
-            assert_eq!(boundary(java, path, "oversized: 9"), "exact", "{path}");
+            assert_eq!(
+                boundary(java, path, "oversized: 9"),
+                "no-known-gap",
+                "{path}"
+            );
             assert_eq!(boundary("a.py::m", path, "oversized: 9"), "lower-bound");
         }
         for path in ["p/B.java", "p/C.JAVA", "p/D.kt"] {
@@ -352,14 +356,14 @@ mod tests {
             assert_eq!(boundary(java, "p/sub", detail), "lower-bound");
         }
         let broken = |pass, target| of(pass, target, "p/B.java", "syntax");
-        assert_eq!(broken(JavaPass::OfMethods, java), "exact");
+        assert_eq!(broken(JavaPass::OfMethods, java), "no-known-gap");
         assert_eq!(broken(JavaPass::OfTypes, "p/A.java::A"), "lower-bound");
         assert_eq!(broken(JavaPass::Missing, java), "lower-bound");
         let bundle = of(JavaPass::Missing, java, "web/jquery.min.js", "oversized: 9");
         assert_eq!(bundle, "lower-bound");
     }
 
-    /// End to end on a path with no sidecar: `exact` is downgraded and exactly
+    /// End to end on a path with no sidecar: `no-known-gap` is downgraded and exactly
     /// one reason is appended.
     #[test]
     fn exact_is_downgraded_when_no_sidecar_exists() {
