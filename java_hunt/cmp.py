@@ -10,6 +10,7 @@ def lines(p):
 def span(p,n):
     """the test method around line n, or None"""
     L=lines(p); i=n-1
+    if i>=len(L): return None  # javac gives a line past the end: the whole program is left out
     while i>=0 and not re.match(r'  (static )?(<.*> )?void t\d+\(',L[i]):
         if L[i]=='  }' and i!=n-1 or i<n-1 and L[i].startswith('}'): return None
         i-=1
