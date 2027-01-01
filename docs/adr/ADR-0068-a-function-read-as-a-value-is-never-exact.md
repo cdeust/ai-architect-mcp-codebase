@@ -123,7 +123,7 @@ more, by an import of a `.tsx` file that this change reads right.
   or one around it (`use self::first as second`); `use api::first as second` names something of `api`.
 - **What a hostile file costs.** Each decorator of Python looked at every sibling after it, so 4,000 of them took 12
   seconds, after the deadline of the parser. The walk now carries the place of a node and never asks the tree for a
-  parent or a sibling, which the tree finds by a walk of its own. 20,000 copies of each of 36 constructs take under a
+  parent or a sibling, which the tree finds by a walk of its own. 20,000 copies of each of 37 constructs take under a
   second in a debug build, and a test holds it. A comment is a child of what it stands in, so what a call is given is
   looked for in one pass. When each child was asked for by its number, the release binary indexed a file of 100,000
   comments after `export default` in 20.6 s and one of 200,000 in 79.0 s; it takes 1.4 s and 1.8 s now.

@@ -94,8 +94,24 @@ repository.
 | `exact` answers that are wrong | 1,406 | 0 |
 | `exact` answers that are right | 1,111 | 4,104 |
 
+Twenty-five other public applications were measured at the same commit. The
+resolver was not tuned on them, but they served to choose between its versions,
+so they are not a final test either. Another set of repositories is kept for
+one single measure of what is released.
+
+| | 0.17.0 | `945fe5d` |
+|---|---:|---:|
+| Calls found | 32.48 % | 99.63 % (113,624 of 114,043; 99.4 to 99.9 at 95 %) |
+| Edges that are right | 63.27 % | 99.58 % (113,798 of 114,283) |
+| `exact` answers that are wrong | 5,248 of 8,497 | 42 of 11,577 (0.36 %) |
+
+Of the 42, 30 miss a caller that only generated code holds, 4 miss a call that
+the source writes, and 8 name a caller that does not call. The column of 0.17.0
+was counted before a correction of the program that compares, which changes 3
+of the calls.
+
 The calls that a compiler inserts without a text (364 of them, mostly an
-implicit `super()`) are not in these figures and have no edge. The lowest
+implicit `super()`) are not in the figures of the twelve and have no edge. Among these, the lowest
 precision of a repository is 97.24 %: it holds a generated copy of classes that
 its other modules generate again at each build.
 [ADR-0067](adr/ADR-0067-a-java-call-is-bound-by-the-rules-of-its-compiler.md)

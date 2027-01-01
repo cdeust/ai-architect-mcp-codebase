@@ -167,8 +167,12 @@ falls back to a lookup by bare name.
 
 A call of Java is bound by the rules of the Java Language Specification: the
 types of the receiver and of the arguments choose the method among its
-overloads, as a compiler does
+overloads
 ([ADR-0067](adr/ADR-0067-a-java-call-is-bound-by-the-rules-of-its-compiler.md)).
+It is no compiler, and it errs: on 25 public repositories that it was not tuned
+on, it found 99.63 % of the calls that `javac` writes, 99.58 % of its edges
+were right, and 42 of 11,577 `exact` answers (0.36 %) were wrong
+([the measure](evaluation.md#calls-of-java-compared-with-a-compiler)).
 The server knows the signatures of the public Java SE API. It reads no other
 library and compiles nothing. Of a `pom.xml` or a `build.gradle` it reads which
 modules of the repository a module asks for.
@@ -193,6 +197,10 @@ call site:
   class in an XML file, a source with a syntax error. A script of Gradle counts
   for the classes of `buildSrc`, which alone it sees. A source that a tool wrote
   and that is in the repository is read as it stands there.
+
+An `exact` answer can still miss a caller. Of the 42 wrong ones, 30 lack a
+caller that exists only in code that the build generates, 4 lack a call that the
+source writes, and 8 name a caller that does not call.
 
 A member that Lombok writes has no source, so a call of it stays open, with the
 reason `java_generated_member`. A `lombok.config` that may rename
