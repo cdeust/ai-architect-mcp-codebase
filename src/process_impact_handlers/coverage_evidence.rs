@@ -66,7 +66,7 @@ pub(crate) fn require_coverage_evidence(
     if impact.decide()? == Boundary::Exact {
         let is_java = out["qualified_name"]
             .as_str()
-            .is_some_and(|it| it.contains(".java::"));
+            .is_some_and(crate::java_unit::is_source);
         let summary = if is_java && java != JavaPass::Missing {
             java_summary(graph_path, java == JavaPass::OfMethods)
         } else {

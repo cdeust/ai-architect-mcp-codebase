@@ -143,7 +143,7 @@ impl GraphStore {
             return Ok(HashMap::new());
         }
         if !self.has_java_pass()? {
-            let of_java = ids.iter().filter(|it| it.contains(".java::"));
+            let of_java = ids.iter().filter(|it| crate::java_unit::is_source(it));
             return Ok(of_java.map(|it| (it.clone(), Doubt::Unread)).collect());
         }
         let query =

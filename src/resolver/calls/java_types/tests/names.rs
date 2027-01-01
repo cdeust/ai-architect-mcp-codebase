@@ -156,3 +156,14 @@ class B { int now() { return 2; } }",
         &["4 now -> B.now:6"],
     );
 }
+
+/// The index reads `A.JAVA` as Java too: without its types, each call in it was left open.
+#[test]
+fn the_extension_counts_in_any_case() {
+    let found = bound(&[("p/A.JAVA", "package p;\nclass A { void m() { m(); } }")]);
+    assert_eq!(found.len(), 1);
+    assert!(found[0].ends_with(":2"), "{found:?}");
+    let of = ["p/A.Java", "p/A.java::A::m#1", "p/A.JAVA::A"].map(crate::java_unit::is_source);
+    assert_eq!(of, [true; 3]);
+    assert!(!crate::java_unit::is_source("p/A.kt::java"));
+}

@@ -105,7 +105,7 @@ fn around(files: &mut Vec<File>) -> Around {
         };
         of_file.extend(take(&mut file.unit.mentions));
     }
-    files.retain(|it| it.path.ends_with(".java"));
+    files.retain(|it| crate::java_unit::is_source(&it.path));
     Around {
         mentions,
         scripts,

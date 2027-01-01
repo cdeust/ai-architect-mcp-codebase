@@ -221,7 +221,8 @@ impl CoverageReport {
             matches!(language.as_deref(), Some("java" | "kt" | "kts"))
         };
         self.files.retain(|path, gap| {
-            let is_named = gap.kind == CoverageKind::ParsePartial && path.ends_with(".java");
+            let is_named =
+                gap.kind == CoverageKind::ParsePartial && crate::java_unit::is_source(path);
             let names_are_known = is_method && is_named;
             may_call(path) && !names_are_known
                 || gap.unlisted_directory()

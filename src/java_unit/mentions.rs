@@ -90,6 +90,12 @@ pub(crate) fn is_kept(path: &str) -> bool {
     name == LOMBOK_CONFIG || name.contains(TEMPLATE) || among(&EMBEDDERS) || among(&SETTINGS)
 }
 
+/// Whether the index reads this path, or the source of the node with this id, as one of Java: by its extension, in any case.
+pub(crate) fn is_source(path_or_id: &str) -> bool {
+    let path = path_or_id.split("::").next().unwrap_or(path_or_id);
+    extension(path).eq_ignore_ascii_case("java")
+}
+
 fn extension(path: &str) -> &str {
     let name = path.rsplit('/').next().unwrap_or(path);
     name.rsplit_once('.').map_or("", |it| it.1)
