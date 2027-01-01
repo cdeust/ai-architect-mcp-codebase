@@ -136,3 +136,121 @@ fn a_long_hierarchy_keeps_a_bounded_number_of_supertypes() {
     let is_sure = |it: &&String| !it.ends_with('?');
     assert_eq!(sites[2 * 300..].iter().filter(is_sure).count(), 0);
 }
+
+/// Each of these doubles a type with each statement, call, member or class: without a bound, forty of them never end
+/// (review of #677). Past the bound the type is unknown, and no overload is certain.
+#[test]
+fn a_type_that_doubles_at_each_step_ends() {
+    let var = |of: &str, count: usize| {
+        let each = (1..=count)
+            .map(|it| format!("var x{it} = {of}; ").replace('#', &format!("x{}", it - 1)));
+        let all: String = each.collect();
+        format!("void t() {{ var x0 = \"\"; {all}use(x{count}); }}")
+    };
+    let around = |head: &str, count: usize, tail: &str| {
+        format!("void t(Q<String> x0, C{count}<String> c) {{ use({head}{tail}); }}")
+    };
+    let classes = |count: usize| -> String {
+        let each =
+            (1..=count).map(|it| format!("class C{it}<T> extends C{}<P<T, T>> {{ }}\n", it - 1));
+        each.collect()
+    };
+    let shapes: [&dyn Fn(usize) -> String; 6] = [
+        &|it| var("dup(#)", it),
+        &|it| var("java.util.Map.of(#, #)", it),
+        &|it| around(&"dup(".repeat(it), it, &format!("x0{}", ")".repeat(it))),
+        &|it| around("x0", it, &format!("{}.t", ".f".repeat(it))),
+        &|it| around("x0", it, &format!("{}.t", ".g()".repeat(it))),
+        &|it| around("c", it, ".get()"),
+    ];
+    for (i, shape) in shapes.iter().enumerate() {
+        let of = |count: usize| {
+            let source = format!(
+                "package p;\nclass P<A, B> {{ }}\nclass Q<T> {{ T t; Q<P<T, T>> f; Q<P<T, T>> g() {{ return null; }} }}\n\
+                 class C0<T> {{ T get() {{ return null; }} }}\n{}class A {{\n  static <T> P<T, T> dup(T t) {{ return null; }}\n  \
+                 static void use(Object x) {{ }} static void use(String x) {{ }}\n  {}\n}}\n",
+                classes(count),
+                shape(count)
+            );
+            let sites = bound(&[("p/A.java", &source)]);
+            sites
+                .into_iter()
+                .find(|it| it.contains(" use -> "))
+                .expect("the call is there")
+        };
+        assert!(!of(4).ends_with('?'), "{i}: {}", of(4));
+        assert!(of(40).ends_with('?'), "{i}: {}", of(40));
+    }
+}
+
+/// The question whether `C` is below the parameter asks thirty of its own kind, each thirty more, and so on.
+#[test]
+fn a_relation_that_branches_at_each_level_ends() {
+    let of = |count: usize| {
+        let list = |it: &str| vec![it; count].join(", ");
+        let names: Vec<String> = (0..count).map(|it| format!("X{it}")).collect();
+        let (names, any) = (names.join(", "), list("? super C"));
+        let source = format!(
+            "package p;\ninterface N<{names}> {{ }}\nclass C implements N<{}> {{ }}\nclass A {{\n  static void f(N<{any}> x) {{ }}\n  \
+             static void f(Object o) {{ }}\n  void t(C a) {{ f(a); }}\n  static void g(String s) {{ }}\n  void u() {{ g(\"\"); }}\n}}\n",
+            list(&format!("N<{any}>"))
+        );
+        bound(&[("p/A.java", &source)])
+    };
+    assert!(
+        of(30)
+            .iter()
+            .any(|it| it.contains(" f -> ") && it.ends_with('?')),
+        "{:?}",
+        of(30)
+    );
+}
+
+/// A chain of modules makes each see all before it, and each keeps its own list.
+#[test]
+fn a_long_chain_of_modules_keeps_a_bounded_class_path() {
+    const COUNT: usize = 1_200;
+    let mut files: Vec<(String, String)> = Vec::new();
+    for it in 0..COUNT {
+        let on = it.checked_sub(1).map_or(String::new(), |it| {
+            format!("<dependency><groupId>g</groupId><artifactId>m{it}</artifactId></dependency>")
+        });
+        let pom = format!("<project><groupId>g</groupId><artifactId>m{it}</artifactId><dependencies>{on}</dependencies></project>");
+        files.push((format!("m{it}/pom.xml"), pom));
+    }
+    let item = "package p; public class Item { public static void go() { } }";
+    // No module of the chain asks for the second copy.
+    files.push((
+        "other/pom.xml".to_owned(),
+        files[0].1.replace("m0", "other"),
+    ));
+    for it in ["m0", "other"] {
+        files.push((format!("{it}/src/main/java/p/Item.java"), item.to_owned()));
+    }
+    let from = [1_000, 1_100].map(|it| format!("m{it}/src/main/java/q/Use.java"));
+    for it in &from {
+        let text = "package q; class Use { void t() { p.Item.go(); } }";
+        files.push((it.clone(), text.to_owned()));
+    }
+    let all: Vec<(&str, &str)> = files.iter().map(|it| (&*it.0, &*it.1)).collect();
+    let (found, ..) = super::resolved(&all);
+    let is_certain = from.map(|it| {
+        let mut all = found.answers[&it].values();
+        all.all(|it| matches!(it, super::Answer::Node { certain: true, .. }))
+    });
+    assert_eq!(is_certain, [true, false]);
+}
+
+/// Review of #677: each name was looked for among all the members of the class.
+#[test]
+fn a_class_of_many_members_is_read_by_their_names() {
+    const COUNT: usize = 8_000;
+    let each = (0..COUNT).map(|it| {
+        let next = it * 7 % COUNT;
+        format!("  static class M{it} {{ M{next} f; static void g(M{it} m) {{ M{it}.g(m); }} }}\n")
+    });
+    let source = format!("package p;\nclass A {{\n{}}}\n", each.collect::<String>());
+    let sites = bound(&[("p/A.java", &source)]);
+    assert_eq!(sites.len(), COUNT);
+    assert!(!sites.iter().any(|it| it.ends_with('?')));
+}

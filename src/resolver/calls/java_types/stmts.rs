@@ -71,10 +71,14 @@ impl<'a> Walk<'_, 'a> {
             Stmt::Return(value) => self.give(*value, false),
             Stmt::Yield(value) => self.give(Some(*value), true),
             Stmt::Break(_) | Stmt::Continue => {}
-            // It introduces what the statement in it does (JLS §6.3.2.6).
+            // It introduces what the statement in it does (JLS §6.3.2.5), unless a `break` comes to its end (§14.22).
             Stmt::Labeled(label, body) => {
+                let mark = self.env.len();
                 self.label = Some(label);
                 self.step(*body);
+                if self.unit.breaks_to(*body, label) {
+                    self.env.truncate(mark);
+                }
             }
             Stmt::Type(index) => {
                 let start = self.world.starts[self.file as usize];
@@ -108,7 +112,7 @@ impl<'a> Walk<'_, 'a> {
             let want = (!is_var).then_some(&written);
             let given = it.init.map(|init| self.eval(init, want));
             let value = match given {
-                Some(given) if is_var => given,
+                Some(given) if is_var => self.standalone(given),
                 _ => Value::of(written),
             };
             self.env.push(Slot::Var(&it.name, value));
@@ -164,10 +168,11 @@ impl<'a> Walk<'_, 'a> {
         self.insert(&iterator, "hasNext");
         self.insert(&iterator, "next");
         let value = if it.ty == TypeRef::Inferred {
-            Value {
+            let over = self.standalone(over);
+            self.standalone(Value {
                 ty: self.element(&over.ty),
                 ..over
-            }
+            })
         } else {
             Value::of(self.world.resolve(&it.ty, &self.at()))
         };
@@ -325,7 +330,7 @@ impl<'a> Walk<'_, 'a> {
     }
 
     fn component(&self, ty: &Ty, index: usize) -> Ty {
-        let Ty::Class(id, args) = ty else {
+        let Some(Ty::Class(id, args)) = Some(ty).filter(|it| self.is_settled(it)) else {
             return Ty::Unknown;
         };
         let fields = &self.world.decl(*id).fields;
@@ -360,7 +365,7 @@ impl<'a> Walk<'_, 'a> {
         }
         self.env.truncate(mark);
         let values = self.results.pop().map_or_else(Vec::new, |it| it.values);
-        self.joined(values).unwrap_or_else(Value::unknown)
+        self.given(values).unwrap_or_else(Value::unknown)
     }
 
     fn arm(&mut self, arm: &'a Arm, on: &Ty, want: Option<&Ty>) {

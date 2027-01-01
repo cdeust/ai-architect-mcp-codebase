@@ -30,3 +30,46 @@ class A {
   int doNamed(Object o) { out: do { for (;;) { if (o == null) break out; o = 1; break; } } while (!(o instanceof Integer x)); return pick(x); }
   int synced(Object o) { synchronized (this) { while (!(o instanceof Integer x)) { o = 1; } return pick(x); } }
 }
+//- p/B.java
+package p;
+class B {
+  String x;
+  static void pick(String s) { }
+  static void pick(Integer i) { }
+  void one(Object o) {
+    out: if (!(o instanceof Integer x)) break out;
+    pick(x);
+  }
+  void two(Object o) {
+    outer: inner: while (!(o instanceof Integer x)) { break outer; }
+    pick(x);
+  }
+  void three(Object o) {
+    outer: inner: while (!(o instanceof Integer x)) { break inner; }
+    pick(x);
+  }
+  void four(Object o) {
+    out: if (!(o instanceof Integer x)) return;
+    pick(x);
+  }
+  void five(Object o) {
+    out: inner: while (!(o instanceof Integer x)) { o = 1; }
+    pick(x);
+  }
+  void six(Object o) {
+    out: { if (!(o instanceof Integer x)) break out; pick(x); }
+    pick(x);
+  }
+  void seven(Object o) {
+    out: if (!(o instanceof Integer x)) { for (;;) { break out; } }
+    pick(x);
+  }
+  void eight(Object o) {
+    out: if (!(o instanceof Integer x)) { inner: for (;;) { break inner; } return; }
+    pick(x);
+  }
+  void nine(Object o) {
+    for (;;) { if (!(o instanceof Integer x)) break; pick(x); }
+    pick(x);
+  }
+}

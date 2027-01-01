@@ -45,7 +45,7 @@ impl<'a> Walk<'_, 'a> {
         };
         Receiver {
             all: self.world.methods(ty, asked),
-            sure: true,
+            sure: self.is_settled(ty),
             is_type: false,
             on: ty.clone(),
             outside: self.unread(ty),
@@ -71,10 +71,12 @@ impl<'a> Walk<'_, 'a> {
         let crate::java_unit::TypeRef::Named(parts) = &new.ty else {
             return ty;
         };
-        let inner = parts
-            .first()
-            .and_then(|it| self.world.member_type(outer, &it.0));
-        inner.map_or(ty, Ty::plain)
+        let Some((name, args)) = parts.first() else {
+            return ty;
+        };
+        let args = args.iter().map(|it| self.world.resolve(it, &self.at()));
+        let inner = self.world.member_type(outer, name);
+        inner.map_or(ty, |it| Ty::Class(it, args.collect()))
     }
 
     fn created(&mut self, new: &'a New, ty: &Ty, want: Option<&Ty>) -> Value {

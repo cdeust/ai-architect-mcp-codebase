@@ -1,8 +1,9 @@
 //! The type of each expression (JLS §15).
+use super::fuel;
 use super::members::Asked;
 use super::relate::Relation;
 use super::types::{promoted, ClassId, Ty};
-use super::walk::{Value, Walk};
+use super::walk::{Mixed, Value, Walk};
 use crate::java_unit::{Expr, ExprId, Op, Prim, TypeRef};
 use std::sync::Arc;
 
@@ -21,17 +22,17 @@ fn target(want: Option<&Ty>) -> Value {
 impl<'a> Walk<'_, 'a> {
     /// The value of `id`. `want`: the type of the place that takes it, for an expression whose type depends on it.
     pub(super) fn eval(&mut self, id: ExprId, want: Option<&Ty>) -> Value {
-        if self.budget == 0 {
-            self.broken = true;
+        if !fuel::spend(1) {
             return Value::unknown();
         }
-        self.budget -= 1;
         let key = (id, self.round);
         let kept = self.quiet > 0 && want.is_none();
         if let Some(found) = self.memo.get(&key).filter(|_| kept) {
             return found.clone();
         }
         let found = self.read(id, want);
+        let is_settled = self.is_settled(&found.ty);
+        let found = found.doubted(is_settled);
         if kept {
             self.memo.insert(key, found.clone());
         }
@@ -172,6 +173,7 @@ impl<'a> Walk<'_, 'a> {
             ty,
             sure,
             poly: false,
+            mixed: Mixed::No,
         }
     }
 
@@ -199,6 +201,16 @@ impl<'a> Walk<'_, 'a> {
 
     /// JLS §6.5.2: a name is a variable when one is in scope, else a type, else a package.
     pub(super) fn head(&mut self, id: ExprId) -> Head {
+        match self.named(id) {
+            Head::Value(it) => {
+                let is_settled = self.is_settled(&it.ty);
+                Head::Value(it.doubted(is_settled))
+            }
+            it => it,
+        }
+    }
+
+    fn named(&mut self, id: ExprId) -> Head {
         match self.unit.expr(id) {
             Expr::Name(name) => {
                 let found = self.variable(name);
@@ -217,6 +229,7 @@ impl<'a> Walk<'_, 'a> {
             }
             Expr::Field(on, name) => match self.head(*on) {
                 Head::Value(value) => {
+                    let value = self.standalone(value);
                     let asked = match self.unit.expr(*on) {
                         Expr::Super(_) => Asked::of_itself(name, self.class),
                         _ => Asked::of_value(name, self.class),
@@ -285,6 +298,7 @@ impl<'a> Walk<'_, 'a> {
             ty,
             sure: on.sure,
             poly: false,
+            mixed: Mixed::No,
         }
     }
 

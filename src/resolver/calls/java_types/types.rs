@@ -47,6 +47,12 @@ pub(super) enum Ty {
     Near(Arc<[Ty]>),
 }
 
+/// The most parts that a type may have, itself and those of its arguments counted each time that they stand in it: a few
+/// statements double them (`var b = Map.of(a, a)`), and every walk over a type meets each of them.
+/// source: a policy value, far over what real code writes: the largest has 13 parts over the sources of twelve public
+/// applications (1 January 2027).
+const LARGEST: usize = 256;
+
 impl Ty {
     pub(super) const VOID: Ty = Ty::Prim(Prim::Void);
     pub(super) const BOOLEAN: Ty = Ty::Prim(Prim::Boolean);
@@ -95,35 +101,72 @@ impl Ty {
         self.any(&|it| matches!(it, Ty::Infer(_)))
     }
 
-    /// The type with each variable and each inference variable replaced by what `of` gives for it.
-    pub(super) fn map(&self, of: &dyn Fn(&Ty) -> Option<Ty>) -> Ty {
-        if let Some(found) = of(self) {
-            return found;
+    /// The type itself, or nothing known for one past [`LARGEST`].
+    pub(super) fn bounded(self) -> Ty {
+        if self.takes_within(&mut LARGEST.clone()) {
+            self
+        } else {
+            Ty::Unknown
         }
-        let list = |it: &Arc<[Ty]>| it.iter().map(|it| it.map(of)).collect::<Arc<[Ty]>>();
-        match self {
-            Ty::Class(id, args) if !args.is_empty() => Ty::Class(*id, list(args)),
-            Ty::Outside(name, args) if !args.is_empty() => Ty::Outside(name.clone(), list(args)),
-            Ty::Near(parts) => Ty::Near(list(parts)),
-            Ty::All(parts) => Ty::All(list(parts)),
-            Ty::Array(it) => match it.map(of) {
+    }
+
+    /// Takes the parts of the type from `left`, and stops when there are no more: the parts that a type shares count each
+    /// time, as each walk over the type meets them.
+    fn takes_within(&self, left: &mut usize) -> bool {
+        let Some(rest) = left.checked_sub(1) else {
+            return false;
+        };
+        *left = rest;
+        self.parts().iter().all(|it| it.takes_within(left))
+    }
+
+    /// The type with each variable and each inference variable replaced by what `of` gives for it. Every type that is made
+    /// of others is made here, and none grows past [`LARGEST`].
+    pub(super) fn map(&self, of: &dyn Fn(&Ty) -> Option<Ty>) -> Ty {
+        self.replaced(of, &mut LARGEST.clone())
+            .unwrap_or(Ty::Unknown)
+    }
+
+    /// Nothing when the result takes more than `left`.
+    fn replaced(&self, of: &dyn Fn(&Ty) -> Option<Ty>, left: &mut usize) -> Option<Ty> {
+        if let Some(found) = of(self) {
+            return found.takes_within(left).then_some(found);
+        }
+        *left = left.checked_sub(1)?;
+        let mut one = |it: &Ty| it.replaced(of, left);
+        Some(match self {
+            Ty::Class(id, args) if !args.is_empty() => Ty::Class(*id, each(args, one)?),
+            Ty::Outside(name, args) if !args.is_empty() => {
+                Ty::Outside(name.clone(), each(args, one)?)
+            }
+            Ty::Near(parts) => Ty::Near(each(parts, one)?),
+            Ty::All(parts) => Ty::All(each(parts, one)?),
+            Ty::Array(it) => match one(it)? {
                 // An array of `? extends T` is read as one of `T`.
                 Ty::Extends(it) => Ty::Array(it),
                 it => Ty::array_of(it),
             },
             // A wildcard put into a wildcard stays one wildcard.
-            Ty::Extends(it) => match it.map(of) {
+            Ty::Extends(it) => match one(it)? {
                 Ty::Extends(it) => Ty::Extends(it),
                 Ty::Super(_) | Ty::Any => Ty::Any,
                 it => Ty::Extends(Arc::new(it)),
             },
-            Ty::Super(it) => match it.map(of) {
+            Ty::Super(it) => match one(it)? {
                 Ty::Extends(it) | Ty::Super(it) => Ty::Super(it),
                 Ty::Any => Ty::Any,
                 it => Ty::Super(Arc::new(it)),
             },
             _ => self.clone(),
-        }
+        })
+    }
+
+    /// The type of a member of `class`, seen from elsewhere. An inner class names the variables of the classes around it
+    /// (JLS §8.1.3), and the type of a value keeps no argument for these: what they stand for is not known.
+    pub(super) fn without_outer(&self, class: ClassId) -> Ty {
+        let is_outer =
+            |it: &Ty| matches!(it, Ty::Var(var) if var.method.is_none() && var.class != class);
+        self.map(&|it| is_outer(it).then_some(Ty::Unknown))
     }
 
     /// The members of a class seen through the arguments of `Ty::Class(class, args)`. The members of a raw type lose
@@ -139,6 +182,10 @@ impl Ty {
             _ => None,
         })
     }
+}
+
+fn each(list: &[Ty], one: impl FnMut(&Ty) -> Option<Ty>) -> Option<Arc<[Ty]>> {
+    list.iter().map(one).collect()
 }
 
 /// The value of a primitive type once boxed (JLS §5.1.7).

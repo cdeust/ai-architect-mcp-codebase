@@ -107,6 +107,15 @@ fn files(source: &str) -> Vec<(&str, &str)> {
     }
 }
 
+fn check_case((name, source, expected): &(&str, &str, &str)) {
+    let found = bound(&files(source));
+    let expected: Vec<&str> = expected.lines().collect();
+    let pairs = found.iter().zip(&expected);
+    let other: Vec<_> = pairs.filter(|it| it.0 != it.1).collect();
+    assert!(other.is_empty(), "{name}: (found, expected) {other:#?}");
+    assert_eq!(found.len(), expected.len(), "{name}");
+}
+
 macro_rules! cases {
     ($($name:literal),+) => {[$((
         $name,
@@ -123,31 +132,34 @@ macro_rules! cases {
 #[test]
 fn a_case_is_bound_as_the_compiler_binds_it() {
     let cases = cases!["expressions", "statements", "inference", "names"];
-    for (name, source, expected) in cases {
-        let found = bound(&files(source));
-        assert_eq!(found, expected.lines().collect::<Vec<_>>(), "{name}");
-    }
+    cases.iter().for_each(check_case);
 }
 
 /// The cases of the review of #677, each with its opposites. The lists were compared on 1 January 2027 with what `javac` 21
 /// binds each name to (`com.sun.source.util.Trees`), and with `javap` for the constructor that an anonymous class calls.
-/// A `?` stands where the engine only guesses: in `bounds`, a wildcard deep in a type, or an argument that takes its type
-/// from the method, where the guess may be another overload than the one of `javac`.
+/// A `?` stands where the engine only guesses, and the guess may be another overload than the one of `javac`: a rule that
+/// it does not write leaves the choice likely (ADR-0067, point 12). `several_values` holds what a generator of programs
+/// found, whose certain answers were compared with `javac`.
 #[test]
 fn a_case_of_the_review_is_bound_as_the_compiler_binds_it() {
     let cases = cases![
         "access",
         "bounds",
+        "copies",
+        "get_class",
+        "inner_classes",
         "interfaces",
         "labels",
         "lambdas",
         "local_classes",
+        "open_types",
         "references",
+        "several_values",
+        "shadows",
         "static_fields",
-        "type_arguments"
+        "switches",
+        "type_arguments",
+        "unlinked"
     ];
-    for (name, source, expected) in cases {
-        let found = bound(&files(source));
-        assert_eq!(found, expected.lines().collect::<Vec<_>>(), "{name}");
-    }
+    cases.iter().for_each(check_case);
 }

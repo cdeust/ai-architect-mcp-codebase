@@ -1,4 +1,5 @@
 //! The bounds of inference variables and their resolution (JLS §18.1.3, §18.4).
+use super::fuel;
 use super::relate::{Fit, Relation};
 use super::types::{ClassId, Ty, VarId};
 use super::world::World;
@@ -183,7 +184,7 @@ impl Relation<'_, '_> {
     }
 
     fn solve(&self, var: u32, open: &mut Vec<u32>) -> Option<Ty> {
-        if open.contains(&var) {
+        if open.contains(&var) || fuel::is_out() {
             return None;
         }
         open.push(var);
@@ -268,9 +269,62 @@ impl Relation<'_, '_> {
     }
 }
 
+impl Relation<'_, '_> {
+    /// Whether the bounds of the variables leave no question that is not asked here (JLS §18.3, §18.4). Then a method whose
+    /// arguments were found to fit has type arguments indeed.
+    pub(super) fn is_settled(&self) -> bool {
+        (0..self.vars.len() as u32).all(|it| self.is_settled_var(it))
+    }
+
+    /// Whether `ty` names a variable that stands for the least upper bound of several types: each of these has to fit the
+    /// parameter that takes the value (JLS §18.5.2.1).
+    pub(super) fn is_joined(&self, ty: &Ty) -> bool {
+        let is_open = |it: &Ty| matches!(it, Ty::Null | Ty::Free);
+        ty.any(&|it| match it {
+            Ty::Infer(var) => self.vars.get(*var as usize).is_some_and(|it| {
+                let lower = it.lower.iter().filter(|it| !is_open(&it.ty));
+                it.equal.is_empty() && lower.count() > 1
+            }),
+            _ => false,
+        })
+    }
+
+    fn is_settled_var(&self, var: u32) -> bool {
+        let of = &self.vars[var as usize];
+        let mut others = of.equal.iter().chain(&of.lower).chain(&of.upper);
+        let refers = of.declared.iter().any(Ty::has_infer);
+        // The capture of a wildcard is like no other type: `T extends Comparable<T>` and it never agree.
+        if !of.captured.is_empty() {
+            return !refers
+                && of.captured.len() == 1
+                && !others.any(|it| it.ty != self.world.object);
+        }
+        if refers {
+            // What a generic call in the argument leaves open meets a bound that names the variable itself.
+            if others.clone().any(|it| it.is_poly) {
+                return false;
+            }
+            let is_fixed = others.clone().next().is_none() || self.solution(var).is_some();
+            let lower = of
+                .lower
+                .iter()
+                .filter(|it| !matches!(it.ty, Ty::Null | Ty::Free));
+            return is_fixed && (lower.count() < 2 || !of.equal.is_empty());
+        }
+        // No class is below two that are not below one another (JLS §5.1.10).
+        let declared = of.declared.iter().filter(|it| **it != self.world.object);
+        let above: Vec<&Ty> = of.upper.iter().map(|it| &it.ty).chain(declared).collect();
+        let fits = |a: &Ty, b: &Ty| Relation::new(self.world).sub(a, b) == Fit::Yes;
+        of.upper.is_empty()
+            || above
+                .iter()
+                .any(|low| above.iter().all(|it| it == low || fits(low, it)))
+    }
+}
+
 /// Adds a bound, unless it is there.
 fn push(list: &mut Vec<Bound>, bound: &Bound) -> bool {
-    let is_new = !list.contains(bound);
+    let is_new = fuel::spend(1 + list.len()) && !list.contains(bound);
     if is_new {
         list.push(bound.clone());
     }
@@ -302,7 +356,7 @@ impl World<'_> {
 
     /// The least upper bound of reference types (JLS §4.10.4), with the arguments that all of them share.
     pub(super) fn least_upper(&self, list: &[Ty]) -> Ty {
-        let Some((first, rest)) = list.split_first() else {
+        let Some((first, rest)) = list.split_first().filter(|_| !fuel::is_out()) else {
             return Ty::Unknown;
         };
         if rest.iter().all(|it| it == first) {
@@ -323,7 +377,7 @@ impl World<'_> {
                 return it.clone();
             }
         }
-        self.common(list)
+        self.common(list).bounded()
     }
 
     fn common(&self, list: &[Ty]) -> Ty {
@@ -334,8 +388,9 @@ impl World<'_> {
                 _ => None,
             })
             .collect();
+        // An array has supertypes too, and so has the variable of a type.
         if classes.len() != list.len() {
-            return self.object.clone();
+            return Ty::Unknown;
         }
         let shared = |target: ClassId| {
             classes
@@ -343,6 +398,9 @@ impl World<'_> {
                 .all(|it| self.ancestor(it.0, target).is_some())
         };
         let above = self.ancestry(classes[0].0).all.iter().map(|it| it.0);
+        if !fuel::spend(classes.len() * above.len()) {
+            return Ty::Unknown;
+        }
         let shared: Vec<ClassId> = above
             .filter(|it| Ty::plain(*it) != self.object && shared(*it))
             .collect();

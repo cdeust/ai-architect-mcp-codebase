@@ -7,7 +7,7 @@ use super::members::{Asked, Candidates};
 use super::relate::{sure, Fit, Phase, Relation};
 use super::select::{Arg, Written};
 use super::types::Ty;
-use super::walk::{Target, Value, Walk};
+use super::walk::{Mixed, Target, Value, Walk};
 use crate::decisions::java_binding::Binding;
 use crate::java_unit::{Expr, MethodRef, Mods, RefTarget, CONSTRUCTOR};
 
@@ -93,6 +93,8 @@ impl<'a> Walk<'_, 'a> {
                 Head::Package(name) => (Value::of(Ty::outside(&name)), true),
             },
         };
+        let is_settled = self.is_settled(&on.ty);
+        on = self.standalone(on).doubted(is_settled);
         // JLS §15.13.1: a raw type takes the arguments of the first parameter.
         if let (true, Ty::Class(id, args), Some(first)) = (of_type, &on.ty, first) {
             if args.is_empty() && !self.world.decl(*id).params.is_empty() {
@@ -220,6 +222,7 @@ impl<'a> Walk<'_, 'a> {
             ty: self.localized(ty),
             sure,
             poly: false,
+            mixed: Mixed::No,
         }
     }
 

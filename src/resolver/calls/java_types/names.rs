@@ -31,6 +31,10 @@ type Part = (Name, Vec<TypeRef>);
 
 impl World<'_> {
     pub(super) fn resolve(&self, ty: &TypeRef, at: &At) -> Ty {
+        self.read(ty, at).bounded()
+    }
+
+    fn read(&self, ty: &TypeRef, at: &At) -> Ty {
         match ty {
             TypeRef::Prim(it) => Ty::Prim(*it),
             TypeRef::Array(it) => match self.resolve(it, at) {
@@ -156,7 +160,7 @@ impl World<'_> {
     /// The local class of that name in a body of `parent`, where it is in scope: the innermost, which hides the others
     /// (JLS §6.4.1).
     fn local_type(&self, parent: ClassId, name: &str, locals: Locals) -> Option<ClassId> {
-        let is_named = |id: &ClassId| self.decl(*id).name.as_ref() == name;
+        let named = self.inside.get(&(parent, name))?;
         let place = match locals {
             Locals::At(place) => place?,
             Locals::Around(scope) => {
@@ -164,31 +168,22 @@ impl World<'_> {
                     Slot::Local(id) => Some(*id),
                     _ => None,
                 });
-                return all.find(|it| self.parent(*it) == Some(parent) && is_named(it));
+                return all.find(|it| named.contains(it));
             }
         };
-        let start = self.starts[self.file(parent)? as usize];
-        let types = self.unit(parent).types.iter().enumerate();
-        let in_scope = types.filter(|(_, it)| {
-            it.parent == Some(parent.0 - start) && it.at <= place && place < it.until
+        let in_scope = named.iter().filter(|it| {
+            let it = self.decl(**it);
+            it.at <= place && place < it.until
         });
-        let found = in_scope.map(|(index, it)| (it.at, ClassId(start + index as u32)));
-        let innermost = found.filter(|it| is_named(&it.1)).max_by_key(|it| it.0)?;
-        Some(innermost.1)
+        in_scope.max_by_key(|it| self.decl(**it).at).copied()
     }
 
     /// The member type of that name, declared or inherited (JLS §8.5).
     pub(super) fn member_type(&self, class: ClassId, name: &str) -> Option<ClassId> {
         let declared = |id: ClassId| match self.file(id) {
-            Some(file) => {
-                let start = self.starts[file as usize];
-                let parent = Some(id.0 - start);
-                let types = self.files[file as usize].unit.types.iter();
-                let is_member = |it: &crate::java_unit::TypeDecl| {
-                    it.parent == parent && !it.is_local && it.name.as_ref() == name
-                };
-                let found = types.enumerate().find(|it| is_member(it.1));
-                found.map(|it| ClassId(start + it.0 as u32))
+            Some(_) => {
+                let mut named = self.inside.get(&(id, name))?.iter();
+                named.find(|it| !self.decl(**it).is_local).copied()
             }
             None => {
                 let outer = self.library.name(id.0 - self.file_of.len() as u32);

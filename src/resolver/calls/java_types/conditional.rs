@@ -1,7 +1,7 @@
 //! The type of an expression that gives one of several values (JLS §15.25, §15.28.1).
-use super::relate::Relation;
+use super::relate::{Fit, Relation};
 use super::types::{promoted, Ty};
-use super::walk::{Value, Walk};
+use super::walk::{Mixed, Value, Walk};
 use crate::java_unit::{Expr, ExprId, Prim, TypeRef};
 
 /// What is known of an operand as a constant of type `int`, which can take the type of a narrower operand.
@@ -40,26 +40,61 @@ impl<'a> Walk<'_, 'a> {
         (value, if is_int { constant } else { Constant::No })
     }
 
-    /// Nothing when no value has a type: each of them is `null`, or there is none.
-    pub(super) fn joined(&self, mut values: Vec<Operand>) -> Option<Value> {
+    /// The value of a conditional. Nothing when none of the two has a type: each of them is `null`.
+    pub(super) fn joined(&self, values: Vec<Operand>) -> Option<Value> {
+        let value = self.given(values)?;
+        // Of two numbers it is one, whatever the target (JLS §15.25.2).
+        let mixed = match value.ty {
+            Ty::Prim(_) => Mixed::No,
+            _ => value.mixed,
+        };
+        Some(Value { mixed, ..value })
+    }
+
+    /// The values of a `switch`, or those that a lambda returns. Unlike those of a conditional, each has to fit the target by
+    /// itself even when all are numbers (JLS §15.28.1, §15.27.3).
+    pub(super) fn given(&self, mut values: Vec<Operand>) -> Option<Value> {
         let count = values.len();
         values.retain(|it| it.0.ty != Ty::Null);
         let has_null = values.len() < count;
-        let sure = values.iter().all(|it| it.0.sure);
-        let poly = values.iter().any(|it| it.0.poly);
-        let (mut ty, is_known) = match values.len() {
-            0 => return None,
-            1 => (values.pop()?.0.ty, true),
+        let (mut ty, is_known) = match values.as_slice() {
+            [] => return None,
+            [one] => (one.0.ty.clone(), true),
             _ => self.unified(&values),
         };
-        if let (Ty::Prim(prim), true) = (&ty, has_null) {
-            ty = Relation::new(self.world).boxed(*prim);
+        let mut relation = Relation::new(self.world);
+        let boxed = relation.unboxed(&ty).filter(|_| has_null);
+        if let Some(prim) = boxed {
+            ty = relation.boxed(prim);
         }
+        let mut differs = |it: &Ty| match relation.same(it, &ty) {
+            _ if *it == ty => Mixed::No,
+            Fit::Yes => Mixed::Open,
+            _ => Mixed::Yes,
+        };
+        let each = values.iter().map(|it| it.0.mixed.max(differs(&it.0.ty)));
+        let mixed = match boxed {
+            Some(_) => Mixed::Yes,
+            None => each.max().unwrap_or(Mixed::No),
+        };
         Some(Value {
+            sure: is_known && values.iter().all(|it| it.0.sure),
+            poly: values.iter().any(|it| it.0.poly),
+            mixed,
             ty,
-            sure: sure && is_known,
-            poly,
         })
+    }
+
+    /// The value where no target fixes the type arguments that are left open (JLS §18.5.2.1): each of them is `Object`, or
+    /// what its bounds say, which is not read here.
+    pub(super) fn standalone(&self, value: Value) -> Value {
+        let is_open = |it: &Ty| *it == Ty::Free;
+        if !value.ty.any(&is_open) {
+            return value;
+        }
+        let object = |it: &Ty| is_open(it).then(|| self.world.object.clone());
+        let ty = value.ty.map(&object);
+        Value { ty, ..value }.doubted(false)
     }
 
     /// The type of two values or more, and whether a compiler can find no other.
@@ -73,21 +108,25 @@ impl<'a> Walk<'_, 'a> {
             .iter()
             .filter_map(|(it, constant)| Some((relation.unboxed(&it.ty)?, *constant)));
         let prims: Vec<(Prim, Constant)> = prims.collect();
-        if prims.len() == values.len() {
+        // A number and a truth value have only a supertype of their boxes in common (JLS §15.25).
+        let truths = prims.iter().filter(|it| it.0 == Prim::Boolean).count();
+        if prims.len() == values.len() && (truths == 0 || truths == prims.len()) {
             let (prim, sure) = numeric(&prims);
-            return (Ty::Prim(prim), sure);
+            // The result of a generic method counts by the type that the method declares (JLS §15.25).
+            let is_generic = values.iter().any(|it| it.0.poly);
+            return (Ty::Prim(prim), sure && !is_generic);
         }
-        let known = values
-            .iter()
-            .map(|it| &it.0.ty)
-            .filter(|it| **it != Ty::Free);
+        let is_free = |it: &&Operand| it.0.ty == Ty::Free;
+        let known = values.iter().filter(|it| !is_free(it)).map(|it| &it.0.ty);
         let boxed: Vec<Ty> = known
             .map(|it| match it {
                 Ty::Prim(prim) => relation.boxed(*prim),
                 it => it.clone(),
             })
             .collect();
-        (self.world.least_upper(&boxed), true)
+        // Without a target, an open one is `Object`, and so are they all.
+        let is_known = !values.iter().any(|it| is_free(&it));
+        (self.world.least_upper(&boxed), is_known)
     }
 }
 

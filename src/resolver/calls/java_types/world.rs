@@ -32,9 +32,17 @@ pub(super) struct Ancestry {
     pub(super) is_cut: bool,
 }
 
+/// The members of one name that a class declares itself, by their place.
+#[derive(Default)]
+pub(super) struct Named {
+    pub(super) methods: Vec<u32>,
+    pub(super) field: Option<u32>,
+}
+
 /// What is computed once for each class.
 #[derive(Default)]
-pub(super) struct Facts {
+pub(super) struct Facts<'a> {
+    pub(super) by_name: OnceLock<HashMap<&'a str, Named>>,
     pub(super) ancestry: OnceLock<Ancestry>,
     pub(super) signatures: OnceLock<Vec<Signature>>,
     pub(super) fields: OnceLock<Vec<Ty>>,
@@ -50,6 +58,8 @@ pub(super) struct World<'a> {
     /// The file of each class of the project.
     pub(super) file_of: Vec<u32>,
     pub(super) names: HashMap<String, Vec<ClassId>>,
+    /// The types that stand in the body of a class, by name: its members, and those of its methods.
+    pub(super) inside: HashMap<(ClassId, &'a str), Vec<ClassId>>,
     /// The first two identifiers of each package of the project.
     pub(super) packages: std::collections::HashSet<String>,
     /// The first class of the same full name: two copies of a class are one type for the compiler of each.
@@ -59,7 +69,7 @@ pub(super) struct World<'a> {
     /// The directory that holds the packages of each file.
     pub(super) roots: Vec<&'a str>,
     pub(super) modules: Modules,
-    pub(super) facts: Vec<Facts>,
+    pub(super) facts: Vec<Facts<'a>>,
     pub(super) object: Ty,
     pub(super) string: Ty,
     /// The class of each boxed primitive type.
@@ -74,6 +84,7 @@ impl<'a> World<'a> {
             starts: Vec::with_capacity(files.len()),
             file_of: Vec::new(),
             names: HashMap::new(),
+            inside: HashMap::new(),
             packages: Default::default(),
             same_as: Vec::new(),
             copies: HashMap::new(),
@@ -101,7 +112,7 @@ impl<'a> World<'a> {
         world
     }
 
-    fn add_file(&mut self, index: u32, file: &File) {
+    fn add_file(&mut self, index: u32, file: &'a File) {
         let start = self.file_of.len() as u32;
         self.starts.push(start);
         self.packages.insert(owner(&file.unit.package).to_owned());
@@ -109,6 +120,10 @@ impl<'a> World<'a> {
         for (i, decl) in file.unit.types.iter().enumerate() {
             let id = ClassId(start + i as u32);
             self.file_of.push(index);
+            if let Some(parent) = decl.parent {
+                let named = (ClassId(start + parent), &*decl.name);
+                self.inside.entry(named).or_default().push(id);
+            }
             let outer = match decl.parent {
                 _ if decl.is_local => None,
                 None => Some(file.unit.package.to_string()),
@@ -154,6 +169,26 @@ impl<'a> World<'a> {
 
     pub(super) fn method(&self, id: MethodId) -> &'a Method {
         &self.decl(id.class).methods[id.index as usize]
+    }
+
+    /// What the class itself declares of that name.
+    pub(super) fn own(&self, class: ClassId, name: &str) -> &Named {
+        static NONE: Named = Named {
+            methods: Vec::new(),
+            field: None,
+        };
+        let all = self.facts[class.0 as usize].by_name.get_or_init(|| {
+            let (decl, mut all) = (self.decl(class), HashMap::<&str, Named>::new());
+            for (index, it) in decl.methods.iter().enumerate() {
+                all.entry(&it.name).or_default().methods.push(index as u32);
+            }
+            for (index, it) in decl.fields.iter().enumerate() {
+                let field = &mut all.entry(&it.name).or_default().field;
+                field.get_or_insert(index as u32);
+            }
+            all
+        });
+        all.get(name).unwrap_or(&NONE)
     }
 
     /// The class that holds `class`. The classes of the API stand alone: their signatures name everything in full.

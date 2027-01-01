@@ -9,9 +9,7 @@ impl Unit {
                 false
             }
             Stmt::Block(list) | Stmt::Parts(_, list) => list.iter().all(|it| self.completes(*it)),
-            Stmt::Labeled(label, body) => {
-                self.completes(*body) || self.has_break(*body, (Some(label), true))
-            }
+            Stmt::Labeled(label, body) => self.completes(*body) || self.breaks_to(*body, label),
             Stmt::If(_, then, Some(other)) => self.completes(*then) || self.completes(*other),
             Stmt::While(condition, body) => !self.is_true(*condition) || self.leaves(*body, None),
             Stmt::DoWhile(body, condition) => {
@@ -48,6 +46,11 @@ impl Unit {
     /// Whether a `break` in the body of a loop or of a switch leaves it. `label`: that of the loop (JLS §14.15).
     pub(crate) fn leaves(&self, body: StmtId, label: Option<&str>) -> bool {
         self.has_break(body, (label, false))
+    }
+
+    /// Whether a `break` in the statement with this label leaves it.
+    pub(crate) fn breaks_to(&self, body: StmtId, label: &str) -> bool {
+        self.has_break(body, (Some(label), true))
     }
 
     /// Whether `id` holds a `break` with this label, or one without any that no loop and no switch in `id` takes.

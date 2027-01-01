@@ -6,7 +6,7 @@ use super::members::{Asked, Candidates};
 use super::relate::{Fit, Phase};
 use super::select::{Opened, Written};
 use super::types::{MethodId, Ty};
-use super::walk::{Slot, Target, Value, Walk};
+use super::walk::{Mixed, Slot, Target, Value, Walk};
 use crate::decisions::java_binding::Binding;
 use crate::java_unit::{Call, Expr, ExprId, Mods, CONSTRUCTOR};
 
@@ -85,6 +85,8 @@ impl<'w, 'a> Walk<'w, 'a> {
                 Head::Package(name) => Value::of(Ty::outside(&name)),
             },
         };
+        let is_settled = self.is_settled(&value.ty);
+        let value = self.standalone(value).doubted(is_settled);
         let mut all = self.world.methods(&value.ty, asked);
         all.open &= value.ty.is_known();
         Receiver {
@@ -120,6 +122,7 @@ impl<'w, 'a> Walk<'w, 'a> {
             let asked = Asked::of_itself(name, self.class);
             let on = self.world.this_type(*id);
             let all = self.world.methods(&on, asked);
+            sure &= self.is_settled(&on);
             if !all.list.is_empty() {
                 return Receiver {
                     outside: self.unread(&on),
@@ -153,8 +156,9 @@ impl<'w, 'a> Walk<'w, 'a> {
             outside: None,
         };
         let statics = self.unit.imports.iter().filter(|it| it.is_static);
-        // A single import hides those on demand (JLS §6.4.1).
+        // A single import hides those on demand (JLS §6.4.1), and one that no source shows may do so.
         for on_demand in [false, true] {
+            found.sure = found.outside.is_none();
             for it in statics.clone().filter(|it| it.on_demand == on_demand) {
                 let class = if on_demand {
                     it.path.as_ref()
@@ -170,6 +174,7 @@ impl<'w, 'a> Walk<'w, 'a> {
                 };
                 let asked = Asked::of_itself(name, self.class);
                 let more = self.world.methods(&Ty::plain(id), asked);
+                found.sure &= self.is_settled(&Ty::plain(id));
                 found.all.open |= more.open;
                 let is_static = |it: &super::members::Candidate| {
                     self.world.method(it.id).mods.has(Mods::STATIC)
@@ -236,16 +241,36 @@ impl<'w, 'a> Walk<'w, 'a> {
         let elsewhere = away;
         self.bind(site, self.target(one.id), Binding { elsewhere, ..facts });
         let poly = open.result.has_infer();
+        let mixed = if open.relation.is_joined(&open.result) {
+            Mixed::Yes
+        } else {
+            Mixed::No
+        };
         let ty = if passed.want.is_some() {
             open.relation.applied(&open.result)
         } else {
             open.relation.concluded(&open.result)
         };
+        let ty = self.class_of_value(one.id, &on.on).unwrap_or(ty);
         Value {
             ty: self.localized(self.world.opened(ty)),
             sure: sure && (all_sure || !poly),
             poly,
+            mixed,
         }
+    }
+
+    /// JLS §4.3.2: the type of `value.getClass()` is `Class<? extends |T|>`, for the type `T` of the value.
+    fn class_of_value(&self, id: MethodId, on: &Ty) -> Option<Ty> {
+        let is_of_object = self.world.api_name(id.class) == "java.lang.Object";
+        if !is_of_object || &*self.world.method(id).name != "getClass" || !on.is_known() {
+            return None;
+        }
+        let Ty::Class(class, _) = self.world.named("java.lang.Class") else {
+            return None;
+        };
+        let erased = std::sync::Arc::new(self.world.erased(on));
+        Some(Ty::Class(class, [Ty::Extends(erased)].into()))
     }
 
     /// Whether no method of the project can be meant, whichever one is: all are of the Java API or of a library.
@@ -281,7 +306,10 @@ impl<'w, 'a> Walk<'w, 'a> {
             }
         }
         let args = self.args(passed.args);
-        self.choose(all, &args, &passed.written)
+        let found = self.choose(all, &args, &passed.written)?;
+        let mut params = all.list.iter().flat_map(|it| &it.params);
+        let is_settled = params.all(|it| self.is_settled(it));
+        Some(if is_settled { found } else { found.likely() })
     }
 
     /// Whether the last argument is the array itself.
@@ -360,7 +388,8 @@ impl<'w, 'a> Walk<'w, 'a> {
         open.relation.is_poly = value.poly;
         let fit = open.relation.converts(&value.ty, &param, Phase::Loose);
         open.relation.is_poly = false;
-        (fit, value.sure)
+        let sure = value.sure && value.is_read() && value.is_one_for(&param);
+        (fit, sure)
     }
 
     fn pass_function(
@@ -377,6 +406,7 @@ impl<'w, 'a> Walk<'w, 'a> {
                 open.relation.converts(from, &to, Phase::Loose);
             }
         }
+        let is_read = function.is_some();
         let seen = function.as_ref().map(|it| Function {
             params: it
                 .params
@@ -392,7 +422,7 @@ impl<'w, 'a> Walk<'w, 'a> {
             _ => return self.pass_value(open, arg, param.clone()).1,
         };
         let (Some(value), Some(function)) = (value, function) else {
-            return true;
+            return is_read;
         };
         if !function.result.is_void() {
             open.relation.is_poly = value.poly;
@@ -400,7 +430,7 @@ impl<'w, 'a> Walk<'w, 'a> {
                 .converts(&value.ty, &function.result, Phase::Loose);
             open.relation.is_poly = false;
         }
-        value.sure
+        value.sure && value.is_read() && value.is_one_for(&function.result)
     }
 
     /// Whether the argument reads the types that the other arguments fix (JLS §18.5.2.2).

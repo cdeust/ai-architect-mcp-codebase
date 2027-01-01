@@ -1,11 +1,12 @@
 //! The choice of one method among those of a name (JLS §15.12.2).
 use super::admission::Choice;
-use super::functions::Function;
+use super::fits::settled;
+use super::fuel;
 use super::members::{Candidate, Candidates};
-use super::relate::{is_wildcard, sure, Fit, Phase, Relation, PHASES};
+use super::relate::{sure, Fit, Phase, Relation, PHASES};
 use super::types::{ClassId, Ty};
 use super::walk::{Value, Walk};
-use crate::java_unit::{Expr, ExprId, Gives, Lambda, Mods, Prim, TypeRef};
+use crate::java_unit::{Expr, ExprId, Lambda, Mods, Prim, TypeRef};
 
 /// One argument, as the choice of a method reads it.
 pub(super) enum Arg<'a> {
@@ -136,15 +137,13 @@ impl<'w, 'a> Walk<'w, 'a> {
         args: &[Arg],
         written: &Written,
     ) -> Option<Choice> {
+        if fuel::is_out() {
+            return None;
+        }
         let Some(found) = self.chosen(all, args, (written, false)) else {
             return self.misread(all, args);
         };
-        let is_doubted = |it: &Arg| match it {
-            Arg::Value(it) => !it.sure && it.ty.is_known(),
-            Arg::Lambda { gives, .. } => gives.as_ref().is_some_and(|it| !it.sure),
-            Arg::Ref(_) => false,
-        };
-        if found.is_sure() || !args.iter().any(is_doubted) {
+        if found.is_sure() {
             return Some(found);
         }
         // Nothing is proved: the likely types decide.
@@ -217,7 +216,7 @@ impl<'w, 'a> Walk<'w, 'a> {
         } else {
             args.len() == count
         };
-        if !takes {
+        if !takes || !fuel::spend(1 + count) {
             return Fit::No;
         }
         let mut open = self.open(it, written);
@@ -244,65 +243,11 @@ impl<'w, 'a> Walk<'w, 'a> {
                 break;
             }
         }
-        worst
-    }
-
-    pub(super) fn arg_fits(
-        &self,
-        relation: &mut Relation,
-        arg: &Arg,
-        (to, phase): (&Ty, Phase),
-    ) -> Fit {
-        match arg {
-            Arg::Value(value) => {
-                relation.is_poly = value.poly;
-                let fit = relation.converts(&value.ty, to, phase);
-                relation.is_poly = false;
-                if value.sure {
-                    fit
-                } else {
-                    Fit::Maybe
-                }
-            }
-            Arg::Lambda {
-                written,
-                gives,
-                types,
-            } => match self.function_or(to) {
-                Ok(function) => {
-                    let mut shape = lambda_fits(written.gives, written.params.len(), &function);
-                    for (own, param) in types.iter().flatten().zip(&function.params) {
-                        shape = shape.min(takes(relation, (own, param), to));
-                    }
-                    let Some(value) = gives.as_ref().filter(|_| !function.result.is_void()) else {
-                        return shape;
-                    };
-                    relation.is_poly = true;
-                    let fit = relation.converts(&value.ty, &function.result, Phase::Loose);
-                    relation.is_poly = false;
-                    shape.min(if value.sure { fit } else { Fit::Maybe })
-                }
-                Err(fit) => fit,
-            },
-            Arg::Ref(shape) => match self.function_or(to) {
-                Ok(function) => shape.fits(relation, &function),
-                Err(fit) => fit,
-            },
+        if trusts {
+            worst
+        } else {
+            settled(&open.relation, worst)
         }
-    }
-
-    /// The function type of a parameter, or how well a lambda fits a parameter that has none.
-    fn function_or(&self, to: &Ty) -> Result<Function, Fit> {
-        if let Some(found) = self.world.function(to) {
-            return Ok(found);
-        }
-        Err(match to {
-            // JLS §15.12.2.1: a type parameter of the method accepts any lambda.
-            Ty::Infer(_) => Fit::Yes,
-            Ty::Class(id, _) => sure(!self.world.ancestry(*id).outside.is_empty()).min(Fit::Maybe),
-            Ty::Prim(_) | Ty::Array(_) => Fit::No,
-            _ => Fit::Maybe,
-        })
     }
 
     /// The candidate more specific than every other (JLS §15.12.2.5).
@@ -345,6 +290,9 @@ impl<'w, 'a> Walk<'w, 'a> {
         b: usize,
     ) -> Fit {
         let (a, b) = (&all.list[a], &all.list[b]);
+        if !fuel::spend(1 + args.len()) {
+            return Fit::No;
+        }
         let written = Written::default();
         let mut other = self.open(b, &written);
         let own = self.closed_params(a);
@@ -363,7 +311,7 @@ impl<'w, 'a> Walk<'w, 'a> {
             };
             worst = worst.min(fit);
         }
-        worst
+        settled(&other.relation, worst)
     }
 
     /// The parameters of a candidate with its own type variables left as they are.
@@ -437,35 +385,12 @@ fn result_beats(relation: &mut Relation, gives: Option<&Ty>, (a, b): (&Ty, &Ty))
     }
 }
 
-/// Whether a lambda can write `own` for a parameter of this type: it has to be the same (JLS §15.27.3). A wildcard in the
-/// type `of` the function leaves it a choice (§18.5.3), but no primitive type is one.
-fn takes(relation: &mut Relation, (own, param): (&Ty, &Ty), of: &Ty) -> Fit {
-    let fit = relation.same(own, param);
-    let is_prim = matches!(own, Ty::Prim(_));
-    let has_choice = of.parts().iter().any(is_wildcard);
-    if has_choice && !is_prim {
-        fit.max(Fit::Maybe)
-    } else {
-        fit
-    }
-}
-
 /// `S <: T` for two parameter types (JLS §15.12.2.5).
 pub(super) fn passes(relation: &mut Relation, a: &Ty, b: &Ty) -> Fit {
     if a == b {
         return Fit::Yes;
     }
     relation.converts(a, b, Phase::Strict)
-}
-
-/// Whether the shape of a lambda suits a function type (JLS §15.12.2.1).
-fn lambda_fits(gives: Gives, params: usize, function: &Function) -> Fit {
-    let result = if function.result.is_void() {
-        gives.nothing
-    } else {
-        gives.value
-    };
-    sure(function.params.len() == params && result)
 }
 
 /// Whether no method can be more specific than `it` for these arguments: each has exactly the type of its parameter.

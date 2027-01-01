@@ -2,6 +2,7 @@
 use super::types::{ClassId, Ty};
 use super::world::World;
 use crate::java_unit::Mods;
+use std::collections::HashMap;
 
 /// The one abstract method of a functional interface, in the variables of the interface.
 #[derive(Debug, Clone)]
@@ -64,7 +65,8 @@ impl World<'_> {
         if !self.is_interface(id) || !ancestry.outside.is_empty() {
             return None;
         }
-        let (mut found, mut concrete) = (Vec::<(&str, Function)>::new(), Vec::new());
+        let mut found: Option<(&str, Function)> = None;
+        let mut concrete: HashMap<&str, Vec<Vec<Ty>>> = HashMap::new();
         for (class, args) in &ancestry.all {
             if Ty::plain(*class) == self.object {
                 continue;
@@ -72,20 +74,31 @@ impl World<'_> {
             let signatures = self.signatures(*class);
             for (method, signature) in self.decl(*class).methods.iter().zip(signatures) {
                 let name = method.name.as_ref();
+                if method.mods.has(Mods::STATIC.with(Mods::PRIVATE)) {
+                    continue;
+                }
                 let params: Vec<Ty> = signature
                     .params
                     .iter()
                     .map(|it| it.with_args(*class, args))
                     .collect();
-                let same = |other: &(&str, Function)| {
-                    other.0 == name && self.same_erasure(&other.1.params, &params)
-                };
-                if method.mods.has(Mods::STATIC.with(Mods::PRIVATE))
-                    || self.is_of_object(name, &params)
-                    || found.iter().any(same)
-                    || concrete.iter().any(same)
+                let same = |other: &Vec<Ty>| self.same_erasure(other, &params);
+                let mut before = concrete.get(name).into_iter().flatten();
+                if self.is_of_object(name, &params)
+                    || found
+                        .as_ref()
+                        .is_some_and(|it| it.0 == name && same(&it.1.params))
+                    || before.any(same)
                 {
                     continue;
+                }
+                if !method.mods.has(Mods::ABSTRACT) {
+                    concrete.entry(name).or_default().push(params);
+                    continue;
+                }
+                // Two of them make no function.
+                if found.is_some() {
+                    return None;
                 }
                 let result = signature.result.with_args(*class, args);
                 let function = Function {
@@ -93,15 +106,10 @@ impl World<'_> {
                     result,
                     sure: true,
                 };
-                if method.mods.has(Mods::ABSTRACT) {
-                    found.push((name, function));
-                } else {
-                    concrete.push((name, function));
-                }
+                found = Some((name, function));
             }
         }
-        let only = found.pop()?;
-        found.is_empty().then_some(only.1)
+        found.map(|it| it.1)
     }
 
     fn same_erasure(&self, a: &[Ty], b: &[Ty]) -> bool {

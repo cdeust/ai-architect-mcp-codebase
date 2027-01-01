@@ -1,4 +1,5 @@
 //! The walk over the bodies of one file: what is in scope at each place, and what each call site binds to.
+use super::fuel;
 use super::functions::Function;
 use super::members::Asked;
 use super::names::{At, Locals};
@@ -6,6 +7,7 @@ use super::types::{ClassId, MethodId, Ty};
 use super::world::World;
 use crate::decisions::java_binding::Binding;
 use crate::java_unit::{ExprId, Lambda, LambdaBody, Mods, Unit};
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 /// The value of an expression.
@@ -16,6 +18,17 @@ pub(super) struct Value {
     pub(super) sure: bool,
     /// The type arguments still depend on the target (JLS §15.2).
     pub(super) poly: bool,
+    /// It is one of several values, as an argument each has to fit the parameter by its own type (JLS §15.25, §15.28.1).
+    pub(super) mixed: Mixed,
+}
+
+/// How the types of several values differ.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Mixed {
+    No,
+    /// One leaves type arguments open that another has: what they become depends on the parameter.
+    Open,
+    Yes,
 }
 
 impl Value {
@@ -24,11 +37,26 @@ impl Value {
             ty,
             sure: true,
             poly: false,
+            mixed: Mixed::No,
         }
     }
 
     pub(super) fn unknown() -> Self {
         Value::of(Ty::Unknown)
+    }
+
+    /// Whether its type says of a type parameter in `to` what each of the values says.
+    pub(super) fn is_one_for(&self, to: &Ty) -> bool {
+        match self.mixed {
+            Mixed::No => true,
+            Mixed::Open => !matches!(to, Ty::Infer(_)),
+            Mixed::Yes => !to.has_infer(),
+        }
+    }
+
+    /// Whether no part of its type is unknown: else a type parameter that it leaves open may not be so.
+    pub(super) fn is_read(&self) -> bool {
+        !self.ty.any(&|it| matches!(it, Ty::Unknown | Ty::Near(_)))
     }
 
     pub(super) fn doubted(self, sure: bool) -> Self {
@@ -105,16 +133,10 @@ pub(super) struct Walk<'w, 'a> {
     pub(super) broken: bool,
     /// The member types of each type of the file.
     members: Vec<Vec<u32>>,
-    /// What is left of the work that one body may cost.
-    pub(super) budget: u32,
     pub(super) found: Found,
+    /// The classes asked of [`Self::is_settled`], each with the answer.
+    settled: RefCell<HashMap<ClassId, bool>>,
 }
-
-/// The expressions that the walk of one member may read, those read again included. A policy value: beyond it the sites
-/// are left undecided, so that no source, however nested, holds the index.
-/// source: the largest member of commons-lang and of twelve public applications reads 7,839 (`ArrayUtilsTest`,
-/// 31 December 2026).
-const BUDGET: u32 = 1_000_000;
 
 /// Binds the call sites of one file.
 pub(super) fn walk_file(world: &World, file: u32) -> Found {
@@ -136,14 +158,16 @@ pub(super) fn walk_file(world: &World, file: u32) -> Found {
         label: None,
         broken: false,
         members: members(unit),
-        budget: BUDGET,
         found: Found::default(),
+        settled: RefCell::default(),
     };
-    for (index, decl) in unit.types.iter().enumerate() {
-        if decl.parent.is_none() {
-            walk.class_body(ClassId(start + index as u32));
+    fuel::with(unit.exprs.len(), || {
+        for (index, decl) in unit.types.iter().enumerate() {
+            if decl.parent.is_none() {
+                walk.class_body(ClassId(start + index as u32));
+            }
         }
-    }
+    });
     walk.found
 }
 
@@ -198,7 +222,6 @@ impl<'w, 'a> Walk<'w, 'a> {
     /// Starts a member: nothing read before is read again.
     fn fresh(&mut self) {
         if self.results.is_empty() && self.env.iter().all(|it| matches!(it, Slot::Class(_))) {
-            self.budget = BUDGET;
             self.memo.clear();
         }
     }
@@ -238,6 +261,26 @@ impl<'w, 'a> Walk<'w, 'a> {
         }
     }
 
+    /// Whether this file can mean no other copy of the classes that the type names, nor of their supertypes: the other
+    /// copy may have other members.
+    pub(super) fn is_settled(&self, ty: &Ty) -> bool {
+        let is_settled = |it: &Ty| match it {
+            Ty::Class(id, _) => self.is_the_one(*id),
+            _ => true,
+        };
+        !ty.any(&|it| !is_settled(it))
+    }
+
+    fn is_the_one(&self, class: ClassId) -> bool {
+        if let Some(found) = self.settled.borrow().get(&class) {
+            return *found;
+        }
+        let mut all = self.world.ancestry(class).all.iter();
+        let found = all.all(|it| self.world.is_the_one(it.0, self.file));
+        self.settled.borrow_mut().insert(class, found);
+        found
+    }
+
     /// The answer for a member of `ty`, a type without source: proved outside of the project when no build of the project
     /// can generate the type.
     pub(super) fn outside(&self, ty: &Ty) -> (Target, bool) {
@@ -257,7 +300,7 @@ impl<'w, 'a> Walk<'w, 'a> {
             file: self.file,
             target,
             facts: Binding {
-                source_whole: facts.source_whole && !self.broken,
+                source_whole: facts.source_whole && !self.broken && !fuel::is_out(),
                 ..facts
             },
         });
@@ -280,12 +323,15 @@ impl<'w, 'a> Walk<'w, 'a> {
     pub(super) fn variable(&self, name: &str) -> Option<Value> {
         let asked = Asked::of_itself(name, self.class);
         let (mut sure, mut unread) = (true, Vec::new());
+        // A slot is but a comparison of two names.
+        fuel::spend(self.env.len() / 8);
         for slot in self.env.iter().rev() {
             match slot {
                 Slot::Var(it, value) if *it == name => return Some(value.clone().doubted(sure)),
                 Slot::Var(..) | Slot::Local(_) => {}
                 Slot::Class(id) => {
                     let this = self.world.this_type(*id);
+                    sure &= self.is_the_one(*id);
                     let Ty::Class(_, args) = this else {
                         continue;
                     };
@@ -369,7 +415,7 @@ impl<'w, 'a> Walk<'w, 'a> {
                 });
                 self.stmt(body);
                 let results = self.results.pop().map_or_else(Vec::new, |it| it.values);
-                self.joined(results)
+                self.given(results)
             }
         };
         self.round = round;

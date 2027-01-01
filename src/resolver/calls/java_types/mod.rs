@@ -19,6 +19,8 @@ mod conditional;
 mod creation;
 mod doubts;
 mod exprs;
+mod fits;
+mod fuel;
 mod functions;
 mod generators;
 mod infer;

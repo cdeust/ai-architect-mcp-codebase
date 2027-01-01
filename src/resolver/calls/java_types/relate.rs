@@ -1,5 +1,6 @@
 //! Subtyping (JLS §4.10), containment (§4.5.1) and the conversions of an argument (§5.3), with three answers: a type
 //! that no source shows neither proves nor refutes. The same walk gives the bounds of inference variables (JLS §18.2).
+use super::fuel;
 use super::infer::Bounds;
 use super::types::{widens, ClassId, Ty};
 use super::world::World;
@@ -106,7 +107,7 @@ impl<'w, 'a> Relation<'w, 'a> {
 
     /// Whether `a` is a subtype of `b`, two reference types.
     pub(super) fn sub(&mut self, a: &Ty, b: &Ty) -> Fit {
-        if self.depth >= DEEPEST {
+        if self.depth >= DEEPEST || !fuel::spend(1) {
             return Fit::Maybe;
         }
         self.depth += 1;

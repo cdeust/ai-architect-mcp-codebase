@@ -1,7 +1,8 @@
 //! The members of a type (JLS §8.2, §9.2, §10.7) as a place in the program can use them (§6.6).
 use super::access::Through;
+use super::fuel;
 use super::names::{At, Locals};
-use super::relate::Fit;
+use super::relate::{Fit, Relation};
 use super::types::{ClassId, MethodId, Ty};
 use super::world::{Signature, World};
 use crate::java_unit::{Mods, CONSTRUCTOR};
@@ -182,18 +183,27 @@ impl World<'_> {
     ) -> Option<FieldFound> {
         let ancestry = self.ancestry(class);
         for (id, its) in &ancestry.all {
-            let mut fields = self.decl(*id).fields.iter();
-            let Some(index) = fields.position(|it| it.name.as_ref() == asked.name) else {
+            let Some(index) = self.own(*id, asked.name).field else {
                 continue;
             };
+            let index = index as usize;
             let mods = self.decl(*id).fields[index].mods;
             let access = self.reaches((*id, mods), class, asked);
             if access == Fit::No {
                 continue;
             }
             let ty = self.field_types(*id).get(index)?;
+            let is_own = *id == class && asked.through == Through::Itself;
+            let ty = if is_own {
+                ty.clone()
+            } else {
+                ty.without_outer(*id)
+            };
             let seen = self.seen_through(class, args);
             let ty = ty.with_args(*id, its).with_args(class, &seen);
+            let is_raw = self.is_raw(class, args) || self.is_raw(*id, its);
+            let is_erased = is_raw && !is_own && !mods.has(Mods::STATIC);
+            let ty = if is_erased { self.erased(&ty) } else { ty };
             return Some(FieldFound {
                 ty,
                 sure: access == Fit::Yes && (*id == class || ancestry.outside.is_empty()),
@@ -219,7 +229,7 @@ impl World<'_> {
         for it in types {
             self.gather(it, &mut found);
         }
-        Ty::Near(found.into())
+        Ty::Near(found.into()).bounded()
     }
 
     fn gather(&self, ty: &Ty, into: &mut Vec<Ty>) {
@@ -279,16 +289,13 @@ impl World<'_> {
             found.open |= more.open;
             for mut it in more.list {
                 it.may_be_hidden |= may_be_hidden;
-                match found
-                    .list
-                    .iter_mut()
-                    .find(|other| self.overrides(other, &it))
-                {
+                let mut before = found.list.iter_mut();
+                match before.find(|other| self.overrides(other, &it)) {
                     // `<T extends Parent & Child>`: of two bounds, the one below the other overrides (JLS §8.4.8).
                     Some(other) if self.ancestor(it.id.class, other.id.class).is_some() => {
                         *other = it;
                     }
-                    Some(_) => {}
+                    Some(other) => other.may_be_hidden |= self.may_prefer(other, &it),
                     None => found.list.push(it),
                 }
             }
@@ -299,10 +306,9 @@ impl World<'_> {
     /// Whether a class may have a method of this name that no source shows. Lombok writes none beside one of the same name.
     fn may_hide(&self, class: ClassId, name: &str) -> bool {
         let decl = self.decl(class);
-        let is_written =
-            |it: &crate::java_unit::Method| *it.name == *name && !it.mods.has(Mods::GENERATED);
+        let is_written = |it: &u32| !decl.methods[*it as usize].mods.has(Mods::GENERATED);
         decl.mods.has(Mods::BROKEN)
-            || decl.mods.has(Mods::RENAMED) && !decl.methods.iter().any(is_written)
+            || decl.mods.has(Mods::RENAMED) && !self.own(class, name).methods.iter().any(is_written)
     }
 
     fn class_methods(&self, class: ClassId, args: &Arc<[Ty]>, asked: Asked) -> Candidates {
@@ -319,13 +325,18 @@ impl World<'_> {
         };
         let mut seen: Option<Arc<[Ty]>> = None;
         let is_raw = self.is_raw(class, args);
+        // The supertypes of a raw type are raw too (JLS §4.8).
+        let raw: Arc<[Ty]> = Arc::from([]);
         let mut is_hidden = false;
         for (id, its) in &ancestry.all {
             if of_class_alone && *id != class {
                 break;
             }
-            for (index, method) in self.decl(*id).methods.iter().enumerate() {
-                if method.name.as_ref() != asked.name || self.is_kept_by(*id, class, method.mods) {
+            let its = if is_raw && *id != class { &raw } else { its };
+            for index in &self.own(*id, asked.name).methods {
+                let index = *index as usize;
+                let method = &self.decl(*id).methods[index];
+                if self.is_kept_by(*id, class, method.mods) || !fuel::spend(1 + found.list.len()) {
                     continue;
                 }
                 let access = self.reaches((*id, method.mods), class, asked);
@@ -333,7 +344,8 @@ impl World<'_> {
                     continue;
                 }
                 let seen = seen.get_or_insert_with(|| self.seen_through(class, args));
-                let Some(mut it) = self.candidate(*id, index, (its, class, seen)) else {
+                let is_own = *id == class && asked.through == Through::Itself;
+                let Some(mut it) = self.candidate((*id, index), is_own, (its, class, seen)) else {
                     continue;
                 };
                 if (is_raw || self.is_raw(*id, its)) && !method.mods.has(Mods::STATIC) {
@@ -343,8 +355,10 @@ impl World<'_> {
                 }
                 it.may_be_hidden =
                     is_hidden || access == Fit::Maybe || ancestry.is_cut && self.is_interface(*id);
-                if !found.list.iter().any(|other| self.overrides(other, &it)) {
-                    found.list.push(it);
+                let mut before = found.list.iter_mut();
+                match before.find(|other| self.overrides(other, &it)) {
+                    Some(other) => other.may_be_hidden |= self.may_prefer(other, &it),
+                    None => found.list.push(it),
                 }
             }
             is_hidden |= self.may_hide(*id, asked.name);
@@ -352,15 +366,23 @@ impl World<'_> {
         found
     }
 
+    /// `is_own`: nothing stands between the call and the class that declares the method.
     fn candidate(
         &self,
-        id: ClassId,
-        index: usize,
+        (id, index): (ClassId, usize),
+        is_own: bool,
         (its, class, seen): (&Arc<[Ty]>, ClassId, &Arc<[Ty]>),
     ) -> Option<Candidate> {
         let signature = self.signatures(id).get(index)?;
         let its = self.seen_through(id, its);
-        let through = |it: &Ty| it.with_args(id, &its).with_args(class, seen);
+        let through = |it: &Ty| {
+            let it = if is_own {
+                it.clone()
+            } else {
+                it.without_outer(id)
+            };
+            it.with_args(id, &its).with_args(class, seen)
+        };
         let bounds = signature.bounds.iter();
         Some(Candidate {
             id: MethodId {
@@ -387,7 +409,15 @@ impl World<'_> {
         }
         let pairs = a.params.iter().zip(&b.params);
         let mut pairs = pairs.map(|(x, y)| (x, y.map(&|it| renamed(it, b.id, a.id))));
-        pairs.all(|(x, y)| *x == y || self.erases_to(x, &y))
+        pairs.all(|(x, y)| x.is_known() && *x == y || self.erases_to(x, &y))
+    }
+
+    /// Whether a compiler may prefer `b` to `a`, found first, of which neither overrides the other: two interfaces without
+    /// a link declare one method, and the result of `b` is not proved to be as wide as that of `a` (JLS §15.12.2.5).
+    fn may_prefer(&self, a: &Candidate, b: &Candidate) -> bool {
+        self.ancestor(a.id.class, b.id.class).is_none()
+            && a.result != b.result
+            && Relation::new(self).sub(&a.result, &b.result) != Fit::Yes
     }
 
     /// Whether two parameter types have one erasure (JLS §4.6).
