@@ -86,6 +86,59 @@ fn a_sibling_that_calls_a_numbered_symbol_makes_the_impact_a_lower_bound() {
     assert!(reasons(&answer).iter().any(crossed), "{answer}");
 }
 
+/// Review of #677: a file with a syntax error is no gap only in a graph where the resolver wrote which methods it names.
+/// A graph of an earlier release, or one that changed since, keeps the gap.
+#[test]
+fn a_java_answer_is_exact_only_over_a_whole_pass_of_the_resolver() {
+    let tmp = tempfile::tempdir().unwrap();
+    let sources = tmp.path().join("own").join("src");
+    std::fs::create_dir_all(&sources).unwrap();
+    let broken = "class Broken {\n  void run(Api a) { a.refresh( ; }\n}\n";
+    std::fs::write(sources.join("Broken.java"), broken).unwrap();
+    let api = "class Api {\n  void refresh() {}\n  void calm() {}\n}\n";
+    let graph = index_file(tmp.path(), "own", ("Api.java", api));
+    let ask = |name: &str| {
+        let asked =
+            json!({ "graph_path": graph, "qualified_name": format!("Api.java::Api::{name}") });
+        let answer = do_get_impact(&asked).expect("impact");
+        let said = answer["epistemic"].as_str();
+        said.unwrap_or_else(|| panic!("{answer}")).to_owned()
+    };
+    assert_eq!(ask("calm#2"), "exact");
+    assert_eq!(ask("refresh#1"), "lower-bound");
+    let changed = |change: &dyn Fn(&graph_store::GraphStore)| {
+        change(&graph_store::GraphStore::open_or_create(&graph).expect("open"));
+    };
+    changed(&|it| it.set_java_pass(false).expect("the marker"));
+    assert_eq!(ask("calm#2"), "lower-bound");
+    changed(&|it| it.set_java_pass(true).expect("the marker"));
+    assert_eq!(ask("calm#2"), "exact");
+
+    // A row that cannot be read hides what its file calls, until an index writes it again.
+    changed(&|it| {
+        let query = "MATCH (n:JavaUnit) WHERE n.file = 'Broken.java' DELETE n";
+        it.execute_query(query).expect("one row less");
+        let mut rows = vec![("Broken.java".to_owned(), b"no frame".to_vec())];
+        it.write_java_units(&mut rows).expect("a damaged row");
+        crate::resolver::resolve_graph(it).expect("resolve");
+    });
+    assert_eq!(ask("calm#2"), "lower-bound");
+
+    // As the release before wrote it: another form, and neither table.
+    changed(&|it| {
+        for query in [
+            "MATCH (m) WHERE m.id = 'java_fact_form' SET m.value = '1'",
+            "DROP TABLE JavaUnit",
+            "DROP TABLE JavaDoubt",
+        ] {
+            it.execute_query(query).expect("an older graph");
+        }
+    });
+    assert_eq!(ask("calm#2"), "lower-bound");
+    assert_eq!(ask("refresh#1"), "lower-bound");
+    changed(&|it| assert!(!it.has_node_table("JavaDoubt").expect("the tables")));
+}
+
 #[test]
 fn a_graph_that_cannot_be_read_has_no_impact() {
     let tmp = tempfile::tempdir().unwrap();

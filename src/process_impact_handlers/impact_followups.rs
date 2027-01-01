@@ -255,6 +255,7 @@ mod impact_next_steps_tests {
             unresolved_callsites: Vec::new(),
             cfg_twins: Vec::new(),
             code_context_basis: "absent",
+            is_callable: true,
         }
     }
 

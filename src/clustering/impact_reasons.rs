@@ -200,6 +200,10 @@ fn unseen_caller_reason(doubt: Option<Doubt>) -> Option<String> {
             "a file that no Java parser reads in full (Kotlin or another language of the JVM, a grammar, a page, \
              settings, a syntax error) holds its name and may call it"
         }
+        Doubt::Unread => {
+            "the resolver of Java has not read every file of this graph since its last index, so what may call it is not \
+             known (run resolve_graph)"
+        }
         Doubt::Guessed(_) => return None,
     };
     Some(format!("{why}; the callers shown are a lower bound"))

@@ -234,6 +234,9 @@ fn refresh(
     let scope = options.scope();
     let settings_match = prior.scope.as_ref() == Some(&scope);
 
+    if touched > 0 {
+        store.set_java_pass(false)?;
+    }
     store.set_python_import_coverage(None)?;
     store.set_ts_import_coverage(None)?;
     let (reparsed, reparsed_gaps) =

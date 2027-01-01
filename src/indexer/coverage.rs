@@ -211,16 +211,18 @@ impl CoverageReport {
 
     /// Keeps the gaps that can hide a call of a Java method: those of a Java or Kotlin file, and those that may be a
     /// whole directory. No other language that the parser reads can name one: read in full, such a file would show no
-    /// caller either. A Java file with a syntax error is no such gap: the methods that it names carry the doubt
-    /// (`java_unit::mentions`). The Cargo target map says nothing of Java.
-    pub(crate) fn of_java_callers(mut self) -> Self {
+    /// caller either. For a method, a Java file with a syntax error is no such gap: each one that it names carries the
+    /// doubt (`java_unit::mentions`), which a type does not. The Cargo target map says nothing of Java.
+    /// precondition: the pass of the Java resolver ended over this graph (`GraphStore::has_java_pass`).
+    pub(crate) fn of_java_callers(mut self, is_method: bool) -> Self {
         let may_call = |path: &str| {
             let ext = Path::new(path).extension().and_then(|it| it.to_str());
             let language = ext.map(str::to_ascii_lowercase);
             matches!(language.as_deref(), Some("java" | "kt" | "kts"))
         };
         self.files.retain(|path, gap| {
-            let names_are_known = gap.kind == CoverageKind::ParsePartial && path.ends_with(".java");
+            let is_named = gap.kind == CoverageKind::ParsePartial && path.ends_with(".java");
+            let names_are_known = is_method && is_named;
             may_call(path) && !names_are_known
                 || gap.unlisted_directory()
                 || gap.detail == USER_EXCLUDED

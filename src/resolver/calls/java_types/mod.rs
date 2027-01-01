@@ -131,6 +131,7 @@ fn mark_renamed(files: &mut Vec<File>) {
 impl JavaTypes {
     /// Reads the facts, resolves every site, and writes which methods may have a caller that no site shows.
     pub(super) fn load(store: &GraphStore) -> Result<Self, String> {
+        store.set_java_pass(false)?;
         let rows = store.java_units()?;
         if rows.is_empty() {
             store.replace_java_doubts(&BTreeMap::new())?;
@@ -144,10 +145,12 @@ impl JavaTypes {
             })
         })?;
         let mut files: Vec<File> = files.into_iter().flatten().collect();
+        let is_whole = files.len() == rows.len();
         let around = around(&mut files);
         let library = Library::load()?;
         let found = Self::of(&files, &library, &around)?;
         store.replace_java_doubts(&found.doubts)?;
+        store.set_java_pass(is_whole)?;
         Ok(found)
     }
 

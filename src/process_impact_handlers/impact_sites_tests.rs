@@ -27,6 +27,7 @@ fn base_impact() -> ImpactResult {
         unresolved_callsites: Vec::new(),
         cfg_twins: Vec::new(),
         code_context_basis: "absent",
+        is_callable: true,
     }
 }
 fn site(i: usize) -> clustering::UnresolvedSite {

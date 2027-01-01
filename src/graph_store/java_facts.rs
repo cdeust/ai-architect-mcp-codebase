@@ -14,6 +14,9 @@ const OWNER_COLUMNS: [(&str, &str); 3] = [
 /// the files that an update would not read again.
 const FORM: &str = "2";
 
+/// The marker of a whole pass of the Java resolver over the rows of the graph as they are.
+const PASS_ID: &str = "java_resolver_pass";
+
 impl GraphStore {
     pub(crate) fn require_java_owner_columns(&self) -> Result<(), String> {
         if self.node_columns_exist(&OWNER_COLUMNS)? {
@@ -23,10 +26,29 @@ impl GraphStore {
         }
     }
 
+    /// A new index starts without the pass of the resolver, which comes after it.
     pub(crate) fn set_java_fact_form(&self, current: bool) -> Result<(), String> {
+        self.set_java_marker("java_fact_form", current)?;
+        self.set_java_pass(false)
+    }
+
+    /// Whether every row was read, every call of Java resolved, and every doubt written. An update that changes a file
+    /// takes it back.
+    pub(crate) fn set_java_pass(&self, complete: bool) -> Result<(), String> {
+        self.set_java_marker(PASS_ID, complete)
+    }
+
+    /// Whether the doubts of the graph are those of its rows. False for a graph that an earlier release wrote.
+    pub(crate) fn has_java_pass(&self) -> Result<bool, String> {
+        let pass = self.marker_value(PASS_ID)?;
+        Ok(pass.is_some_and(|it| it == FORM) && self.has_java_fact_form()?)
+    }
+
+    fn set_java_marker(&self, id: &str, current: bool) -> Result<(), String> {
         let version = if current { FORM } else { "" };
         self.execute_query(&format!(
-            "MERGE (m:{MARKER_TABLE} {{id: 'java_fact_form'}}) SET m.value = {}",
+            "MERGE (m:{MARKER_TABLE} {{id: {}}}) SET m.value = {}",
+            super::cypher_str(id),
             super::cypher_str(version)
         ))?;
         Ok(())

@@ -22,6 +22,8 @@ pub(crate) enum Doubt {
     Inserted,
     /// A file that no Java parser reads in full holds its name.
     Mentioned,
+    /// The resolver did not end over the rows of this graph, or could not read one: nothing says which methods have a doubt.
+    Unread,
     /// So many sites are likely to mean a method of its name, and none of them is proved.
     Guessed(u32),
 }
@@ -32,18 +34,20 @@ impl Doubt {
             Doubt::Annotated => ("annotated", 0),
             Doubt::Inserted => ("inserted", 0),
             Doubt::Mentioned => ("mentioned", 0),
+            Doubt::Unread => ("unread", 0),
             Doubt::Guessed(sites) => ("guessed", sites),
         }
     }
 
-    fn read(cause: &str, sites: &str) -> Option<Self> {
-        Some(match cause {
+    /// A cause that this release does not know is a doubt all the same.
+    fn read(cause: &str, sites: &str) -> Self {
+        match cause {
             "annotated" => Doubt::Annotated,
             "inserted" => Doubt::Inserted,
             "mentioned" => Doubt::Mentioned,
             "guessed" => Doubt::Guessed(sites.parse().unwrap_or(1)),
-            _ => return None,
-        })
+            _ => Doubt::Unread,
+        }
     }
 }
 
@@ -138,11 +142,15 @@ impl GraphStore {
         if ids.is_empty() || !self.has_node_table(DOUBT_TABLE)? {
             return Ok(HashMap::new());
         }
+        if !self.has_java_pass()? {
+            let of_java = ids.iter().filter(|it| it.contains(".java::"));
+            return Ok(of_java.map(|it| (it.clone(), Doubt::Unread)).collect());
+        }
         let query =
             format!("MATCH (n:{DOUBT_TABLE}) WHERE n.id IN $ids RETURN n.id, n.cause, n.sites");
         let rows = self.held_rows(&query, vec![("ids", super::strings(ids))])?;
         let read = |row: &Vec<String>| match row.as_slice() {
-            [id, cause, sites] => Some((id.clone(), Doubt::read(cause, sites)?)),
+            [id, cause, sites] => Some((id.clone(), Doubt::read(cause, sites))),
             _ => None,
         };
         Ok(rows.iter().filter_map(read).collect())

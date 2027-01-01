@@ -567,3 +567,44 @@ fn a_language_filtered_incremental_refresh_leaves_no_extraction_unrecorded() {
     let sidecar = coverage::load(&coverage::coverage_path(tmp.path())).expect("sidecar");
     assert_eq!(sidecar.no_extraction, None);
 }
+
+/// An update that changes a file takes back what the Java resolver wrote of all of them; one that finds nothing to do
+/// keeps it.
+#[test]
+fn an_update_takes_back_the_pass_of_the_java_resolver() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let (source, graph) = (tmp.path().join("src"), tmp.path().join("graph"));
+    let manifest_path = tmp.path().join("manifest.json");
+    std::fs::create_dir(&source).unwrap();
+    std::fs::write(source.join("A.java"), "class A { void m() {} }\n").unwrap();
+    let options = IndexOptions::default();
+    let has_pass = || {
+        let store = GraphStore::open_or_create(&graph).expect("open");
+        store.has_java_pass().expect("the marker")
+    };
+    let resolve = || {
+        let store = GraphStore::open_or_create(&graph).expect("open");
+        crate::resolver::resolve_graph(&store).expect("resolve");
+    };
+    let update = || {
+        let prior = manifest::load(&manifest_path).expect("load manifest");
+        index_incremental(&source, &graph, &manifest_path, &options, &prior).expect("update");
+    };
+    let full = index_codebase(&source, &graph).expect("index");
+    coverage::save(&coverage::coverage_path(tmp.path()), &full.coverage).expect("sidecar");
+    write_full_manifest(&source, &manifest_path, &options).expect("manifest");
+    assert!(!has_pass());
+    resolve();
+    assert!(has_pass());
+    update();
+    assert!(has_pass());
+    std::fs::write(
+        source.join("B.java"),
+        "class B { void n(A a) { a.m(); } }\n",
+    )
+    .unwrap();
+    update();
+    assert!(!has_pass());
+    resolve();
+    assert!(has_pass());
+}
