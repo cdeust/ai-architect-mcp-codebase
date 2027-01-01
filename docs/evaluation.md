@@ -134,29 +134,43 @@ errors of one repository go together, so the upper bound of the rate at 95 % is
 with the one that these repositories show (0.02). A rate below 0.1 % is not
 proved.
 
-Two reviews of the pull request, and generated programs, then corrected the
+Reviews of the pull request, and generated programs, then corrected the
 program. Most of the faults were a call that could be certain and wrong, in code
-that these sets rarely hold. The corrected program was run again on each set, on
-the 268 before the last corrections, which change no count on the others:
+that these sets rarely hold. The corrected program was run again on each set:
 
 | Run again with the corrected program | Calls found | Edges that are right | `exact` answers that are wrong |
 |---|---:|---:|---:|
-| the 268 repositories | 586,368 of 591,211 (99.18 %) | 589,548 of 590,663 (99.81 %) | 68 of 91,031 (0.07 %) |
-| the last 25 repositories | 84,386 of 85,429 (98.78 %) | 84,805 of 84,839 (99.96 %) | 0 of 7,471 |
-| the other 25 repositories | 113,630 of 114,043 (99.64 %) | 113,804 of 114,283 (99.58 %) | 37 of 11,324 (0.33 %) |
+| the 268 repositories | 586,368 of 591,211 (99.18 %) | 589,548 of 590,663 (99.81 %) | 68 of 90,650 (0.08 %) |
+| the last 25 repositories | 84,386 of 85,429 (98.78 %) | 84,805 of 84,839 (99.96 %) | 0 of 7,472 |
+| the other 25 repositories | 113,626 of 114,043 (99.63 %) | 113,800 of 114,283 (99.58 %) | 37 of 11,252 (0.33 %) |
 
 These are second runs, so they are not a final test: they show that the
-corrections lost nothing there. No correction was chosen from these sets. The
+corrections lost nothing there. The 68 are in 14 repositories, and the upper
+bound of their rate at 95 % is 0.29 %, or 0.13 % with the correlation that these
+repositories show. No correction was chosen from these sets. The
 twelve repositories have the figures of the first table, which had 4,104 right
 `exact` answers before the corrections.
 
 The generated programs look for what the repositories do not hold. Each is a
 small program made of overloads, raw types, wildcards, lambdas and references,
-and `javac` 21 says what each call means. The last twenty-four batches,
-67,711 programs, held 4,130,388 answers that the program called certain: 6 were
-wrong, about 1.5 in a million. Each is corrected, and is a test. The batches ran
-while the program was corrected, so a new one can find another; the last two,
-5,650 programs and 344,757 such answers, had none. A rate on such programs says
+and `javac` 21 says what each call means. They found errors again and again while
+the program was corrected, and each of those is a test. The program as it is
+here was then run on fourteen new batches: 47,461 programs held 1,870,312 answers
+that the program called certain, and 4 were wrong, about 2 in a million. They are
+open:
+
+| What the source writes | The program takes | `javac` takes |
+|---|---|---|
+| `while (!(o instanceof String s)) { .. }` with a `break` at the end of a `catch`, then `pick(s)` | the field `s`, an `Integer` | the variable of the pattern |
+| `h6(c ? () -> { } : b ? () -> h0(s) : () -> { })` | `h0(Object)` | `h0(X)`, `X extends CharSequence` |
+| `f(n())` after an anonymous class on one line | `<X> f(X)` | `f(C2)` |
+| `h1(i, cmp(null))` | `h1(Integer, UnaryOperator<String>)` | `h1(int, Number)` |
+
+The batches just before showed two more, where the program and `javac` take one
+overload each: `h1(x -> h2(c), ..)` between `h2(C1<?>)` and `h2(Object)`, and
+`h0(q, q)` between `<X> h0(Object, X)` and `<X> h0(X, Map<String, X>)`, with
+`var q = l.stream().collect(toMap(y -> y, y -> go.get()))`. They are open too.
+A rate on such programs says
 nothing of real code, which is simpler. The generator is not in this repository.
 
 The calls that a compiler inserts without a text (364 of them, mostly an
