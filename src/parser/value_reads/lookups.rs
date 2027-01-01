@@ -77,13 +77,14 @@ impl Walk<'_> {
 
     /// `std::thread t(run);` and `static Registrar r(run);` in C++ build a variable from `run`. The grammar takes each for
     /// the declaration of a function with a parameter of the type `run`, which it can be too. One that gives back a type
-    /// of the language itself (`void f(run);`) builds nothing that calls.
+    /// of the language itself (`void f(run);`, `unsigned f(run);`) builds nothing that calls.
     pub(super) fn built_from(&mut self, node: Node) {
         if !self.grammar.builds_by_declaration || node.kind() != "declaration" {
             return;
         }
         let of = node.child_by_field_name("type");
-        if of.is_none_or(|of| of.kind() == "primitive_type") {
+        // `sized_type_specifier`: `unsigned`, `long long`.
+        if of.is_none_or(|of| matches!(of.kind(), "primitive_type" | "sized_type_specifier")) {
             return;
         }
         let mut cursor = node.walk();

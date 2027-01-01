@@ -32,6 +32,11 @@ const LONG: &[(Language, &str, &[Parts])] = &[
             ["def f():\n    global ", "a, ", "g\n    run(g)\n"],
             ["x = [g ", "for a in b ", "]\n"],
             ["def f(", "a=g, ", "b=g): pass\n"],
+            [
+                "",
+                "getattr(a, 'b')\n",
+                "from builtins import getattr as look\nlook(a, 'g')\n",
+            ],
         ],
     ),
     (

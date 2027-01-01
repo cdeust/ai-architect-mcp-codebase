@@ -348,6 +348,7 @@ const NOT_HANDED_OVER: &[(Language, &[&str])] = &[
             "template <class... target> void f() { run<W<target>>(); }",
             "template <typename target = int> void f() { run<target>(); }",
             "static int f(target); void g() { extern void f(target); }",
+            "unsigned f(target); long long g(target);",
             "void f(target); struct K { K(target); void g(target); };",
             "void f() { EXPECT(ns::target<int>()); ns::target<int>(1); }",
         ],

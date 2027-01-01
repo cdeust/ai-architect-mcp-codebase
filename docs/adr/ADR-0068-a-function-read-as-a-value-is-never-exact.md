@@ -109,11 +109,13 @@ more, by an import of a `.tsx` file that this change reads right.
   alias that nobody uses costs a useless doubt.
 - **What a declaration of C++ builds.** The grammar takes `static Registrar r(save);` and `std::thread t(a), u(save);`
   for declarations of functions with a parameter of the type `save`. They are read as constructions as well, at the level
-  of a file too, unless what they give back is a type of the language (`void f(save);`). C has no such construction, and
+  of a file too, unless what they give back is a type of the language (`void f(save);`, `unsigned f(save);`). C has no such construction, and
   nothing is read there.
 - **Where an import stands.** A function runs after its file is read, so the import that gives `getattr` another name can
   stand below the function that calls it. The names that the imports give are kept before the walk, in the files that
-  spell a finder.
+  spell a finder. They count in the whole file, so one word can stand for two finders, as when a function imports
+  `getattr as attrgetter` and another calls `attrgetter`. Which import a call sees is not followed: what either finder
+  takes is read.
 - **What stands between two names in Rust.** An invocation of a macro can take any token, so a name between `::<` and `>`
   there is read as any other (`register!(route::<save>)`). Only in the definition of a macro, which is written as code
   is, is it a type. A type that such an invocation names costs the `exact` of a function of the same name, and of no
