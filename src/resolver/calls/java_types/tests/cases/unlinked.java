@@ -42,3 +42,12 @@ class Generic extends Above implements Beside {
   void u(Integer s) { m(s); }
   void v(String s) { }
 }
+//- p/Typed.java
+package p;
+class Two { static <X, Y extends X> int k() { return 0; } static <X> int one() { return 0; } static int none() { return 0; } }
+interface Bare { default int k() { return 0; } default int one() { return 0; } }
+class Typed extends Two implements Bare {
+  void t() { new Typed().<String>k(); }
+  void u() { new Typed().<String, String>k(); }
+  void v() { new Typed().<String>none(); }
+}

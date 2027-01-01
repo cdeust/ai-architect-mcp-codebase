@@ -18,6 +18,9 @@ impl World<'_> {
         let is_like = a.bounds.len() == b.bounds.len()
             && a.bounds.iter().zip(&b.bounds).all(|(x, y)| *x == named(y));
         let same = |(x, y): (&Ty, &Ty)| is_like && x.is_known() && x == y;
+        if !is_like && !a.bounds.is_empty() {
+            return false;
+        }
         let mut pairs = a.params.iter().zip(named(&b.params)).zip(&b.params);
         // JLS §8.4.2: or the signature of `a` is the erasure of that of `b`, and then it writes no type argument itself.
         let is_erased =
