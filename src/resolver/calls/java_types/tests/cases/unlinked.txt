@@ -8,3 +8,6 @@
 12 value -> Same.value:5
 13 pick -> A.pick:8?
 13 value -> Wide.value:2?
+7 same -> Upper.same:2
+8 kept -> Bounds.kept:6
+9 same -> Bounds.same:5

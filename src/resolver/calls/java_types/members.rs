@@ -407,9 +407,16 @@ impl World<'_> {
         if a.params.len() != b.params.len() || a.id.class == b.id.class {
             return false;
         }
-        let pairs = a.params.iter().zip(&b.params);
-        let mut pairs = pairs.map(|(x, y)| (x, y.map(&|it| renamed(it, b.id, a.id))));
-        pairs.all(|(x, y)| x.is_known() && *x == y || self.erases_to(x, &y))
+        let named = |list: &[Ty]| -> Vec<Ty> {
+            let each = list.iter().map(|it| it.map(&|it| renamed(it, b.id, a.id)));
+            each.collect()
+        };
+        // JLS §8.4.4: the type parameters are the same only with the same bounds.
+        let is_like = a.bounds.len() == b.bounds.len()
+            && a.bounds.iter().zip(&b.bounds).all(|(x, y)| *x == named(y));
+        let same = |(x, y): (&Ty, &Ty)| is_like && x.is_known() && x == y;
+        let mut pairs = a.params.iter().zip(named(&b.params)).zip(&b.params);
+        pairs.all(|((x, named), y)| same((x, &named)) || self.erases_to(x, y))
     }
 
     /// Whether a compiler may prefer `b` to `a`, found first, of which neither overrides the other: two interfaces without
