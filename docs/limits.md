@@ -190,8 +190,9 @@ call site:
   `close()` of a `try`.
 - A file that no Java parser reads in full holds its name: Kotlin, Groovy or
   Scala, a grammar, a server page, a template of sources, the full name of a
-  class in an XML or Gradle file, a source with a syntax error. A source whose
-  header says that a tool wrote it counts too: the next build may write another.
+  class in an XML file, a source with a syntax error. A script of Gradle counts
+  for the classes of `buildSrc`, which alone it sees. A source that a tool wrote
+  and that is in the repository is read as it stands there.
 
 A member that Lombok writes has no source, so a call of it stays open, with the
 reason `java_generated_member`. A `lombok.config` that may rename

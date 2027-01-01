@@ -198,3 +198,34 @@ class Free { public int hashCode() { return 1; } }";
         .collect();
     assert_eq!(of_unit, ["Unit.equals:8", "Unit.hashCode:7"]);
 }
+
+/// MapStruct 1.6.3 writes `it.hasName()`, and maps `it.part` by `getSize()` and `setSize()`.
+#[test]
+fn a_processor_asks_for_a_presence_and_follows_a_public_field() {
+    let source = "package p;
+@org.mapstruct.Mapper
+interface M { Out to(In it); }
+class In {
+  public Part part;
+  public String getName() { return null; }
+  public boolean hasName() { return true; }
+}
+class Part {
+  public String getSize() { return null; }
+  public int weigh() { return 1; }
+}
+class Out { public Piece part; }
+class Piece { public void setSize(String it) {} }";
+    let found = doubted(&[("p/M.java", source)]);
+    let found: Vec<&str> = found.iter().map(String::as_str).collect();
+    assert_eq!(
+        found,
+        [
+            "In.getName:6",
+            "In.hasName:7",
+            "M.to:3",
+            "Part.getSize:10",
+            "Piece.setSize:14"
+        ]
+    );
+}

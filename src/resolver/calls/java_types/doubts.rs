@@ -6,16 +6,13 @@ use super::names::At;
 use super::types::{ClassId, MethodId, Ty};
 use super::walk::{Found, Target};
 use super::world::World;
+use super::Around;
 use crate::graph_store::java_units::Doubt;
 use crate::java_unit::{Expr, Method, Mods, Name, Stmt, TypeKind, Unit, ANY, CONSTRUCTOR};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Every doubt, by the id of the node; the first cause found is kept.
-pub(super) fn all(
-    world: &World,
-    found: &[Found],
-    mentions: &HashSet<Name>,
-) -> BTreeMap<String, Doubt> {
+pub(super) fn all(world: &World, found: &[Found], around: &Around) -> BTreeMap<String, Doubt> {
     let mut doubts = Doubts {
         world,
         all: BTreeMap::new(),
@@ -27,7 +24,8 @@ pub(super) fn all(
     for class in 0..world.file_of.len() as u32 {
         doubts.of_class(ClassId(class), &guessed);
     }
-    doubts.of_mentions(mentions);
+    doubts.of_mentions(&around.mentions, |_| true);
+    doubts.of_mentions(&around.scripts, is_of_the_build);
     doubts.of_annotations();
     doubts.of_generators();
     doubts.all
@@ -104,13 +102,17 @@ impl Doubts<'_, '_> {
     }
 
     /// A file that was not read may call every method that it names.
-    fn of_mentions(&mut self, mentions: &HashSet<Name>) {
+    fn of_mentions(&mut self, mentions: &HashSet<Name>, sees: fn(&str) -> bool) {
         if mentions.is_empty() {
             return;
         }
         let is_any = mentions.contains(ANY);
         for class in 0..self.world.file_of.len() as u32 {
+            let file = self.world.file_of[class as usize];
             let class = ClassId(class);
+            if !sees(&self.world.files[file as usize].path) {
+                continue;
+            }
             for index in 0..self.world.decl(class).methods.len() as u32 {
                 let id = MethodId { class, index };
                 if is_any || mentions.contains(name_of(self.world, id).0) {
@@ -173,6 +175,12 @@ impl Doubts<'_, '_> {
             }
         }
     }
+}
+
+/// Whether a script of Gradle sees the class: the code of `buildSrc` is on its class path, and that which it builds is not.
+/// source: docs.gradle.org/current/userguide/sharing_build_logic_between_subprojects.html
+fn is_of_the_build(path: &str) -> bool {
+    path.split('/').any(|it| it == "buildSrc")
 }
 
 /// Whether the first statement is `this(..)` or `super(..)`.

@@ -20,7 +20,7 @@ pub(crate) enum Doubt {
     Annotated,
     /// The compiler calls it without a call in the source: `super()`, `iterator()`, `close()`.
     Inserted,
-    /// A file that no Java parser reads in full, or that a tool writes again at each build, holds its name.
+    /// A file that no Java parser reads in full holds its name.
     Mentioned,
     /// So many sites are likely to mean a method of its name, and none of them is proved.
     Guessed(u32),

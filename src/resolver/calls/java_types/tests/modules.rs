@@ -70,3 +70,20 @@ fn a_gradle_build_says_it_by_the_path_of_the_project() {
     assert_eq!(with("", ""), [OUT, OUT]);
     assert_eq!(calls(&[]), ["a false", "a false"]);
 }
+
+/// Gradle 8.14 ran this script: `next` was called from it.
+#[test]
+fn a_script_of_gradle_calls_the_java_of_build_src_alone() {
+    let source =
+        "package a;\npublic class Version {\n  public String next(String it) { return it; }\n}\n";
+    let (found, ..) = resolved(&[
+        ("build.gradle", "version = new a.Version().next('1')"),
+        ("buildSrc/src/main/java/a/Version.java", source),
+        ("src/main/java/a/Version.java", source),
+    ]);
+    let doubted: Vec<&String> = found.doubts.keys().collect();
+    assert_eq!(
+        doubted,
+        ["buildSrc/src/main/java/a/Version.java::Version::next#1"]
+    );
+}

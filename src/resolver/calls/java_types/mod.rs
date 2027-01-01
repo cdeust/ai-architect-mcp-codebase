@@ -77,6 +77,8 @@ pub(super) struct JavaTypes {
 struct Around {
     /// The names that the parts which were not read may call.
     mentions: HashSet<Name>,
+    /// The names that the scripts of Gradle may call.
+    scripts: HashSet<Name>,
     /// The build files, by path.
     builds: Vec<(String, BuildFile)>,
 }
@@ -85,10 +87,22 @@ struct Around {
 fn around(files: &mut Vec<File>) -> Around {
     mark_renamed(files);
     let builds = Modules::take(files);
-    let names = files.iter_mut().flat_map(|it| take(&mut it.unit.mentions));
-    let mentions = names.collect();
+    let (mut mentions, mut scripts) = (HashSet::new(), HashSet::new());
+    for file in files.iter_mut() {
+        let is_script = crate::java_unit::is_gradle(&file.path);
+        let of_file = if is_script {
+            &mut scripts
+        } else {
+            &mut mentions
+        };
+        of_file.extend(take(&mut file.unit.mentions));
+    }
     files.retain(|it| it.path.ends_with(".java"));
-    Around { mentions, builds }
+    Around {
+        mentions,
+        scripts,
+        builds,
+    }
 }
 
 /// Marks each type below a `lombok.config` whose accessors may have other names. The file then leaves the list: it names
@@ -144,7 +158,7 @@ impl JavaTypes {
         }
         Ok(Self {
             answers,
-            doubts: doubts::all(&world, &found, &around.mentions),
+            doubts: doubts::all(&world, &found, around),
         })
     }
 

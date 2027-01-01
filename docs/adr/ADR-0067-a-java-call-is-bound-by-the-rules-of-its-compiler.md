@@ -44,7 +44,7 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
 6. **A method that may have a caller without a call site carries a doubt** (`JavaDoubt`), and its answers are
    `lower-bound` with the reason in words. Four causes: an annotation that a framework or a code generator may read;
    a call that the compiler inserts (`super()`, a `for` over an `Iterable`, a resource of a `try`); a file that no Java
-   parser reads in full, or that a tool writes again at each build, and that holds its name; a site that is only likely
+   parser reads in full, and that holds its name; a site that is only likely
    to mean another method of its name. The proved tables of `rattle/` are unchanged: the
    doubts are facts that they already ask for.
 7. **Only what can call Java lowers a Java answer.** One minified script that the parser reads in part made every answer
@@ -55,9 +55,9 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
 9. **A graph of another form is refused.** `java_fact_form` is "2". An update of an older graph asks for a full index.
 10. **What a tool can call and the graph cannot read is a doubt, by rule and not by library.** Code that a processor
     writes reads the properties of the types that it is given, asks `hasX()`, and compares, hashes and prints their
-    values. Kotlin and Groovy write `it.name` for `getName()` and `it[0]` for `get(0)`. An XML or Gradle file names a
-    class in full. The text of an annotation can hold an expression. A source whose header, or `@Generated`, says that a
-    tool wrote it may be another one after the next build. The names that these hold make the answer `lower-bound`.
+    values. Kotlin and Groovy write `it.name` for `getName()` and `it[0]` for `get(0)`. An XML file names a class in full. A
+    script of Gradle calls the Java of `buildSrc`. The text of an annotation can hold an expression. The names that these
+    hold make the answer `lower-bound`. Each rule has a case that a real compiler, processor or tool has run.
 11. **The build files say which copy of a class a module sees.** Two modules may hold a class of one name (JLS §7.3). A
     file means the copy of its own module, else that of a module that its `pom.xml`, `build.gradle` or
     `build.gradle.kts` asks for, directly or through others. When the build shows no copy, the class is one that no source

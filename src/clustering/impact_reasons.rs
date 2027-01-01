@@ -198,7 +198,7 @@ fn unseen_caller_reason(doubt: Option<Doubt>) -> Option<String> {
         }
         Doubt::Mentioned => {
             "a file that no Java parser reads in full (Kotlin or another language of the JVM, a grammar, a page, \
-             settings, a syntax error), or that a tool writes again at each build, holds its name and may call it"
+             settings, a syntax error) holds its name and may call it"
         }
         Doubt::Guessed(_) => return None,
     };
