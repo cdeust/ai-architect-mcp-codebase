@@ -13,8 +13,31 @@ const ASKED: usize = 4;
 /// source: policy value; the longest header of the twelve repositories of the tuning corpus has 1,551 bytes (2026-12-31).
 const HEAD: u64 = 65_536;
 
-/// Whether a source under `dir` declares a package in which `dir` stands for an identifier.
-pub(super) fn is_package(dir: &Path) -> bool {
+/// What stands beside the directory that a build writes: the file that tells it what to do.
+const BUILD_FILES: [&str; 16] = [
+    "pom.xml",
+    "build.gradle",
+    "build.gradle.kts",
+    "settings.gradle",
+    "settings.gradle.kts",
+    "build.xml",
+    "build.sbt",
+    ".classpath",
+    "Cargo.toml",
+    "package.json",
+    "composer.json",
+    "go.mod",
+    "mix.exs",
+    "pyproject.toml",
+    "Makefile",
+    "CMakeLists.txt",
+];
+
+/// Whether `dir`, a directory below `root`, is a package: a source under it says so, and no build writes there.
+pub(super) fn is_package(root: &Path, dir: &Path) -> bool {
+    if is_beside_a_build(root, dir) {
+        return false;
+    }
     let mut open = std::collections::VecDeque::from([dir.to_path_buf()]);
     let mut asked = 0;
     for _ in 0..LISTED {
@@ -36,14 +59,34 @@ pub(super) fn is_package(dir: &Path) -> bool {
     false
 }
 
-/// How many of the directories right above a source its package names.
-pub(super) fn depth_in_package(source: &Path) -> usize {
+/// Whether `source` stands in a package of the name of `dir`, one of the directories above it, where no build writes.
+pub(super) fn names(root: &Path, dir: &Path, source: &Path) -> bool {
+    is_java(source)
+        && !is_beside_a_build(root, dir)
+        && depth_in_package(source) > depth_below(dir, source)
+}
+
+/// Maven writes `target` beside `pom.xml`, Gradle `build` beside `build.gradle`, and at the root of a repository no source
+/// has to say which tool does. A package stands deeper, below the directory that holds the sources.
+/// source: maven.apache.org, "Introduction to the Standard Directory Layout"; docs.gradle.org, "The Java Plugin"
+fn is_beside_a_build(root: &Path, dir: &Path) -> bool {
+    dir.parent()
+        .is_none_or(|above| above == root || BUILD_FILES.iter().any(|it| above.join(it).is_file()))
+}
+
+/// How many of the directories right above a source its package names: each of its identifiers, or none. A package of
+/// which only the end is found has no directory of sources above it, and says nothing of where it stands.
+fn depth_in_package(source: &Path) -> usize {
     let Some(package) = package_of(source) else {
         return 0;
     };
-    let above = source.parent().into_iter().flat_map(Path::iter).rev();
-    let pairs = package.rsplit('.').zip(above);
-    pairs.take_while(|(name, dir)| **dir == **name).count()
+    let mut above = source.parent().into_iter().flat_map(Path::iter).rev();
+    let mut names = package.rsplit('.');
+    if names.all(|name| above.next().is_some_and(|dir| *dir == *name)) {
+        package.split('.').count()
+    } else {
+        0
+    }
 }
 
 fn depth_below(dir: &Path, source: &Path) -> usize {
@@ -126,19 +169,63 @@ mod tests {
         assert_eq!(read("class A { /"), "");
     }
 
+    /// The files of a repository, and what is asked of it.
+    struct Repository(tempfile::TempDir);
+
+    impl Repository {
+        fn of(files: &[(&str, &str)]) -> Self {
+            let root = tempfile::tempdir().expect("a directory");
+            for (path, text) in files {
+                let path = root.path().join(path);
+                std::fs::create_dir_all(path.parent().expect("a parent")).expect("directories");
+                std::fs::write(path, text).expect("a file");
+            }
+            Repository(root)
+        }
+
+        fn is(&self, path: &str) -> bool {
+            is_package(self.0.path(), &self.0.path().join(path))
+        }
+
+        fn names(&self, dir: &str, source: &str) -> bool {
+            let at = |it: &str| self.0.path().join(it);
+            names(self.0.path(), &at(dir), &at(source))
+        }
+    }
+
     #[test]
     fn a_directory_is_a_package_when_a_source_in_it_says_so() {
-        let root = tempfile::tempdir().expect("a directory");
-        let write = |path: &str, text: &str| {
-            let path = root.path().join(path);
-            std::fs::create_dir_all(path.parent().expect("a parent")).expect("directories");
-            std::fs::write(path, text).expect("a file");
-        };
-        write("src/a/port/out/in/Save.java", "package a.port.out.in;");
-        write("app/build/generated/a/port/Made.java", "package a.port;");
-        write("app/target/readme.md", "package target;");
-        let is = |path: &str| is_package(&root.path().join(path));
-        assert!(is("src/a/port/out"));
-        assert!(!is("app/build") && !is("app/target") && !is("app/none"));
+        let on = Repository::of(&[
+            ("src/a/port/out/in/Save.java", "package a.port.out.in;"),
+            ("app/build/generated/a/port/Made.java", "package a.port;"),
+            ("app/target/readme.md", "package target;"),
+            ("app/src/main/java/build/Top.java", "package build;"),
+        ]);
+        assert!(on.is("src/a/port/out") && on.is("app/src/main/java/build"));
+        assert!(!on.is("app/build") && !on.is("app/target") && !on.is("app/none"));
+    }
+
+    /// Review of #677: one source with the right package opened the whole output of a build.
+    #[test]
+    fn no_source_makes_a_package_of_what_a_build_writes() {
+        let on = Repository::of(&[
+            ("target/A.java", "package target;"),
+            ("module/pom.xml", "<project/>"),
+            ("module/target/A.java", "package module.target;"),
+            ("app/build.gradle.kts", ""),
+            ("app/build/A.java", "package build;"),
+            ("lib/dist/A.java", "package org.lib.dist;"),
+            ("lib/a/out/A.java", "package lib.a.out;"),
+        ]);
+        for (dir, source) in [
+            ("target", "target/A.java"),
+            ("module/target", "module/target/A.java"),
+            ("app/build", "app/build/A.java"),
+            // The package names directories that are not there.
+            ("lib/dist", "lib/dist/A.java"),
+        ] {
+            assert!(!on.is(dir) && !on.names(dir, source), "{dir}");
+        }
+        assert!(on.is("lib/a/out") && on.names("lib/a/out", "lib/a/out/A.java"));
     }
 }

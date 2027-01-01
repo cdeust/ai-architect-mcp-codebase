@@ -327,7 +327,7 @@ fn visit_entry(
             .push((dir_rel(ctx.root, &path), "nested_repository".to_string()));
         return None;
     }
-    if should_skip(&name_str, ctx.opts.dependency_scope) && !is_source_package(&entry) {
+    if should_skip(&name_str, ctx.opts.dependency_scope) && !is_source_package(ctx.root, &entry) {
         // Files are pruned by the same rule as directories (a dot-prefixed
         // name), so both are recorded. Recording only directories left the
         // dot-FILES invisible, which is the same defect one level down.
