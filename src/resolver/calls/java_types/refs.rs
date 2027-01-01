@@ -287,15 +287,19 @@ impl<'a> Walk<'_, 'a> {
             is_new || method.mods.has(Mods::STATIC)
         };
         let written = Written::default();
-        let whole = self.choose(all, &values(0), &written);
+        // A function without parameters leaves no doubt on a value, and it is one of a guess all the same.
+        let asked = |from: usize| {
+            let found = self.choose(all, &values(from), &written)?;
+            Some(if function.sure { found } else { found.likely() })
+        };
+        let whole = asked(0);
         if !found.of_type || is_new {
             return whole.map_or(only, |it| Some((it, 0)));
         }
         let whole = whole.filter(is_static);
         let mut rest = None;
         if !function.params.is_empty() {
-            let found = self.choose(all, &values(1), &written);
-            rest = found.filter(|it| !is_static(it));
+            rest = asked(1).filter(|it| !is_static(it));
         }
         match (whole, rest) {
             (Some(it), None) => Some((it, 0)),
