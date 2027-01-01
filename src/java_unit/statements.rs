@@ -34,7 +34,7 @@ impl Lower<'_> {
             "enhanced_for_statement" => self.for_each(node),
             "try_statement" | "try_with_resources_statement" => self.try_catch(node),
             "return_statement" => {
-                let value = children(node).first().map(|it| self.expr(*it));
+                let value = children(node).first().map(|it| self.result(*it));
                 Stmt::Return(value)
             }
             "yield_statement" => Stmt::Yield(self.only_expr(node)),

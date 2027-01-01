@@ -102,7 +102,7 @@ impl<'a> Walk<'_, 'a> {
             next = match self.unit.expr(it) {
                 Expr::Call(call) if call.site == site => return true,
                 Expr::Call(call) => call.on,
-                Expr::Cast(_, it) => Some(*it),
+                Expr::Cast(_, it) | Expr::Grouped(it) => Some(*it),
                 _ => None,
             };
         }
