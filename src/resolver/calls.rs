@@ -219,7 +219,6 @@ fn resolve_one_call_site(
     row: &RowInput,
     tally: &mut CallTally,
 ) -> bool {
-    let provider = crate::language_provider::provider_for(row.language);
     let caller_qn = extract_caller_from_callsite_id(row.cs_id);
     let file_id = extract_file_prefix_or_self(&caller_qn);
     let caller_label = determine_caller_label(graph.idx, &caller_qn);
@@ -233,17 +232,7 @@ fn resolve_one_call_site(
         receiver_hint_via: row.receiver_hint_via,
         callee_shape: row.callee_shape,
     };
-    let ctx = ResolveContext {
-        idx: graph.idx,
-        provider,
-        file_imports: graph.file_imports,
-        evidence: graph.evidence,
-        assoc: graph.assoc,
-        imports: graph.imports,
-        callables: graph.callables,
-        includes: graph.includes,
-        cpp: graph.cpp,
-    };
+    let ctx = graph.for_language(row.language);
     let resolved_before = *tally.resolved;
     let gated = graph
         .java_types
@@ -324,6 +313,22 @@ struct GraphContext<'a> {
     java_types: &'a java_types::JavaTypes,
     python: &'a python_imported::PythonMethods,
     typescript: &'a ts_imported::TsMethods,
+}
+
+impl<'a> GraphContext<'a> {
+    fn for_language(&self, language: &str) -> ResolveContext<'a> {
+        ResolveContext {
+            idx: self.idx,
+            provider: crate::language_provider::provider_for(language),
+            file_imports: self.file_imports,
+            evidence: self.evidence,
+            assoc: self.assoc,
+            imports: self.imports,
+            callables: self.callables,
+            includes: self.includes,
+            cpp: self.cpp,
+        }
+    }
 }
 
 /// One `CallSite` scan row, grouped for the same reason as `GraphContext`.

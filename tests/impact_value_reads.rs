@@ -2,7 +2,7 @@
 //! or reflection (ADR-0068). The call site names nothing that ties it to the function, so the answer was `exact`, with
 //! no caller. The name of the function read as a value is what gives it away.
 
-use ai_architect_mcp::clustering::{get_impact, ImpactResult};
+use ai_architect_mcp::clustering::{get_impact, ImpactNode, ImpactResult};
 use ai_architect_mcp::epistemic::Boundary;
 use ai_architect_mcp::graph_store::GraphStore;
 use ai_architect_mcp::{indexer, resolver};
@@ -317,13 +317,15 @@ fn a_function_that_a_call_reaches_unnamed_is_never_exact() {
         assert!(probes.len() >= 2 && written > probes.len(), "{}", case.file);
         for (name, id) in probes {
             let found = impact(&store, &id);
-            // The engine of Java binds `this::probeRef` as a call (ADR-0067), and a name stays a doubt (ADR-0068).
-            let is_bound = case.file == "A.java";
-            assert!(
-                found.callers.is_empty() || is_bound,
-                "{}: {name}",
-                case.file
-            );
+            // The engine of Java binds `A::probeRef` as a call of `start` (ADR-0067); the name stays a doubt (ADR-0068).
+            let forms = [
+                format!("::{name}"),
+                format!("::<String>{name}"),
+                format!("{name}::new"),
+            ];
+            let is_bound = case.file == "A.java" && forms.iter().any(|it| case.source.contains(it));
+            let is_start = |it: &ImpactNode| is_bound && it.id.contains("::start#");
+            assert!(found.callers.iter().all(is_start), "{}: {name}", case.file);
             if found.epistemic != Boundary::LowerBound || !is_told_as_a_value(&found) {
                 wrong.push((case.file, name));
             }
