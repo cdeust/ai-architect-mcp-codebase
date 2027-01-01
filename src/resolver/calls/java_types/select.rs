@@ -23,7 +23,7 @@ pub(super) enum Arg<'a> {
 
 impl Arg<'_> {
     /// Whether it suits a type that no other value is known to have. A lambda has none of its own.
-    fn is_null(&self) -> bool {
+    pub(super) fn is_null(&self) -> bool {
         !matches!(self, Arg::Value(it) if it.ty != Ty::Null)
     }
 }
@@ -81,6 +81,7 @@ impl<'w, 'a> Walk<'w, 'a> {
             })
         };
         let mut relation = Relation::new(self.world);
+        relation.is_shared = self.is_shared;
         let mut bounds: Vec<Vec<Ty>> = Vec::new();
         for list in &it.bounds {
             bounds.push(list.iter().map(&through).collect());

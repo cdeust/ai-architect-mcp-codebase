@@ -163,6 +163,7 @@ fn a_case_of_the_review_is_bound_as_the_compiler_binds_it() {
         "results",
         "several_values",
         "shadows",
+        "shared_captures",
         "static_fields",
         "switches",
         "tied",

@@ -67,6 +67,10 @@ impl Walk<'_, '_> {
 
     /// The function type of a parameter, or how well a lambda fits a parameter that has none.
     fn function_or(&self, to: &Ty) -> Result<Function, Fit> {
+        // The capture of a wildcard is no function type, whatever its bound is (JLS §5.1.10, §9.9).
+        if is_wildcard(to) {
+            return Err(Fit::No);
+        }
         if let Some(found) = self.world.function(to) {
             return Ok(found);
         }

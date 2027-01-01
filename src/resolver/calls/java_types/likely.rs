@@ -72,6 +72,11 @@ impl Walk<'_, '_> {
     ) -> bool {
         let may_be_a_lambda =
             |it: &Arg| matches!(it, Arg::Value(it) if it.mixed == Mixed::Yes && !it.is_read());
+        // The capture of a wildcard is no function type, and nothing but `null` or itself is below it (JLS §5.1.10).
+        let is_captured = |(i, arg): (usize, &Arg)| all.list[it].is_captured(i) && !arg.is_null();
+        if args.iter().enumerate().any(is_captured) {
+            return false;
+        }
         let mut open = self.open(&all.list[it], written);
         if open.relation.is_tied() || args.iter().any(may_be_a_lambda) {
             return false;
