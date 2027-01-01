@@ -1,10 +1,10 @@
 //! The walk over the bodies of one file: what is in scope at each place, and what each call site binds to.
-use super::fuel;
 use super::functions::Function;
 use super::members::Asked;
 use super::names::{At, Locals};
 use super::types::{ClassId, MethodId, Ty};
 use super::world::World;
+use super::{ages, fuel};
 use crate::decisions::java_binding::Binding;
 use crate::java_unit::{ExprId, Lambda, LambdaBody, Mods, Unit};
 use std::cell::RefCell;
@@ -167,13 +167,15 @@ pub(super) fn walk_file(world: &World, file: u32) -> Found {
         found: Found::default(),
         settled: RefCell::default(),
     };
-    fuel::with(unit.exprs.len(), || {
+    let mut all = || {
         for (index, decl) in unit.types.iter().enumerate() {
             if decl.parent.is_none() {
                 walk.class_body(ClassId(start + index as u32));
             }
         }
-    });
+    };
+    let release = world.modules.oldest_release(file);
+    ages::with(release, || fuel::with(unit.exprs.len(), &mut all));
     walk.found
 }
 

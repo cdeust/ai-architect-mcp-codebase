@@ -133,10 +133,14 @@ impl World<'_> {
             if let Some(found) = self.local_type(it, name, locals) {
                 return Some(Ty::plain(found));
             }
-            let found = self.class_var(it, name);
-            let found = found.or_else(|| self.member_type(it, name).map(Ty::plain));
-            if found.is_some() {
-                return found;
+            if let Some(found) = self.class_var(it, name) {
+                return Some(found);
+            }
+            if let Some(found) = self.member_type(it, name) {
+                // A release without this member finds the type that it hides in Java 21.
+                let file = at.file.filter(|file| self.is_late_type(found, *file));
+                let hides = file.is_some_and(|file| self.is_hiding(it, name, file));
+                return Some(if hides { Ty::Unknown } else { Ty::plain(found) });
             }
             method = self.decl(it).within;
             if let Locals::At(place) = &mut locals {
@@ -219,14 +223,40 @@ impl World<'_> {
         if let Some(found) = self.find(&join(&unit.package, name), file) {
             return Some(Ty::plain(found));
         }
-        for it in unit.imports.iter().filter(|it| it.on_demand) {
+        self.on_demand(name, file).map(Ty::plain)
+    }
+
+    /// The type that an import on demand gives, that of `java.lang` among them. A name that two of them give is an error
+    /// (JLS §6.4.1): then the program has an API without the younger one, and one of the project is as old as the program.
+    fn on_demand(&self, name: &str, file: u32) -> Option<ClassId> {
+        let unit = &self.files[file as usize].unit;
+        let imports = unit.imports.iter().filter(|it| it.on_demand);
+        let imported = imports.clone().filter_map(|it| {
             let found = self.find(&join(&it.path, name), file);
-            let member = || self.member_type(self.find_path(&it.path, file)?, name);
-            if let Some(found) = found.or_else(member) {
-                return Some(Ty::plain(found));
-            }
-        }
-        self.find(&join("java.lang", name), file).map(Ty::plain)
+            found.or_else(|| self.member_type(self.find_path(&it.path, file)?, name))
+        });
+        let all = imported.chain(self.find(&join("java.lang", name), file));
+        let found = all.min_by_key(|it| (!self.is_project(*it), self.born(*it)))?;
+        let is_late = self.is_late_type(found, file);
+        let is_open = is_late && imports.clone().any(|it| self.is_unread(it, file));
+        (!is_open).then_some(found)
+    }
+
+    /// Whether the name that `class` inherits means another type around it, or where the file looks next.
+    fn is_hiding(&self, class: ClassId, name: &str, file: u32) -> bool {
+        let around = At {
+            file: Some(file),
+            class: self.parent(class),
+            method: self.decl(class).within,
+            header_of: None,
+            locals: Locals::At(Some(self.decl(class).at)),
+        };
+        self.simple(name, &around).is_some()
+    }
+
+    /// Whether the import is that of a package, or of a type, that no source shows.
+    fn is_unread(&self, it: &crate::java_unit::Import, file: u32) -> bool {
+        it.on_demand && !it.path.starts_with("java.") && self.find(&it.path, file).is_none()
     }
 
     /// `a.b.Outer.Inner`, where `Inner` may be inherited by `Outer`.
@@ -244,12 +274,9 @@ impl World<'_> {
             return Ty::Unknown;
         };
         let unit = &self.files[file as usize].unit;
-        let unread = |it: &crate::java_unit::Import| {
-            it.on_demand && !it.path.starts_with("java.") && self.find(&it.path, file).is_none()
-        };
         let inherits = std::iter::successors(at.class, |it| self.parent(*it))
             .any(|it| !self.ancestry(it).outside.is_empty());
-        if inherits || unit.imports.iter().any(unread) {
+        if inherits || unit.imports.iter().any(|it| self.is_unread(it, file)) {
             return Ty::outside(&format!("?{name}"));
         }
         Ty::outside(&join(&unit.package, name))

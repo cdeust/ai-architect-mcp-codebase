@@ -189,6 +189,15 @@ impl<'w, 'a> Relation<'w, 'a> {
     }
 
     fn class_sub(&mut self, id: ClassId, args: &[Ty], b: &Ty) -> Fit {
+        let fit = self.class_sub_of_21(id, args, b);
+        match b {
+            Ty::Class(above, _) if self.world.is_late_link(id, *above) => fit.min(Fit::Maybe),
+            _ => fit,
+        }
+    }
+
+    /// As the API of Java 21 has it.
+    fn class_sub_of_21(&mut self, id: ClassId, args: &[Ty], b: &Ty) -> Fit {
         let world = self.world;
         match b {
             Ty::Class(target, wanted) => {

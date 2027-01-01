@@ -1,5 +1,6 @@
 //! The public Java API, from the table that `scripts/java_api/ApiTable.java` writes: one line for each type, its name and
-//! its declaration without bodies. A type is read when a program names it, by the reader that reads the project.
+//! its declaration without bodies, and the releases that its parts came with. A type is read when a program names it, by the reader that reads the project.
+use super::ages::Ages;
 use crate::java_unit::{lower, GraphIds, Unit};
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -18,7 +19,10 @@ struct Entry {
     start: usize,
     end: usize,
     name_start: usize,
+    /// The bytes of the ages of its parts.
+    ages_end: usize,
     unit: OnceLock<Unit>,
+    ages: OnceLock<Ages>,
 }
 
 impl Library {
@@ -27,13 +31,18 @@ impl Library {
         let text = String::from_utf8(bytes).map_err(|e| format!("Java API table: {e}"))?;
         let (mut names, mut types, mut at) = (HashMap::new(), Vec::new(), 0);
         for line in text.split_inclusive('\n') {
-            if let Some((name, _)) = line.split_once('\t') {
+            let parts = line.split_once('\t');
+            if let Some((name, rest)) = parts {
+                let declared = rest.split('\t').next().unwrap_or(rest).trim_end();
+                let start = at + name.len() + 1;
                 names.insert(name.to_owned(), types.len() as u32);
                 types.push(Entry {
-                    start: at + name.len() + 1,
-                    end: at + line.trim_end().len(),
+                    start,
+                    end: start + declared.len(),
                     name_start: at,
+                    ages_end: at + line.trim_end().len(),
                     unit: OnceLock::new(),
+                    ages: OnceLock::new(),
                 });
             }
             at += line.len();
@@ -60,6 +69,12 @@ impl Library {
         entry
             .unit
             .get_or_init(|| read(&self.text[entry.start..entry.end]).unwrap_or_default())
+    }
+
+    pub(super) fn ages(&self, index: u32) -> &Ages {
+        let entry = &self.types[index as usize];
+        let read = || Ages::read(&self.text[entry.end..entry.ages_end]);
+        entry.ages.get_or_init(read)
     }
 }
 

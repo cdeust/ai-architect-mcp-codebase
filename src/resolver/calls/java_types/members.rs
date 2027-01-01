@@ -1,5 +1,6 @@
 //! The members of a type (JLS §8.2, §9.2, §10.7) as a place in the program can use them (§6.6).
 use super::access::Through;
+use super::ages::Release;
 use super::fuel;
 use super::names::{At, Locals};
 use super::relate::Fit;
@@ -31,6 +32,8 @@ pub(super) struct Candidate {
     pub(super) varargs: bool,
     /// A nearer class, which was not read in full, may override or hide it (JLS §8.4.8), or the access to it hangs on one.
     pub(super) may_be_hidden: bool,
+    /// The release of Java that it came with, when the one that compiles the call may be older; else zero.
+    pub(super) late: Release,
 }
 
 #[derive(Debug, Default)]
@@ -206,7 +209,9 @@ impl World<'_> {
             let ty = if is_erased { self.erased(&ty) } else { ty };
             return Some(FieldFound {
                 ty,
-                sure: access == Fit::Yes && (*id == class || ancestry.outside.is_empty()),
+                sure: access == Fit::Yes
+                    && (*id == class || ancestry.outside.is_empty())
+                    && !self.is_late_field((*id, index), asked.name),
                 is_static: mods.has(Mods::STATIC),
             });
         }
@@ -295,6 +300,7 @@ impl World<'_> {
                     Some(other) if self.ancestor(it.id.class, other.id.class).is_some() => {
                         *other = it;
                     }
+                    Some(other) if self.is_later(other, &it) => found.list.push(it),
                     Some(other) => other.may_be_hidden |= self.may_prefer(other, &it),
                     None => found.list.push(it),
                 }
@@ -361,12 +367,14 @@ impl World<'_> {
                 it.may_be_hidden |= found.list.iter().any(|other| self.is_split(other, &it));
                 let mut before = found.list.iter_mut();
                 match before.find(|other| self.overrides(other, &it)) {
+                    Some(other) if self.is_later(other, &it) => found.list.push(it),
                     Some(other) => other.may_be_hidden |= self.may_prefer(other, &it),
                     None => found.list.push(it),
                 }
             }
             is_hidden |= self.may_hide(*id, asked.name);
         }
+        self.doubt_gone(class, asked.name, &mut found);
         found
     }
 
@@ -398,16 +406,18 @@ impl World<'_> {
             it.with_args(id, &its).with_args(class, seen)
         };
         let bounds = signature.bounds.iter();
+        let at = MethodId {
+            class: id,
+            index: index as u32,
+        };
         Some(Candidate {
-            id: MethodId {
-                class: id,
-                index: index as u32,
-            },
+            id: at,
             params: signature.params.iter().map(through).collect(),
             result: through(&signature.result),
             bounds: bounds.map(|it| it.iter().map(through).collect()).collect(),
             varargs: self.decl(id).methods[index].mods.has(Mods::VARARGS),
             may_be_hidden: false,
+            late: self.late_method(at, class),
         })
     }
 

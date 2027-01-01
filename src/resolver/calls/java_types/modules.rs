@@ -1,6 +1,6 @@
 //! The modules of a build, and which of them a file sees (JLS §7.3; [`crate::java_unit::BuildFile`]).
 use super::world::File;
-use crate::java_unit::{is_gradle, module_key, Artifact, BuildFile};
+use crate::java_unit::{is_gradle, module_key, of_gradle, of_maven, Artifact, BuildFile};
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -23,6 +23,8 @@ pub(super) struct Modules {
     of_file: Vec<Option<u32>>,
     /// What each module sees on its class path, by module; none when its build file does not say all.
     seen: Vec<Option<HashMap<u32, Seen>>>,
+    /// The oldest release of Java whose API the sources of each module may see; zero when its build file does not say.
+    releases: Vec<u8>,
 }
 
 /// A module on the class path of another one.
@@ -46,6 +48,8 @@ enum Doubt {
 /// source: a policy value, far over what real builds have: at most 37 build files in one of twelve public applications
 /// (1 January 2027). Without a bound, a chain of 8,000 modules took 676 MB.
 const WIDEST: usize = 1_024;
+/// A policy value: how many build files one may inherit from, so that a cycle, which no build accepts, ends.
+const DEEPEST: usize = 32;
 
 impl Modules {
     /// Takes the build files out of `files`.
@@ -83,13 +87,22 @@ impl Modules {
         let seen = (0..modules.len() as u32)
             .map(|it| class_path(it, &direct))
             .collect();
+        let releases = (0..modules.len()).map(|it| index.release(it, &shared).unwrap_or(0));
+        let releases = releases.collect();
         let of_file = files
             .iter()
             .map(|it| above(&it.path).find_map(|it| index.by_directory.get(it).copied()));
         Modules {
             of_file: of_file.collect(),
             seen,
+            releases,
         }
+    }
+
+    /// The oldest release of Java that may compile this file.
+    pub(super) fn oldest_release(&self, file: u32) -> u8 {
+        let module = self.of_file.get(file as usize).copied().flatten();
+        module.map_or(0, |it| self.releases[it as usize])
     }
 
     /// How the file `from` sees the file `to`.
@@ -228,6 +241,37 @@ impl<'m, 'b> Index<'m, 'b> {
             }
         }
         Some(found)
+    }
+
+    /// The oldest release of Java that may compile the sources of a module, when its build says one.
+    fn release(&self, module: usize, shared: &[&BuildFile]) -> Option<u8> {
+        let own = &self.modules[module].builds;
+        let (mut chain, mut is_of_spring) = (Vec::new(), false);
+        let mut next = own.iter().find(|it| !it.artifact.name.is_empty()).copied();
+        if next.is_none() {
+            let directory = self.modules[module].directory;
+            let outer = above(directory).filter_map(|it| self.by_directory.get(it));
+            let outer = outer.flat_map(|it| &self.modules[*it as usize].builds);
+            let around: Vec<_> = outer.chain(shared).map(|it| &it.java).collect();
+            let own: Vec<_> = own.iter().map(|it| &it.java).collect();
+            return of_gradle(&own, &around);
+        }
+        while let Some(build) = next {
+            if chain.len() >= DEEPEST {
+                return None;
+            }
+            chain.push(&build.java);
+            is_of_spring = &*build.parent.name == "spring-boot-starter-parent";
+            next = match self.artifact(&build.parent)? {
+                Some((parent, Doubt::None)) => {
+                    let mut builds = self.modules[parent as usize].builds.iter();
+                    builds.find(|it| !it.artifact.name.is_empty()).copied()
+                }
+                Some(_) => return None,
+                None => None,
+            };
+        }
+        of_maven(&chain, is_of_spring)
     }
 
     fn of_maven(&self, own: &[&'b BuildFile]) -> Option<Vec<Edge>> {

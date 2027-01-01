@@ -2,6 +2,7 @@
 //! are observable (JLS §7.3): with Maven or Gradle, those of the module and of its dependencies.
 //! source: maven.apache.org/pom.html, "Dependencies" and "Inheritance"; docs.gradle.org, "Declaring dependencies between
 //! projects", "Type-safe project accessors" and "Sharing build logic".
+use super::java_release::{self, JavaRelease};
 use super::Name;
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +19,8 @@ pub(crate) struct BuildFile {
     pub(crate) managed: Vec<Artifact>,
     /// It may ask for others: it adds sources of its own choice, or computes a name.
     pub(crate) is_open: bool,
+    /// The release of Java that it asks for.
+    pub(crate) java: JavaRelease,
 }
 
 /// The coordinates of an artifact, each empty when it is not written.
@@ -92,6 +95,7 @@ fn maven(text: &str) -> BuildFile {
         ..dependency(it, places)
     }));
     BuildFile {
+        java: java_release::read_maven(&text),
         is_open: is_open || uses.iter().any(|it| it.of.name.contains('$')),
         managed: managed.map(|it| self::artifact(it, Some(places))).collect(),
         uses,
@@ -152,7 +156,10 @@ fn dependency(text: &str, places: (&Artifact, &Artifact)) -> Use {
 }
 
 fn gradle(text: &str) -> BuildFile {
-    let mut found = BuildFile::default();
+    let mut found = BuildFile {
+        java: java_release::read_gradle(text),
+        ..BuildFile::default()
+    };
     let is_path = |c: char| c.is_alphanumeric() || matches!(c, ':' | '-' | '_' | '.' | '/');
     for (at, start) in text.match_indices("project(") {
         let rest = text[at + start.len()..].trim_start();
@@ -206,13 +213,13 @@ pub(crate) fn key(path: &str) -> String {
     one.collect()
 }
 
-fn between<'t>(text: &'t str, start: &str, end: &str) -> Option<&'t str> {
+pub(super) fn between<'t>(text: &'t str, start: &str, end: &str) -> Option<&'t str> {
     let rest = text.split_once(start)?.1;
     Some(rest.split_once(end)?.0)
 }
 
 /// `text` without each part from `start` to `end`.
-fn without(text: &str, start: &str, end: &str) -> String {
+pub(super) fn without(text: &str, start: &str, end: &str) -> String {
     let mut parts = text.split(start);
     let mut kept = parts.next().unwrap_or_default().to_owned();
     for part in parts {

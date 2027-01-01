@@ -124,6 +124,8 @@ impl<'w, 'a> Walk<'w, 'a> {
             let all = self.world.methods(&on, asked);
             sure &= self.is_settled(&on);
             if !all.list.is_empty() {
+                // In an older release the class may have none of the name, and one around it does.
+                sure &= all.list.iter().any(|it| it.late == 0);
                 return Receiver {
                     outside: self.unread(&on),
                     all,

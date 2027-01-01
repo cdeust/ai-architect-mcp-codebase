@@ -175,9 +175,16 @@ found 99.17 % of the calls that `javac` writes, 99.80 % of its edges were
 right, and 69 of 93,867 `exact` answers (0.07 %) were wrong, in 15 of the
 repositories. Of the 69, 54 missed a caller that only generated code holds
 ([the measure](evaluation.md#calls-of-java-compared-with-a-compiler)).
-The server knows the signatures of the public Java SE API. It reads no other
+The server knows the signatures of the public Java SE API, those of Java 21,
+and of each the release from 8 to 21 that it came with. It reads no other
 library and compiles nothing. Of a `pom.xml` or a `build.gradle` it reads which
-modules of the repository a module asks for.
+modules of the repository a module asks for, and the release of Java that it is
+compiled for. Where a younger member of the API would win over an older one or
+over a method of the project, the call is likely at most, unless the build file
+says a release that has it: so it is when the release is computed, set by a
+parent that is not in the repository, or missing, and for Android. What a class
+of the API got in Java 7 or 8 counts as older, except the methods with a body of
+an interface, and what came after 21 is not known.
 
 `resolution_method` says how sure an edge is. With `static-types` (1.0), every
 declaration that could compete was read. With `static-types-partial` (0.9), a

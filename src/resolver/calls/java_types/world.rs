@@ -28,6 +28,8 @@ pub(super) struct Ancestry {
     pub(super) all: Vec<(ClassId, Arc<[Ty]>)>,
     /// The supertypes that no source shows: they may declare any member.
     pub(super) outside: Vec<Ty>,
+    /// The supertypes that come by a link of the Java API that is younger than they are, with its release.
+    pub(super) late: Vec<(ClassId, super::ages::Release)>,
     /// One of the superclasses is among them. It may have the methods of an interface of the project.
     pub(super) is_cut: bool,
 }

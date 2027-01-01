@@ -176,7 +176,7 @@ impl<'w, 'a> Walk<'w, 'a> {
                     let likely = self.most_likely(all, &maybe, (args, written));
                     return likely.map(Choice::likely);
                 }
-                return self.best(all, &fits, (args, phase, &maybe));
+                return self.best(all, &fits, (args, phase, &maybe), written);
             }
         }
         self.most_likely(all, &maybe, (args, written))
@@ -188,6 +188,7 @@ impl<'w, 'a> Walk<'w, 'a> {
         all: &Candidates,
         fits: &[usize],
         (args, phase, maybe): (&[Arg], Phase, &[(usize, Phase)]),
+        written: &Written,
     ) -> Option<Choice> {
         let at = (all, args, phase);
         let index = self.most_specific(all, fits, (args, phase))?;
@@ -195,6 +196,13 @@ impl<'w, 'a> Walk<'w, 'a> {
             |other: usize| other == index || self.is_more_specific(at, index, other) == Fit::Yes;
         let alone =
             maybe.iter().all(|it| it.1 == phase && beats(it.0)) && fits.iter().all(|it| beats(*it));
+        // A release that lacks this one takes an older one that the arguments fit, in whatever phase.
+        let late = all.list[index].late;
+        let is_older = |it: &&Candidate| it.late < late;
+        let mut older = all.list.iter().filter(is_older);
+        let takes =
+            |it: &Candidate| PHASES.map(|phase| self.fits(it, args, (phase, written, false)));
+        let alone = alone && !older.any(|it| takes(it).iter().any(|it| *it != Fit::No));
         Some(Choice {
             index,
             phase,

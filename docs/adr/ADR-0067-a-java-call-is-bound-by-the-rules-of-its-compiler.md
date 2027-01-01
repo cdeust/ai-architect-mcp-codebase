@@ -31,7 +31,15 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
    method references (§15.13) and patterns (§14.30). Each module names the chapters that it applies.
 3. **The signatures of the public Java SE API are in the binary.** `scripts/java_api/ApiTable.java` asks the compiler of
    a JDK 21 for them, through `javax.lang.model`: names, types and modifiers, without body, comment or parameter name.
-   It writes the same bytes each time. 263 KB compressed. No class file of the analyzed project is ever read.
+   It writes the same bytes each time. 270 KB compressed. No class file of the analyzed project is ever read.
+   The table is that of Java 21, and it tells of each type, member and supertype the release from 8 to 21 that it came
+   with, which the same compiler reads with `--release`. In a project for Java 17, `new Bag().getFirst()` is the method
+   that `Bag` declares and not the one that `ArrayList` has since 21. So a younger part of the API is a candidate that
+   proves nothing while an older one fits: an overload, a method that it overrides, a class or an import around it. The
+   build file settles it when it says a release that has the part. A release is read from the compiler plugin and the
+   properties of Maven, `java.version` under the parent of Spring Boot, and the compatibility, the toolchain and
+   `options.release` of Gradle. Of several, the oldest counts, and one that is not read counts as unknown. `source` and
+   `target` are a lower bound as well: the JDK that compiles is no older.
 4. **A binding is certain or likely, and says which.** `static-types` (1.0): every declaration that could compete was
    read, and the rules leave one. `static-types-partial` (0.9): the rules prefer one, and a type that no source shows
    could change the choice. The second makes an answer `lower-bound` by the rule that exists for every edge under 1.0.

@@ -1,4 +1,5 @@
 //! The supertypes of a class (JLS §8.1.4, §8.1.5, §9.1.3).
+use super::ages::Release;
 use super::names::{At, Locals};
 use super::types::{ClassId, Ty};
 use super::world::{Ancestry, World};
@@ -31,6 +32,7 @@ impl World<'_> {
         const NONE: Ancestry = Ancestry {
             all: Vec::new(),
             outside: Vec::new(),
+            late: Vec::new(),
             is_cut: false,
         };
         static EMPTY: Ancestry = NONE;
@@ -136,6 +138,7 @@ fn merge(world: &World, class: ClassId, direct: &[Ty]) -> Ancestry {
     let mut found = Ancestry {
         all: vec![(class, own)],
         outside: Vec::new(),
+        late: world.late_links(class),
         is_cut: false,
     };
     let decl = world.decl(class);
@@ -156,6 +159,7 @@ fn merge(world: &World, class: ClassId, direct: &[Ty]) -> Ancestry {
             continue;
         };
         found.is_cut |= above.is_cut;
+        found.late.extend(above.late.iter().copied());
         let raw = args.is_empty() && !world.decl(*id).params.is_empty();
         for (ancestor, its) in &above.all {
             let its: Arc<[Ty]> = if raw {
@@ -172,9 +176,29 @@ fn merge(world: &World, class: ClassId, direct: &[Ty]) -> Ancestry {
         }
         found.outside.extend(above.outside.iter().cloned());
     }
+    keep_late(world, class, direct, &mut found.late);
     found.all.append(&mut last_of_each(interfaces));
     close(world, class, &mut found);
     found
+}
+
+/// Keeps the links of a class of the project that none of its direct supertypes gives in every release.
+fn keep_late(world: &World, class: ClassId, direct: &[Ty], links: &mut Vec<(ClassId, Release)>) {
+    if links.is_empty() || !world.is_project(class) {
+        return;
+    }
+    let of = |it: &Ty| match it {
+        Ty::Class(id, _) => Some(world.ancestry(*id)),
+        _ => None,
+    };
+    let above: Vec<&Ancestry> = direct.iter().filter_map(of).collect();
+    let is_late = |above: &Ancestry, id: ClassId| above.late.iter().any(|it| it.0 == id);
+    let has = |above: &Ancestry, id: ClassId| above.all.iter().any(|it| it.0 == id);
+    links.retain(|link| {
+        !above
+            .iter()
+            .any(|it| has(it, link.0) && !is_late(it, link.0))
+    });
 }
 
 /// Each interface once, where it stands last: below it stands every interface that extends it, whatever the order of
