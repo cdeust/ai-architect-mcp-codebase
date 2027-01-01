@@ -9,6 +9,13 @@ use std::sync::Arc;
 /// cycle, which no compiler accepts, ends.
 const DEEPEST: usize = 64;
 
+/// The supertypes that a class keeps of each kind, those with a source and those without: each class copies the list of
+/// the one above, so that a long chain would take the square of its length. The farthest are left out, and one that is
+/// not known stands for them.
+/// source: a policy value. The most is 34 in twelve public applications (1 January 2027); with a chain of 8,000 classes
+/// the process took 2,146 MB without a bound, and 378 MB before this resolver.
+const WIDEST: usize = 256;
+
 /// A supertype, with its arguments in the variables of the class below.
 type Above = (ClassId, Arc<[Ty]>);
 
@@ -180,15 +187,21 @@ fn last_of_each(mut all: Vec<Above>) -> Vec<Above> {
     all
 }
 
-/// Puts `Object` at the end, and leaves each class once.
+/// Puts `Object` at the end, leaves each class once, and no more of them than a class may keep.
 fn close(world: &World, class: ClassId, found: &mut Ancestry) {
-    if let Ty::Class(object, none) = &world.object {
-        // Object comes last: an interface declares its public members again (JLS §9.2).
-        found.all.retain(|it| it.0 != *object || class == *object);
-        if class != *object {
-            found.all.push((*object, none.clone()));
-        }
-    }
+    let object = match &world.object {
+        Ty::Class(object, none) if *object != class => Some((*object, none.clone())),
+        _ => None,
+    };
     let mut seen = std::collections::HashSet::new();
+    // Object comes last: an interface declares its public members again (JLS §9.2).
+    seen.extend(object.iter().map(|it| it.0));
     found.all.retain(|it| seen.insert(it.0));
+    if found.all.len() > WIDEST || found.outside.len() > WIDEST {
+        found.all.truncate(WIDEST);
+        found.outside.truncate(WIDEST - 1);
+        found.outside.push(Ty::Unknown);
+        found.is_cut = true;
+    }
+    found.all.extend(object);
 }

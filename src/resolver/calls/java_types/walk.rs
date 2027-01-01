@@ -102,6 +102,8 @@ pub(super) struct Walk<'w, 'a> {
     /// The label of the statement that is read next.
     pub(super) label: Option<&'a str>,
     pub(super) broken: bool,
+    /// The member types of each type of the file.
+    members: Vec<Vec<u32>>,
     /// What is left of the work that one body may cost.
     pub(super) budget: u32,
     pub(super) found: Found,
@@ -132,6 +134,7 @@ pub(super) fn walk_file(world: &World, file: u32) -> Found {
         rounds: 0,
         label: None,
         broken: false,
+        members: members(unit),
         budget: BUDGET,
         found: Found::default(),
     };
@@ -141,6 +144,16 @@ pub(super) fn walk_file(world: &World, file: u32) -> Found {
         }
     }
     walk.found
+}
+
+fn members(unit: &Unit) -> Vec<Vec<u32>> {
+    let mut all = vec![Vec::new(); unit.types.len()];
+    for (index, it) in unit.types.iter().enumerate().filter(|it| !it.1.is_local) {
+        if let Some(parent) = it.parent {
+            all[parent as usize].push(index as u32);
+        }
+    }
+    all
 }
 
 impl<'w, 'a> Walk<'w, 'a> {
@@ -173,10 +186,8 @@ impl<'w, 'a> Walk<'w, 'a> {
         }
         self.method = None;
         let start = world.starts[self.file as usize];
-        for (index, inner) in self.unit.types.iter().enumerate() {
-            if inner.parent == Some(id.0 - start) && !inner.is_local {
-                self.class_body(ClassId(start + index as u32));
-            }
+        for index in self.members[(id.0 - start) as usize].clone() {
+            self.class_body(ClassId(start + index));
         }
         self.env.truncate(mark);
         (self.class, self.method, self.broken) = before;
