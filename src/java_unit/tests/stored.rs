@@ -61,14 +61,38 @@ fn a_row_that_expands_past_the_limit_is_refused_before_it_is_expanded() {
 }
 
 /// The index reads no source past `MAX_PARSE_BYTES`; this one has that size, with the densest statement measured.
+/// source: see `MAX_ROW`.
 #[test]
 fn the_largest_source_has_a_row() {
-    let (head, tail) = ("class A { void m(int i) { ", "} }");
+    let (head, tail) = ("class A { void a() { ", "} }");
     let count = (crate::parser::MAX_PARSE_BYTES as usize - head.len() - tail.len()) / 4;
-    let unit = unit(&(head.to_owned() + &"i++;".repeat(count) + tail));
+    let unit = unit(&(head.to_owned() + &"a();".repeat(count) + tail));
     assert_eq!(unit.stmts.len(), count + 1);
     let bytes = pack("p/A.java", &unit).expect("a row");
     assert!(unpack(&bytes) == Some(unit));
+}
+
+/// What a generator writes again and again compresses up to ten thousand times: the row is then longer than its frame asks,
+/// and never the one of a file that may call every name.
+#[test]
+fn a_source_that_repeats_itself_has_a_row() {
+    for (head, each, tail) in [
+        (
+            "class A { void m(int i) { switch (i) { ",
+            "case 1: ",
+            "} } }",
+        ),
+        ("class A { ", "@B int a; ", "}"),
+        ("", "import a.B; ", ""),
+        ("class A { int a", ", a", "; }"),
+    ] {
+        for count in [500, 60_000] {
+            let unit = unit(&(head.to_owned() + &each.repeat(count) + tail));
+            let bytes = pack("p/A.java", &unit).expect("a row");
+            assert!(unpack(&bytes) == Some(unit), "{each} {count}");
+            assert!(bytes.len() < 200_000, "{each} {count}: {}", bytes.len());
+        }
+    }
 }
 
 /// A type of more levels than the reader of JSON takes, and names that repeat into more than a row holds: the row says
@@ -84,7 +108,7 @@ fn a_unit_without_a_row_is_written_as_a_file_that_may_call_every_name() {
     let of = |levels: usize| typed(TypeRef::Prim(Prim::Int).array(levels));
     assert!(of(100).is_some_and(|it| it.types.len() == 1));
     assert_eq!(of(200), anything);
-    assert_eq!(typed(TypeRef::named(&"x".repeat(17 << 20))), anything);
+    assert_eq!(typed(TypeRef::named(&"x".repeat(33 << 20))), anything);
     assert_eq!(anything.map(|it| it.mentions), Some(vec![ANY.into()]));
 }
 
