@@ -79,15 +79,20 @@ impl<'a> Walk<'_, 'a> {
         inner.map_or(ty, |it| Ty::Class(it, args.collect()))
     }
 
+    /// An instance of a class that no source shows.
+    fn created_outside(&mut self, new: &'a New, ty: &Ty, want: Option<&Ty>) -> Value {
+        self.read_all(&new.args);
+        let (target, proved) = self.outside(ty);
+        self.bind(new.site, target, of_outside(true, proved));
+        // `new Page<>(..)` takes its arguments from its target.
+        let same =
+            |want: &&Ty| matches!((want, ty), (Ty::Outside(a, _), Ty::Outside(b, _)) if a == b);
+        Value::of(want.filter(same).unwrap_or(ty).clone())
+    }
+
     fn created(&mut self, new: &'a New, ty: &Ty, want: Option<&Ty>) -> Value {
         let Ty::Class(id, args) = ty else {
-            self.read_all(&new.args);
-            let (target, proved) = self.outside(ty);
-            self.bind(new.site, target, of_outside(true, proved));
-            // `new Page<>(..)` takes its arguments from its target.
-            let same =
-                |want: &&Ty| matches!((want, ty), (Ty::Outside(a, _), Ty::Outside(b, _)) if a == b);
-            return Value::of(want.filter(same).unwrap_or(ty).clone());
+            return self.created_outside(new, ty, want);
         };
         let on = if new.diamond {
             self.world.this_type(*id)
@@ -95,7 +100,7 @@ impl<'a> Walk<'_, 'a> {
             ty.clone()
         };
         // JLS §6.6.2.2: a protected constructor makes an instance of a subclass alone.
-        let receiver = self.constructors(
+        let mut receiver = self.constructors(
             &on,
             match new.body {
                 Some(_) => Through::Itself,
@@ -125,16 +130,13 @@ impl<'a> Walk<'_, 'a> {
             },
             want: want.filter(|_| new.diamond),
         };
-        let mut receiver = receiver;
+        let args = if new.diamond {
+            diamond_args(&on)
+        } else {
+            args.clone()
+        };
         for it in &mut receiver.all.list {
-            it.result = Ty::Class(
-                *id,
-                if new.diamond {
-                    diamond_args(&on)
-                } else {
-                    args.clone()
-                },
-            );
+            it.result = Ty::Class(*id, args.clone());
         }
         self.invoke(new.site, &receiver, &passed)
     }

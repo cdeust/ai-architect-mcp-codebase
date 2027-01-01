@@ -201,6 +201,18 @@ impl<'w, 'a> Walk<'w, 'a> {
         }
     }
 
+    /// A call of a method that no source shows.
+    fn beyond(&mut self, site: Option<u32>, on: &Receiver, passed: &Passed) -> Value {
+        self.read_all(passed.args);
+        let target = if on.all.open {
+            Target::Outside
+        } else {
+            Target::Unknown
+        };
+        self.bind(site, target, of_outside(on.sure, false));
+        Value::of(self.world.near(std::slice::from_ref(&on.on))).doubted(false)
+    }
+
     pub(super) fn invoke(&mut self, site: Option<u32>, on: &Receiver, passed: &Passed) -> Value {
         let away = self.is_away(&on.all, on.outside.as_ref());
         let Some(choice) = self.choice(&on.all, passed) else {
@@ -220,14 +232,7 @@ impl<'w, 'a> Walk<'w, 'a> {
         if is_bettered || is_endless && !(on.sure && choice.is_sure()) {
             // The call means what no source shows: no program is written to call itself for ever, and a method of the unread
             // supertype that names the type of the library is more specific (JLS §15.12.2.5).
-            self.read_all(passed.args);
-            let target = if on.all.open {
-                Target::Outside
-            } else {
-                Target::Unknown
-            };
-            self.bind(site, target, of_outside(on.sure, false));
-            return Value::of(self.world.near(std::slice::from_ref(&on.on))).doubted(false);
+            return self.beyond(site, on, passed);
         }
         let mut open = self.open(one, &passed.written);
         let chosen = (choice.phase, on.sure && choice.is_sure());
@@ -238,14 +243,13 @@ impl<'w, 'a> Walk<'w, 'a> {
         let applies = choice.applies && compiles;
         let facts = Choice { applies, ..choice }.of(one, on.sure);
         let sure = facts.is_certain();
-        let elsewhere = away;
-        self.bind(site, self.target(one.id), Binding { elsewhere, ..facts });
-        let poly = open.result.has_infer();
-        let mixed = if open.relation.is_joined(&open.result) {
-            Mixed::Yes
-        } else {
-            Mixed::No
+        let facts = Binding {
+            elsewhere: away,
+            ..facts
         };
+        self.bind(site, self.target(one.id), facts);
+        let poly = open.result.has_infer();
+        let mixed = open.relation.is_joined(&open.result);
         let ty = if passed.want.is_some() {
             open.relation.applied(&open.result)
         } else {
@@ -256,7 +260,7 @@ impl<'w, 'a> Walk<'w, 'a> {
             ty: self.localized(self.world.opened(ty)),
             sure: sure && (all_sure || !poly),
             poly,
-            mixed,
+            mixed: if mixed { Mixed::Yes } else { Mixed::No },
         }
     }
 

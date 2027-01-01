@@ -311,17 +311,22 @@ impl World<'_> {
             || decl.mods.has(Mods::RENAMED) && !self.own(class, name).methods.iter().any(is_written)
     }
 
+    /// Whether the class or a supertype may have one that no source shows. Of a constructor, the class alone says it.
+    fn may_lack(&self, class: ClassId, name: &str) -> bool {
+        if name == CONSTRUCTOR {
+            return self.decl(class).mods.has(Mods::BROKEN);
+        }
+        let ancestry = self.ancestry(class);
+        let mut all = ancestry.all.iter();
+        !ancestry.outside.is_empty() || all.any(|it| self.may_hide(it.0, name))
+    }
+
     fn class_methods(&self, class: ClassId, args: &Arc<[Ty]>, asked: Asked) -> Candidates {
         let ancestry = self.ancestry(class);
         let of_class_alone = asked.name == CONSTRUCTOR;
         let mut found = Candidates {
             list: Vec::new(),
-            open: if of_class_alone {
-                self.decl(class).mods.has(Mods::BROKEN)
-            } else {
-                let mut all = ancestry.all.iter();
-                !ancestry.outside.is_empty() || all.any(|it| self.may_hide(it.0, asked.name))
-            },
+            open: self.may_lack(class, asked.name),
         };
         let mut seen: Option<Arc<[Ty]>> = None;
         let is_raw = self.is_raw(class, args);
@@ -349,9 +354,7 @@ impl World<'_> {
                     continue;
                 };
                 if (is_raw || self.is_raw(*id, its)) && !method.mods.has(Mods::STATIC) {
-                    it.params.iter_mut().for_each(|it| *it = self.erased(it));
-                    it.result = self.erased(&it.result);
-                    it.bounds.clear();
+                    it = self.without_arguments(it);
                 }
                 it.may_be_hidden =
                     is_hidden || access == Fit::Maybe || ancestry.is_cut && self.is_interface(*id);
@@ -365,6 +368,16 @@ impl World<'_> {
             is_hidden |= self.may_hide(*id, asked.name);
         }
         found
+    }
+
+    /// The method as a member of a raw type (JLS §4.8).
+    fn without_arguments(&self, it: Candidate) -> Candidate {
+        Candidate {
+            params: it.params.iter().map(|it| self.erased(it)).collect(),
+            result: self.erased(&it.result),
+            bounds: Vec::new(),
+            ..it
+        }
     }
 
     /// `is_own`: nothing stands between the call and the class that declares the method.

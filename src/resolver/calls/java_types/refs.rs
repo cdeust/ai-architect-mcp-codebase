@@ -271,24 +271,16 @@ impl<'a> Walk<'_, 'a> {
             // JLS §15.13.1: no function type changes what an exact reference means. Read in part, it is still the one.
             let mods = self.world.method(one.id).mods;
             let takes_receiver = found.of_type && !is_new && !mods.has(Mods::STATIC);
-            let choice = Choice {
-                index: 0,
-                phase: Phase::Strict,
-                whole: !all.open,
-                applies: true,
-                alone: true,
-            };
-            only = Some((choice, usize::from(takes_receiver)));
+            only = Some((the_only_one(!all.open), usize::from(takes_receiver)));
             if function.is_none() || !all.open {
                 return only;
             }
         }
         let function = function?;
+        let given = |it: &Ty| Arg::Value(Value::of(it.clone()).doubted(function.sure));
         let values = |from: usize| -> Vec<Arg> {
             let params = function.params.iter().skip(from);
-            params
-                .map(|it| Arg::Value(Value::of(it.clone()).doubted(function.sure)))
-                .collect()
+            params.map(given).collect()
         };
         let is_static = |it: &Choice| {
             let method = self.world.method(all.list[it.index].id);
@@ -300,12 +292,11 @@ impl<'a> Walk<'_, 'a> {
             return whole.map_or(only, |it| Some((it, 0)));
         }
         let whole = whole.filter(is_static);
-        let rest = if function.params.is_empty() {
-            None
-        } else {
+        let mut rest = None;
+        if !function.params.is_empty() {
             let found = self.choose(all, &values(1), &written);
-            found.filter(|it| !is_static(it))
-        };
+            rest = found.filter(|it| !is_static(it));
+        }
         match (whole, rest) {
             (Some(it), None) => Some((it, 0)),
             (None, Some(it)) => Some((it, 1)),
@@ -313,5 +304,16 @@ impl<'a> Walk<'_, 'a> {
             (Some(it), Some(_)) => Some((it.likely(), 0)),
             (None, None) => only,
         }
+    }
+}
+
+/// The choice of the one method that there is; `whole` when no other can exist.
+fn the_only_one(whole: bool) -> Choice {
+    Choice {
+        index: 0,
+        phase: Phase::Strict,
+        whole,
+        applies: true,
+        alone: true,
     }
 }

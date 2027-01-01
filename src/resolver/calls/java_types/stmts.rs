@@ -4,7 +4,7 @@ use super::types::ClassId;
 use super::types::Ty;
 use super::walk::{Mixed, Results, Slot, Value, Walk};
 use crate::java_unit::{
-    Arm, Expr, ExprId, For, ForEach, Op, Pattern, Stmt, StmtId, Switch, Try, TypeRef,
+    Arm, Expr, ExprId, For, ForEach, Name, Op, Pattern, Stmt, StmtId, Switch, Try, TypeRef,
 };
 
 /// The pattern variables that a condition introduces (JLS §6.3.1).
@@ -42,6 +42,16 @@ impl<'a> Walk<'_, 'a> {
     }
 
     /// One statement of a block. What it declares for the statements after it stays in scope.
+    /// It introduces what the statement in it does (JLS §6.3.2.5), unless a `break` comes to its end (§14.22).
+    fn labeled(&mut self, label: &'a Name, body: StmtId) {
+        let mark = self.env.len();
+        self.label = Some(label);
+        self.step(body);
+        if self.unit.breaks_to(body, label) {
+            self.env.truncate(mark);
+        }
+    }
+
     fn step(&mut self, id: StmtId) {
         let label = self.label.take();
         match self.unit.stmt(id) {
@@ -71,15 +81,7 @@ impl<'a> Walk<'_, 'a> {
             Stmt::Return(value) => self.give(*value, false),
             Stmt::Yield(value) => self.give(Some(*value), true),
             Stmt::Break(_) | Stmt::Continue => {}
-            // It introduces what the statement in it does (JLS §6.3.2.5), unless a `break` comes to its end (§14.22).
-            Stmt::Labeled(label, body) => {
-                let mark = self.env.len();
-                self.label = Some(label);
-                self.step(*body);
-                if self.unit.breaks_to(*body, label) {
-                    self.env.truncate(mark);
-                }
-            }
+            Stmt::Labeled(label, body) => self.labeled(label, *body),
             Stmt::Type(index) => {
                 let start = self.world.starts[self.file as usize];
                 let id = ClassId(start + index);

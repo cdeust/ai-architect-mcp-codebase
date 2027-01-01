@@ -77,11 +77,8 @@ impl World<'_> {
                 if method.mods.has(Mods::STATIC.with(Mods::PRIVATE)) {
                     continue;
                 }
-                let params: Vec<Ty> = signature
-                    .params
-                    .iter()
-                    .map(|it| it.with_args(*class, args))
-                    .collect();
+                let params = signature.params.iter();
+                let params: Vec<Ty> = params.map(|it| it.with_args(*class, args)).collect();
                 let same = |other: &Vec<Ty>| self.same_erasure(other, &params);
                 let mut before = concrete.get(name).into_iter().flatten();
                 if self.is_of_object(name, &params)
