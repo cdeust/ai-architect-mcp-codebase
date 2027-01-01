@@ -8,14 +8,38 @@ use serde::{Deserialize, Serialize};
 /// What one build file declares.
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct BuildFile {
-    /// The artifact of a `pom.xml`; empty for Gradle, which names a module by its directory.
-    pub(crate) name: Name,
+    /// What a `pom.xml` makes. Without a name for Gradle, which names a module by its directory.
+    pub(crate) artifact: Artifact,
     /// The `pom.xml` whose dependencies it inherits.
-    pub(crate) parent: Name,
-    /// The modules that it asks for, in the order of the text.
-    pub(crate) uses: Vec<Name>,
+    pub(crate) parent: Artifact,
+    /// What it asks for, in the order of the text.
+    pub(crate) uses: Vec<Use>,
+    /// The artifacts of which it gives the version to the dependencies that write none.
+    pub(crate) managed: Vec<Artifact>,
     /// It may ask for others: it adds sources of its own choice, or computes a name.
     pub(crate) is_open: bool,
+}
+
+/// The coordinates of an artifact, each empty when it is not written.
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Artifact {
+    pub(crate) group: Name,
+    pub(crate) name: Name,
+    pub(crate) version: Name,
+}
+
+/// One dependency.
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Use {
+    /// For Gradle, only the name: the [`key`] of the module.
+    pub(crate) of: Artifact,
+    /// Only the tests see it.
+    pub(crate) is_of_tests: bool,
+    /// A module that depends on this one does not see it.
+    pub(crate) is_kept: bool,
+    /// It names another thing than the classes of the module: those of its tests, or a file of another kind. Or only some
+    /// profile asks for it.
+    pub(crate) is_special: bool,
 }
 
 /// Whether the file declares the dependencies of a module.
@@ -39,26 +63,92 @@ pub(super) fn read(path: &str, text: &str) -> BuildFile {
 
 fn maven(text: &str) -> BuildFile {
     let text = without(text, "<!--", "-->");
-    let parent = between(&text, "<parent>", "</parent>").and_then(|it| artifact(it));
+    let parent = between(&text, "<parent>", "</parent>").map(|it| artifact(it, None));
+    let parent = parent.unwrap_or_default();
     let mut own = without(&text, "<parent>", "</parent>");
     let is_open = own.contains("<sourceDirectory>") || own.contains("add-source");
-    for tag in ["build", "dependencyManagement", "reporting", "exclusions"] {
+    for tag in ["build", "reporting", "exclusions", "properties"] {
         own = without(&own, &format!("<{tag}>"), &format!("</{tag}>"));
     }
+    let profiles = between(&own, "<profiles>", "</profiles>").unwrap_or_default();
+    let profiles = without(profiles, MANAGED.0, MANAGED.1);
+    let managed = between(&own, MANAGED.0, MANAGED.1).unwrap_or_default();
+    let (managed, own) = (dependencies(managed), without(&own, MANAGED.0, MANAGED.1));
+    let own = without(&own, "<profiles>", "</profiles>");
     let head = own.split("<dependencies>").next().unwrap_or(&own);
-    let name = artifact(head).unwrap_or_default().into();
-    let uses = own.split("<dependency>").skip(1).filter_map(artifact);
-    let uses: Vec<Name> = uses.map(Name::from).collect();
+    // A module has the group and the version of its parent, unless it writes its own.
+    let found = artifact(head, None);
+    let artifact = Artifact {
+        group: some(&found.group, &parent.group),
+        version: some(&found.version, &parent.version),
+        name: found.name,
+    };
+    let places = (&artifact, &parent);
+    let mut uses: Vec<Use> = dependencies(&own)
+        .map(|it| dependency(it, places))
+        .collect();
+    uses.extend(dependencies(&profiles).map(|it| Use {
+        is_special: true,
+        ..dependency(it, places)
+    }));
     BuildFile {
-        name,
-        parent: parent.unwrap_or_default().into(),
-        is_open: is_open || uses.iter().any(|it| it.contains('$')),
+        is_open: is_open || uses.iter().any(|it| it.of.name.contains('$')),
+        managed: managed.map(|it| self::artifact(it, Some(places))).collect(),
         uses,
+        artifact,
+        parent,
     }
 }
 
-fn artifact(text: &str) -> Option<&str> {
-    between(text, "<artifactId>", "</artifactId>").map(str::trim)
+const MANAGED: (&str, &str) = ("<dependencyManagement>", "</dependencyManagement>");
+
+fn dependencies(text: &str) -> impl Iterator<Item = &str> {
+    text.split("<dependency>").skip(1)
+}
+
+fn some(one: &Name, other: &Name) -> Name {
+    if one.is_empty() { other } else { one }.clone()
+}
+
+/// The coordinates written in `text`. `places`: the module that writes them and its parent, for the properties that name
+/// those of either.
+/// source: maven.apache.org, "Introduction to the POM", "Project Interpolation and Variables"
+fn artifact(text: &str, places: Option<(&Artifact, &Artifact)>) -> Artifact {
+    let of = |tag: &str| {
+        let found = between(text, &format!("<{tag}>"), &format!("</{tag}>"));
+        found.map(str::trim).unwrap_or_default()
+    };
+    let (group, version) = (of("groupId"), of("version"));
+    let read = |it: &str, one: fn(&Artifact) -> &Name| -> Name {
+        let Some((own, parent)) = places else {
+            return it.into();
+        };
+        match it {
+            "${project.groupId}" | "${pom.groupId}" | "${groupId}" => one(own).clone(),
+            "${project.version}" | "${pom.version}" | "${version}" => one(own).clone(),
+            "${project.parent.groupId}" | "${project.parent.version}" => one(parent).clone(),
+            _ => it.into(),
+        }
+    };
+    Artifact {
+        group: read(group, |it| &it.group),
+        name: of("artifactId").into(),
+        version: read(version, |it| &it.version),
+    }
+}
+
+/// source: maven.apache.org, "Introduction to the Dependency Mechanism", "Dependency Scope": what is compiled sees all but
+/// `test` and `runtime`, and only `compile` and `runtime` go on to who depends on it.
+fn dependency(text: &str, places: (&Artifact, &Artifact)) -> Use {
+    let text = text.split("</dependency>").next().unwrap_or(text);
+    let of = |tag: &str| between(text, &format!("<{tag}>"), &format!("</{tag}>")).map(str::trim);
+    let scope = of("scope").unwrap_or("compile");
+    Use {
+        of: artifact(text, Some(places)),
+        is_of_tests: scope != "compile" && scope != "provided",
+        is_kept: scope != "compile" || of("optional").is_some_and(|it| it != "false"),
+        is_special: of("classifier").is_some() || of("type").is_some_and(|it| it != "jar"),
+    }
 }
 
 fn gradle(text: &str) -> BuildFile {
@@ -73,7 +163,7 @@ fn gradle(text: &str) -> BuildFile {
             Some(quoted) => {
                 let end = quoted.find(|c| !is_path(c)).unwrap_or(quoted.len());
                 found.is_open |= quoted[end..].starts_with('$');
-                found.uses.push(key(&quoted[..end]).into());
+                found.uses.push(module(&quoted[..end]));
             }
             None => found.is_open = true,
         }
@@ -85,10 +175,21 @@ fn gradle(text: &str) -> BuildFile {
         }
         let rest = &text[at + start.len()..];
         let end = rest.find(|c| !is_name(c)).unwrap_or(rest.len());
-        found.uses.push(key(&rest[..end].replace('.', ":")).into());
+        found.uses.push(module(&rest[..end].replace('.', ":")));
     }
     found.is_open |= text.contains("srcDir");
     found
+}
+
+/// A module of the same build of Gradle.
+fn module(path: &str) -> Use {
+    Use {
+        of: Artifact {
+            name: key(path).into(),
+            ..Artifact::default()
+        },
+        ..Use::default()
+    }
 }
 
 /// `:core:data-api`, `core/data-api` and `core.dataApi` name one module.
@@ -131,15 +232,48 @@ mod tests {
 <dependencies><dependency><groupId>g</groupId><artifactId> core </artifactId><exclusions><exclusion><artifactId>x</artifactId></exclusion></exclusions></dependency></dependencies>
 <build><plugins><plugin><artifactId>p</artifactId></plugin></plugins></build></project>";
         let found = read("shop/pom.xml", pom);
-        assert_eq!((&*found.name, &*found.parent), ("shop", "root"));
-        assert_eq!((found.uses, found.is_open), (vec!["core".into()], false));
+        assert_eq!(
+            (&*found.artifact.name, &*found.parent.name),
+            ("shop", "root")
+        );
+        let names =
+            |it: BuildFile| -> Vec<Name> { it.uses.into_iter().map(|it| it.of.name).collect() };
+        assert!(!found.is_open);
+        assert_eq!(names(found), vec!["core".into()]);
         let gradle =
             "dependencies { api(project(\":a:data-api\")); implementation project(path: ':b')
  api(projects.a.dataApi); testApi(subprojects.x) }";
         let found = read("a/build.gradle.kts", gradle);
         let uses: Vec<Name> = ["a/dataapi", "b", "a/dataapi"].map(Name::from).into();
-        assert_eq!((found.uses, found.is_open), (uses, false));
+        assert!(!found.is_open);
+        assert_eq!(names(found), uses);
         assert!(read("build.gradle", "api project(name)").is_open);
         assert!(read("pom.xml", "<dependency><artifactId>${x}</artifactId>").is_open);
+    }
+
+    #[test]
+    fn a_dependency_keeps_its_coordinates_and_what_sees_it() {
+        let pom = "<project><parent><groupId>org.up</groupId><artifactId>root</artifactId><version>3</version></parent>
+<artifactId>shop</artifactId><version>2</version><dependencyManagement><dependencies><dependency><groupId>g</groupId><artifactId>m</artifactId><version>7</version></dependency></dependencies></dependencyManagement>
+<dependencies><dependency><groupId>${project.groupId}</groupId><artifactId>a</artifactId><version>${project.version}</version></dependency>
+<dependency><groupId>g</groupId><artifactId>b</artifactId><version>${b}</version><scope>test</scope></dependency>
+<dependency><groupId>${project.parent.groupId}</groupId><artifactId>c</artifactId><version>${project.parent.version}</version><classifier>tests</classifier><optional>true</optional></dependency></dependencies>
+<profiles><profile><dependencies><dependency><groupId>g</groupId><artifactId>d</artifactId></dependency></dependencies></profile></profiles></project>";
+        let found = read("pom.xml", pom);
+        let text = |it: &Artifact| format!("{}:{}:{}", it.group, it.name, it.version);
+        assert_eq!(text(&found.artifact), "org.up:shop:2");
+        assert_eq!(text(&found.managed[0]), "g:m:7");
+        let uses = found.uses.iter().map(|it| {
+            let marks = (it.is_of_tests, it.is_kept, it.is_special);
+            (text(&it.of), marks)
+        });
+        let expected = [
+            ("org.up:a:2", (false, false, false)),
+            ("g:b:${b}", (true, true, false)),
+            ("org.up:c:3", (false, true, true)),
+            ("g:d:", (false, false, true)),
+        ];
+        let expected = expected.map(|it| (it.0.to_owned(), it.1));
+        assert_eq!(uses.collect::<Vec<_>>(), expected);
     }
 }

@@ -1,6 +1,7 @@
 //! The modules of a build, and which of them a file sees (JLS §7.3; [`crate::java_unit::BuildFile`]).
 use super::world::File;
-use crate::java_unit::{is_gradle, module_key, BuildFile};
+use crate::java_unit::{is_gradle, module_key, Artifact, BuildFile};
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet, VecDeque};
 
 /// How a file sees another one, the nearest last.
@@ -20,9 +21,31 @@ pub(super) enum Sight {
 pub(super) struct Modules {
     /// The module of each file, by the directory of the nearest build file above.
     of_file: Vec<Option<u32>>,
-    /// The place of each module that a module sees on its class path; none when its build file does not say all.
-    seen: Vec<Option<HashMap<u32, u32>>>,
+    /// What each module sees on its class path, by module; none when its build file does not say all.
+    seen: Vec<Option<HashMap<u32, Seen>>>,
 }
+
+/// A module on the class path of another one.
+#[derive(Debug, Clone, Copy)]
+struct Seen {
+    place: u32,
+    doubt: Doubt,
+}
+
+/// What a build file leaves open of a dependency, the worst last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Doubt {
+    None,
+    /// Only the tests of the module see it.
+    OfTests,
+    /// It may be an artifact that is none of the modules.
+    Other,
+}
+
+/// The most modules that one sees before its class path counts as unknown: each module keeps its own list.
+/// source: a policy value, far over what real builds have: at most 37 build files in one of twelve public applications
+/// (1 January 2027). Without a bound, a chain of 8,000 modules took 676 MB.
+const WIDEST: usize = 1_024;
 
 impl Modules {
     /// Takes the build files out of `files`.
@@ -36,6 +59,7 @@ impl Modules {
     pub(super) fn new(builds: &[(String, BuildFile)], files: &[File]) -> Self {
         let mut modules: Vec<Module> = Vec::new();
         let mut shared: Vec<&BuildFile> = Vec::new();
+        let mut places: HashMap<&str, usize> = HashMap::new();
         for (path, build) in builds {
             let (directory, name) = path.rsplit_once('/').unwrap_or(("", path));
             // Of Gradle, any other name is that of a script which other build files apply.
@@ -43,29 +67,25 @@ impl Modules {
                 shared.push(build);
                 continue;
             }
-            match modules.iter_mut().find(|it| it.directory == directory) {
-                Some(it) => it.builds.push(build),
-                None => modules.push(Module {
+            let index = *places.entry(directory).or_insert(modules.len());
+            if index == modules.len() {
+                modules.push(Module {
                     directory,
-                    builds: vec![build],
-                }),
+                    builds: Vec::new(),
+                });
             }
+            modules[index].builds.push(build);
         }
         let index = Index::new(&modules);
-        let direct: Vec<Option<Vec<u32>>> = (0..modules.len())
+        let direct: Vec<Option<Vec<Edge>>> = (0..modules.len())
             .map(|it| index.uses(it, &shared))
             .collect();
         let seen = (0..modules.len() as u32)
             .map(|it| class_path(it, &direct))
             .collect();
-        let by_directory: HashMap<&str, u32> = modules
-            .iter()
-            .enumerate()
-            .map(|(i, it)| (it.directory, i as u32))
-            .collect();
         let of_file = files
             .iter()
-            .map(|it| above(&it.path).find_map(|it| by_directory.get(it).copied()));
+            .map(|it| above(&it.path).find_map(|it| index.by_directory.get(it).copied()));
         Modules {
             of_file: of_file.collect(),
             seen,
@@ -85,8 +105,20 @@ impl Modules {
             None => Sight::Unknown,
             Some(seen) => seen
                 .get(&to)
-                .map_or(Sight::Hidden, |it| Sight::Visible(u32::MAX - it)),
+                .map_or(Sight::Hidden, |it| Sight::Visible(u32::MAX - it.place)),
         }
+    }
+
+    /// Whether the build leaves open that `from`, a source of the tests or not, sees this `to`: another artifact may have
+    /// a class of the same name.
+    pub(super) fn is_doubted(&self, from: u32, to: u32, of_tests: bool) -> bool {
+        let module = |file: u32| self.of_file.get(file as usize).copied().flatten();
+        let (Some(from), Some(to)) = (module(from), module(to)) else {
+            return false;
+        };
+        let seen = self.seen[from as usize].as_ref();
+        seen.and_then(|it| it.get(&to))
+            .is_some_and(|it| it.doubt == Doubt::Other || it.doubt == Doubt::OfTests && !of_tests)
     }
 }
 
@@ -110,47 +142,97 @@ fn parent(path: &str) -> Option<&str> {
     (!path.is_empty()).then(|| path.rsplit_once('/').map_or("", |it| it.0))
 }
 
+/// What a build file asks for, by module.
+#[derive(Debug, Clone, Copy)]
+struct Edge {
+    to: u32,
+    doubt: Doubt,
+    /// It does not go on to the modules that depend on this one.
+    is_kept: bool,
+}
+
 struct Index<'m, 'b> {
     modules: &'m [Module<'b>],
-    /// None for a name that two modules have.
-    by_artifact: HashMap<&'b str, Option<u32>>,
+    /// The modules of Maven, by the name of their artifact alone.
+    by_artifact: HashMap<&'b str, Vec<(&'b Artifact, u32)>>,
+    by_directory: HashMap<&'b str, u32>,
     /// By the last part of the key of the directory.
     by_key: HashMap<String, Vec<(String, u32)>>,
 }
 
 impl<'m, 'b> Index<'m, 'b> {
     fn new(modules: &'m [Module<'b>]) -> Self {
-        let (mut by_artifact, mut by_key) = (HashMap::new(), HashMap::<String, Vec<_>>::new());
+        let mut made = Index {
+            modules,
+            by_artifact: HashMap::new(),
+            by_directory: HashMap::new(),
+            by_key: HashMap::new(),
+        };
         for (i, it) in modules.iter().enumerate() {
-            for build in it.builds.iter().filter(|it| !it.name.is_empty()) {
-                let same = by_artifact.entry(&*build.name);
-                same.and_modify(|it| *it = None).or_insert(Some(i as u32));
+            let own = it.builds.iter().map(|it| &it.artifact);
+            for artifact in own.filter(|it| !it.name.is_empty()) {
+                let same = made.by_artifact.entry(&*artifact.name).or_default();
+                same.push((artifact, i as u32));
             }
+            made.by_directory.insert(it.directory, i as u32);
             let key = module_key(it.directory);
             let last = key.rsplit('/').next().unwrap_or_default().to_owned();
-            by_key.entry(last).or_default().push((key, i as u32));
+            made.by_key.entry(last).or_default().push((key, i as u32));
         }
-        Index {
-            modules,
-            by_artifact,
-            by_key,
+        made
+    }
+
+    /// The module that these coordinates name, and whether they may name an artifact that is none of the modules. None of
+    /// them: no module. Nothing at all when several have them.
+    fn artifact(&self, it: &Artifact) -> Option<Option<(u32, Doubt)>> {
+        let is_open = |it: &str| it.is_empty() || it.contains('$');
+        let named = self.by_artifact.get(&*it.name).into_iter().flatten();
+        let mut named = named.filter(|(module, _)| {
+            module.group == it.group || is_open(&module.group) || is_open(&it.group)
+        });
+        let Some((module, index)) = named.next() else {
+            return Some(None);
+        };
+        if named.next().is_some() {
+            return None;
         }
+        // A dependency without a version takes the one that `managed` gives it.
+        let is_same =
+            module.group == it.group && (it.version.is_empty() || module.version == it.version);
+        let doubt = if is_same { Doubt::None } else { Doubt::Other };
+        Some(Some((*index, doubt)))
     }
 
     /// The modules that one asks for, itself or by what it inherits, in order; none when it may ask for more.
-    fn uses(&self, module: usize, shared: &[&BuildFile]) -> Option<Vec<u32>> {
-        let mut found = Vec::new();
-        let mut builds: VecDeque<&BuildFile> =
-            self.modules[module].builds.iter().copied().collect();
-        let is_maven = builds.iter().any(|it| !it.name.is_empty());
-        if !is_maven {
-            // `subprojects { .. }` in a build file above says something of this one too.
-            let directory = self.modules[module].directory;
-            let outer =
-                above(directory).filter_map(|on| self.modules.iter().find(|it| it.directory == on));
-            builds.extend(outer.flat_map(|it| it.builds.iter().copied()));
-            builds.extend(shared);
+    fn uses(&self, module: usize, shared: &[&BuildFile]) -> Option<Vec<Edge>> {
+        let own = &self.modules[module].builds;
+        if own.iter().any(|it| !it.artifact.name.is_empty()) {
+            return self.of_maven(own);
         }
+        // `subprojects { .. }` in a build file above says something of this one too.
+        let directory = self.modules[module].directory;
+        let outer = above(directory).filter_map(|it| self.by_directory.get(it));
+        let outer = outer.flat_map(|it| &self.modules[*it as usize].builds);
+        let mut found = Vec::new();
+        for build in own.iter().chain(outer).chain(shared) {
+            if build.is_open {
+                return None;
+            }
+            for it in &build.uses {
+                let to = self.by_directory(&it.of.name, directory)?;
+                found.extend(to.map(|to| Edge {
+                    to,
+                    doubt: Doubt::None,
+                    is_kept: false,
+                }));
+            }
+        }
+        Some(found)
+    }
+
+    fn of_maven(&self, own: &[&'b BuildFile]) -> Option<Vec<Edge>> {
+        let (mut found, mut managed) = (Vec::new(), HashSet::new());
+        let mut builds: VecDeque<&BuildFile> = own.iter().copied().collect();
         let mut read: HashSet<*const BuildFile> = HashSet::new();
         while let Some(build) = builds.pop_front() {
             if !read.insert(build) {
@@ -160,15 +242,30 @@ impl<'m, 'b> Index<'m, 'b> {
                 return None;
             }
             for it in &build.uses {
-                if !is_maven {
-                    found.extend(self.by_directory(it, self.modules[module].directory)?);
-                } else if let Some(one) = self.by_artifact.get(&**it) {
-                    found.push((*one)?);
+                let Some((to, doubt)) = self.artifact(&it.of)? else {
+                    continue;
+                };
+                let doubt = match (it.is_special, it.is_of_tests) {
+                    (true, _) => Doubt::Other,
+                    (_, true) => doubt.max(Doubt::OfTests),
+                    _ => doubt,
+                };
+                let is_kept = it.is_kept;
+                found.push(Edge { to, doubt, is_kept });
+            }
+            for it in &build.managed {
+                let of = self.artifact(it)?;
+                managed.extend(of.filter(|it| it.1 == Doubt::Other).map(|it| it.0));
+            }
+            if let Some((parent, doubt)) = self.artifact(&build.parent)? {
+                if doubt == Doubt::Other {
+                    return None;
                 }
+                builds.extend(self.modules[parent as usize].builds.iter().copied());
             }
-            if let Some(parent) = self.by_artifact.get(&*build.parent) {
-                builds.extend(self.modules[(*parent)? as usize].builds.iter().copied());
-            }
+        }
+        for it in found.iter_mut().filter(|it| managed.contains(&it.to)) {
+            it.doubt = Doubt::Other;
         }
         Some(found)
     }
@@ -201,18 +298,36 @@ impl<'m, 'b> Index<'m, 'b> {
 
 /// The modules on the class path of one, by their place: its own dependencies first, then those that these bring.
 /// source: maven.apache.org, "Introduction to the Dependency Mechanism": the nearest definition, then the first
-fn class_path(module: u32, direct: &[Option<Vec<u32>>]) -> Option<HashMap<u32, u32>> {
-    direct[module as usize].as_ref()?;
-    let mut seen = HashMap::from([(module, 0)]);
-    let mut open = VecDeque::from([module]);
-    while let Some(at) = open.pop_front() {
+fn class_path(module: u32, direct: &[Option<Vec<Edge>>]) -> Option<HashMap<u32, Seen>> {
+    let own = Seen {
+        place: 0,
+        doubt: Doubt::None,
+    };
+    let mut seen = HashMap::from([(module, own)]);
+    let mut open = VecDeque::from([(module, Doubt::None)]);
+    while let Some((at, doubt)) = open.pop_front() {
         // What a dependency brings that its build file does not say may be anything.
-        for next in direct[at as usize].as_ref()? {
+        for it in direct[at as usize].as_ref()? {
+            let is_kept = it.is_kept && at != module;
+            let doubt = if is_kept {
+                Doubt::Other
+            } else {
+                it.doubt.max(doubt)
+            };
             let place = seen.len() as u32;
-            if let std::collections::hash_map::Entry::Vacant(it) = seen.entry(*next) {
-                it.insert(place);
-                open.push_back(*next);
+            match seen.entry(it.to) {
+                Entry::Occupied(mut it) => {
+                    let before = it.get().doubt;
+                    it.get_mut().doubt = before.min(doubt);
+                }
+                Entry::Vacant(free) => {
+                    free.insert(Seen { place, doubt });
+                    open.push_back((it.to, doubt));
+                }
             }
+        }
+        if seen.len() > WIDEST {
+            return None;
         }
     }
     Some(seen)

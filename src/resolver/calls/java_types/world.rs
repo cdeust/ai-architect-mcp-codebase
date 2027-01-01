@@ -217,7 +217,12 @@ impl<'a> World<'a> {
         let is_alone =
             best.0 || best.1 || best.3 == Sight::Own || list.clone().filter(seen).count() == 1;
         let is_sure = list.count() == 1 || is_told && is_alone && found.next().is_none();
-        Some((first, is_sure && best.2))
+        let (file, of_tests) = (
+            self.file_of[first.0 as usize],
+            is_of_tests(self.roots[from as usize]),
+        );
+        let is_doubted = self.modules.is_doubted(from, file, of_tests);
+        Some((first, is_sure && best.2 && !is_doubted))
     }
 
     /// Whether the file `from` can only mean this copy of the class.
@@ -227,7 +232,7 @@ impl<'a> World<'a> {
         let copies = first.and_then(|first| self.copies.get(first));
         match copies {
             Some(list) => self.nearest(list, from) == Some((outer, true)),
-            None => !self.is_project(outer) || !self.is_apart(outer, from),
+            None => !self.is_project(outer) || self.nearest(&[outer], from) == Some((outer, true)),
         }
     }
 

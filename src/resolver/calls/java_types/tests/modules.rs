@@ -130,3 +130,75 @@ fn a_double_of_the_tests_does_not_stand_for_the_class_of_another_module() {
     assert_eq!(found.answers[from].len(), 2);
     assert!(found.answers[from].values().all(is_of_lib));
 }
+
+/// What `Use` calls when one module alone has the class `Item`, by the coordinates that its own build file asks for and by
+/// those of that module. Review of #677: the name of the artifact said all.
+fn of_one(asked: &str, app: &str, util: &str, item: &str) -> String {
+    let app = format!("<project><groupId>g</groupId><artifactId>app</artifactId><version>1</version>{app}<dependencies><dependency>{asked}</dependency></dependencies></project>");
+    let util = format!("<project>{util}<artifactId>util</artifactId></project>");
+    let item = format!("util/src/{item}/java/p/Item.java");
+    let use_of = |set: &str| format!("app/src/{set}/java/p/Use.java");
+    let sources = [use_of("main"), use_of("test")];
+    let (found, ..) = resolved(&[
+        ("app/pom.xml", &app),
+        ("util/pom.xml", &util),
+        (&sources[0], CLIENT),
+        (&sources[1], CLIENT),
+        (&item, ITEM),
+    ]);
+    let of = |path: &String| {
+        let one = |it: &Answer| match it {
+            Answer::Node { certain: true, .. } => "certain",
+            Answer::Node { .. } => "likely",
+            _ => "outside",
+        };
+        let mut all: Vec<&str> = found.answers[path].values().map(one).collect();
+        all.dedup();
+        all.join("|")
+    };
+    format!("{} {}", of(&sources[0]), of(&sources[1]))
+}
+
+#[test]
+fn a_dependency_is_a_module_by_all_of_its_coordinates() {
+    let own = "<groupId>g</groupId><version>1</version>";
+    let inherited =
+        "<parent><groupId>g</groupId><artifactId>up</artifactId><version>1</version></parent>";
+    let asked = |group: &str, more: &str| {
+        format!("<groupId>{group}</groupId><artifactId>util</artifactId>{more}")
+    };
+    let version = |it: &str| format!("<version>{it}</version>");
+    for util in [own, inherited] {
+        let of = |asked: &str| of_one(asked, "", util, "main");
+        for more in [
+            "",
+            "<version>1</version>",
+            "<version>${project.version}</version>",
+        ] {
+            assert_eq!(of(&asked("g", more)), "certain certain", "{more}");
+            assert_eq!(of(&asked("${project.groupId}", more)), "certain certain");
+            // An artifact of somebody else, whatever its classes.
+            assert_eq!(of(&asked("vendor", more)), "outside outside", "{more}");
+        }
+        for more in [
+            &version("2"),
+            &version("${util}"),
+            "<classifier>tests</classifier>",
+            "<type>test-jar</type>",
+        ] {
+            assert_eq!(of(&asked("g", more)), "likely likely", "{more}");
+        }
+        assert_eq!(of(&asked("${g}", "")), "likely likely");
+        for scope in ["test", "runtime"] {
+            let more = format!("<scope>{scope}</scope>");
+            assert_eq!(of(&asked("g", &more)), "likely certain", "{more}");
+        }
+    }
+    let managed = |it: &str| {
+        let one = asked("g", &version(it));
+        format!("<dependencyManagement><dependencies><dependency>{one}</dependency></dependencies></dependencyManagement>")
+    };
+    let of = |app: &str| of_one(&asked("g", ""), app, own, "main");
+    assert_eq!(of(&managed("1")), "certain certain");
+    assert_eq!(of(&managed("2")), "likely likely");
+}

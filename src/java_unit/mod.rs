@@ -20,7 +20,7 @@ mod lombok_builder;
 mod lombok_calls;
 mod lower;
 mod mentions;
-pub(crate) use build_file::{is_gradle, key as module_key, BuildFile};
+pub(crate) use build_file::{is_gradle, key as module_key, Artifact, BuildFile};
 mod statements;
 mod stored;
 mod type_refs;
