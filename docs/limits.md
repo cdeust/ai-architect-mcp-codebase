@@ -81,7 +81,8 @@ it. One of these is enough:
 - A graph passed in `sibling_graphs` holds a caller of the target.
 - The graph has no coverage record, that record has a gap in one of its
   buckets, or `cargo_attribution.status` is `unknown`. For a method of Java,
-  only a gap that can hide a call of Java counts.
+  only a gap that can hide a call of Java counts, once the release that reads
+  Java by its types has resolved the graph.
 - The target is a method of Java that may have a caller which no call site
   shows ([below](#calls-of-java)).
 
@@ -191,11 +192,15 @@ call site:
 - An annotation on it or on its class is read by a framework or by a code
   generator (Spring, JUnit, Lombok). Annotations that only document, such as
   `@Override`, do not count.
+- An update changed the graph, and its calls were not resolved again. Every
+  method of Java is then a `lower-bound`.
 - The compiler inserts the call: `super()`, the iterator of a `for`, the
   `close()` of a `try`.
 - A file that no Java parser reads in full holds its name: Kotlin, Groovy or
   Scala, a grammar, a server page, a template of sources, the full name of a
-  class in an XML file, a source with a syntax error. A script of Gradle counts
+  class in an XML file, a source with a syntax error. An `.xml` or `.xsd` file
+  that is too large to read, or that cannot be read, may name any class: it makes
+  every method of Java a `lower-bound`. A script of Gradle counts
   for the classes of `buildSrc`, which alone it sees. A source that a tool wrote
   and that is in the repository is read as it stands there.
 
@@ -206,7 +211,9 @@ source writes, and 8 name a caller that does not call.
 A member that Lombok writes has no source, so a call of it stays open, with the
 reason `java_generated_member`. A `lombok.config` that may rename
 accessors makes a call likely at most, where such an accessor could hide the
-method found; a configuration file above the analyzed directory is not seen. A method of an anonymous class has no node. A
+method found; a configuration file above the analyzed directory is not seen. A method
+of an anonymous class has no node. A class keeps 256 supertypes with a source
+and 256 without: past that, a call on it is likely at most. A
 dependency that a build file computes is not followed: of two copies of a class,
 the nearest one is then a likely target.
 

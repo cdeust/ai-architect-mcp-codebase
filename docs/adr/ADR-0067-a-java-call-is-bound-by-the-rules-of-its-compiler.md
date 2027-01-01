@@ -38,14 +38,21 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
    Conventions of names only ever choose among likely targets. An inherited method is likely at most when a nearer class
    that was not read in full may override it (§8.4.8): one of a library, one with a syntax error, or one whose accessors
    a `lombok.config` may rename.
+   Whether a binding is certain is not decided by the code that finds it. That code says eight things: whether the source
+   around the call was read in full, whether the receiver is known, whether all that the call may mean is outside of the
+   project, whether every candidate was read, and whether the one found is accessible, applicable, the most specific and
+   the only copy of its class. `rattle/java_binding` is proved to answer `certain` for a declaration of the project only
+   when none of them is missing (`certain_only_when_all_is_known`), and the resolver reads the table that it prints. The
+   proof is about the decision. That each fact is read as the JLS has it is what the tests and the measure below are for.
 5. **A generated member is said to be one.** The members that Lombok writes are known from its annotations, because the
    next call of a chain needs their type. A call of one stays open with the reason `java_generated_member`, and is bound
    to no other method.
 6. **A method that may have a caller without a call site carries a doubt** (`JavaDoubt`), and its answers are
-   `lower-bound` with the reason in words. Four causes: an annotation that a framework or a code generator may read;
+   `lower-bound` with the reason in words. Five causes: an annotation that a framework or a code generator may read;
    a call that the compiler inserts (`super()`, a `for` over an `Iterable`, a resource of a `try`); a file that no Java
-   parser reads in full, and that holds its name; a site that is only likely to mean another method of its name. The
-   proved tables of `rattle/` are unchanged: the doubts are facts that they already ask for.
+   parser reads in full, and that holds its name; a site that is only likely to mean another method of its name; a file
+   of settings or a row of the graph that could not be read, which makes every method of Java doubtful. The doubts are
+   facts that `graph_boundary` of `rattle/` already asks for.
 7. **Only what can call Java lowers a Java answer.** One minified script that the parser reads in part made every answer
    about a Java repository `lower-bound`. The gaps of the files of other languages no longer count for a Java method,
    except Kotlin, unlisted directories and what a person excluded.
@@ -53,6 +60,13 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
    (JVMS §2.9). It is no dead symbol.
    A call of a constructor goes to the constructor, and its class has the caller among its users (JLS §15.9).
 9. **A graph of another form is refused.** `java_fact_form` is "2". An update of an older graph asks for a full index.
+   A graph says as well that this resolver has ended over it (`java_resolver_pass`), and an update takes that back until
+   it has ended again. Without it, each gap of the graph counts for a Java answer as it did before this change, so that a
+   graph of an earlier release that is opened as it is gains no `exact` answer; and in a graph of this form each method
+   of Java has a doubt.
+   A graph can come from somebody else. A row of `JavaUnit` is read as a stream, up to 16 MiB and 256 times its size in
+   the graph, and each index that it holds is checked before the resolver follows it. A row that fails is a file that was
+   not read. The index writes no row that it could not read back.
 10. **What a tool can call and the graph cannot read is a doubt, by rule and not by library.** Code that a processor
     writes reads the properties of the types that it is given, asks `hasX()`, and compares, hashes and prints their
     values. Kotlin and Groovy write `it.name` for `getName()` and `it[0]` for `get(0)`. An XML file names a class in full.
@@ -107,8 +121,11 @@ counts of 0.17.0 are in [the evaluation](../evaluation.md#calls-of-java-compared
 - **Two compilers check the rules in the tests.** `javac` 21 compiled four sources written from the JLS, and Lombok
   1.18.36 one with its annotations. The calls and the members that they wrote are the expected results of two tests. The
   comparison found eight errors that the twelve repositories did not show.
-- **The proof of #614 is gone**, with its column `java_static` and its marker. It covered one shape of call that is now
-  one case among the others.
+- **The proof of #614 is replaced**, with its column `java_static` and its marker. It covered one shape of call, which is
+  now one case among the others, and `rattle/java_binding` covers the decision for all of them.
+- **A hierarchy has a bound.** Each class holds its supertypes, so that a chain of 8,000 classes took 2,146 MB and a
+  chain on as many unread interfaces 3,410 MB. A class keeps 256 of each kind (the most is 34 in the twelve
+  repositories), and these take 599 and 650 MB. What is left out leaves a doubt.
 
 ## What it does not do
 
