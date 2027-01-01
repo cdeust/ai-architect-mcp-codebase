@@ -331,6 +331,7 @@ impl Lower<'_> {
             site: self.ids.sites.get(&node.id()).copied(),
             on,
             name,
+            type_args: child(node, "type_arguments").map_or_else(Vec::new, |it| self.types(it)),
         }))
     }
 

@@ -176,10 +176,22 @@ fn merge(world: &World, class: ClassId, direct: &[Ty]) -> Ancestry {
         }
         found.outside.extend(above.outside.iter().cloned());
     }
+    found.late = first_of_each(std::mem::take(&mut found.late));
     keep_late(world, class, direct, &mut found.late);
     found.all.append(&mut last_of_each(interfaces));
     close(world, class, &mut found);
     found
+}
+
+/// Each supertype once, with the first release in which one of the ways to it is there: a diamond of interfaces has many
+/// ways to the same one.
+fn first_of_each(links: Vec<(ClassId, Release)>) -> Vec<(ClassId, Release)> {
+    let mut first = std::collections::BTreeMap::new();
+    for (above, release) in links {
+        let least = first.entry(above).or_insert(release);
+        *least = release.min(*least);
+    }
+    first.into_iter().collect()
 }
 
 /// Keeps the links of a class of the project that none of its direct supertypes gives in every release.

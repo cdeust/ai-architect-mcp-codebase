@@ -246,6 +246,13 @@ impl<'w, 'a> Walk<'w, 'a> {
         let facts = Choice { applies, ..choice }.of(one, on.sure);
         let (sure, elsewhere) = (facts.is_certain(), away);
         self.bind(site, self.target(one.id), Binding { elsewhere, ..facts });
+        // `new C<String>(raw)` keeps what it writes.
+        let is_written =
+            &*self.world.method(one.id).name == CONSTRUCTOR && passed.written.diamond.is_none();
+        if open.relation.is_unchecked && !is_written {
+            let ty = self.unchecked(&open, one);
+            return Value::of(self.localized(ty)).doubted(sure && all_sure);
+        }
         let poly = open.result.has_infer();
         let (mixed, tied) = open.relation.leaves(&open.result);
         let ty = if passed.want.is_some() {
@@ -352,9 +359,11 @@ impl<'w, 'a> Walk<'w, 'a> {
             worst = worst.min(value.0);
             sure &= value.1;
         }
-        if let Some(want) = passed.want {
+        // No target says anything of the result of an unchecked conversion.
+        if let Some(want) = passed.want.filter(|_| !open.relation.is_unchecked) {
             // A cast is a target too, and asks for less than an assignment (JLS §5.5): it refutes nothing.
             open.relation.is_poly = true;
+            let is_unchecked = open.relation.is_unchecked;
             let result = open.result.clone();
             match want {
                 Ty::Prim(it) => {
@@ -369,6 +378,7 @@ impl<'w, 'a> Walk<'w, 'a> {
                 _ => {}
             }
             open.relation.is_poly = false;
+            open.relation.is_unchecked = is_unchecked;
         }
         while !later.is_empty() {
             let ready = later.iter().position(|i| {

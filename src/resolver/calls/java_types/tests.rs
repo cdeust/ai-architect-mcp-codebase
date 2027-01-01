@@ -149,6 +149,7 @@ fn a_case_of_the_review_is_bound_as_the_compiler_binds_it() {
         "captures",
         "copies",
         "get_class",
+        "groups",
         "grouped",
         "hidden_fields",
         "hidden_static",
@@ -160,6 +161,7 @@ fn a_case_of_the_review_is_bound_as_the_compiler_binds_it() {
         "new_references",
         "no_class_below",
         "open_types",
+        "reference_arguments",
         "references",
         "raw_members",
         "recursive",
@@ -171,6 +173,7 @@ fn a_case_of_the_review_is_bound_as_the_compiler_binds_it() {
         "switches",
         "tied",
         "type_arguments",
+        "unchecked",
         "unlinked",
         "varied",
         "wildcards"

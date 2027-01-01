@@ -82,6 +82,8 @@ struct Selected {
     of_type: bool,
     /// `C::new` of a generic class without its arguments: they are inferred, as those of `new C<>()` (JLS §15.13.1).
     diamond: Option<ClassId>,
+    /// `A::<String>m`: no argument of the function changes them.
+    type_args: Vec<Ty>,
     all: Candidates,
 }
 
@@ -126,10 +128,13 @@ impl<'a> Walk<'_, 'a> {
             Some(id) => self.world.methods(&self.world.this_type(id), asked),
             None => self.world.methods(&on.ty, asked),
         };
+        let written = it.type_args.iter();
+        let type_args = written.map(|it| self.world.resolve(it, &self.at()));
         Selected {
             on,
             of_type,
             diamond,
+            type_args: type_args.collect(),
             all,
         }
     }
@@ -227,12 +232,21 @@ impl<'a> Walk<'_, 'a> {
         }
         let params = function.map_or(&[][..], |it| &it.params);
         let given = params.get(skipped..).unwrap_or_default();
-        let mut open = self.open(one, &Written::default());
+        let written = Written {
+            type_args: found.type_args.clone(),
+            diamond: None,
+        };
+        let mut open = self.open(one, &written);
         for (i, ty) in given.iter().enumerate() {
             let param = open.param(i, choice.phase);
             open.relation.converts(ty, &param, Phase::Loose);
         }
-        let ty = self.world.opened(open.relation.concluded(&open.result));
+        let ty = if open.relation.is_unchecked {
+            self.unchecked(&open, one)
+        } else {
+            open.relation.concluded(&open.result)
+        };
+        let ty = self.world.opened(ty);
         Value {
             ty: self.localized(ty),
             sure,
@@ -302,7 +316,7 @@ impl<'a> Walk<'_, 'a> {
         };
         let written = Written {
             diamond: found.diamond,
-            ..Written::default()
+            type_args: found.type_args.clone(),
         };
         // A function without parameters leaves no doubt on a value, and it is one of a guess all the same.
         let asked = |from: usize| {

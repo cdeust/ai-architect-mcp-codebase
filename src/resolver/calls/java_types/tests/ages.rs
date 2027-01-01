@@ -167,3 +167,21 @@ class Bag extends ArrayList<String> {
     ];
     check(&gradle, [young, old, young]);
 }
+
+/// Review of #677: `ExecutorService` is an `AutoCloseable` since Java 19, and each way to it in a diamond of interfaces kept
+/// that fact, twice as many at each layer.
+#[test]
+fn a_younger_supertype_is_one_fact_whatever_the_ways_to_it() {
+    let layers = |count: usize| {
+        let each = (1..=count).map(|it| {
+            let below = it - 1;
+            format!("interface B{it} extends D{below} {{}} interface C{it} extends D{below} {{}} interface D{it} extends B{it}, C{it} {{}}\n")
+        });
+        let all: String = each.collect();
+        format!("package p; class A {{ static void on(Object o) {{}}\n static void on(AutoCloseable o) {{}}\n void t(D{count} it) {{ on(it); }} }}\ninterface D0 extends java.util.concurrent.ExecutorService {{}}\n{all}")
+    };
+    for count in [0, 1, 40] {
+        let expected = [(Some(17), "A.on:1?"), (Some(21), "A.on:2")];
+        check_first(&layers(count), &expected);
+    }
+}

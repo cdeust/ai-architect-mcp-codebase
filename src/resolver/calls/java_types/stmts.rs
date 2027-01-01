@@ -360,13 +360,16 @@ impl<'a> Walk<'_, 'a> {
         });
         let mark = self.env.len();
         for arm in &it.arms {
+            let start = self.env.len();
             self.arm(arm, &on.ty, want);
             if arm.arrow {
                 self.env.truncate(mark);
             } else {
-                // JLS §6.3: a variable is in scope in the next groups, a local class is not.
-                let group = self.env.split_off(mark);
-                let stays = |it: &Slot| !matches!(it, Slot::Local(_));
+                // JLS §6.3, §6.3.4: a variable that the group declares is in scope in the next ones. A local class is not, and
+                // neither is a variable of a pattern.
+                let declared = self.declared_by(&arm.body);
+                let group = self.env.split_off(start);
+                let stays = |it: &Slot| matches!(it, Slot::Var(name, _) if declared.contains(name));
                 self.env.extend(group.into_iter().filter(stays));
             }
         }
@@ -378,6 +381,17 @@ impl<'a> Walk<'_, 'a> {
             _ => Mixed::No,
         });
         Value { mixed, ..value }
+    }
+
+    /// The variables that these statements declare themselves.
+    fn declared_by(&self, body: &[StmtId]) -> Vec<&'a str> {
+        let mut found = Vec::new();
+        for it in body {
+            if let Stmt::Local(_, list) = self.unit.stmt(*it) {
+                found.extend(list.iter().map(|it| &*it.name));
+            }
+        }
+        found
     }
 
     fn arm(&mut self, arm: &'a Arm, on: &Ty, want: Option<&Ty>) {

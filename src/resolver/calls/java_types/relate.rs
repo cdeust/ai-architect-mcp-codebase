@@ -42,6 +42,9 @@ pub(super) struct Relation<'w, 'a> {
     pub(super) is_strict: bool,
     /// Two arguments may have one capture: `x` in `Optional.of(o.getClass()).map(x -> m(x, x))` was captured before.
     pub(super) is_shared: bool,
+    /// A raw type went to a parameterized one (JLS §5.1.9): the method that takes it gives the erasure of its result
+    /// (JLS §15.12.2.6).
+    pub(super) is_unchecked: bool,
     depth: u8,
 }
 
@@ -53,6 +56,7 @@ impl<'w, 'a> Relation<'w, 'a> {
             is_poly: false,
             is_strict: false,
             is_shared: false,
+            is_unchecked: false,
             depth: 0,
         }
     }
@@ -217,6 +221,9 @@ impl<'w, 'a> Relation<'w, 'a> {
                 }
                 // Unchecked conversion (JLS §5.1.9).
                 if raw || with.is_empty() {
+                    // To `List<?>` nothing is left unchecked.
+                    let is_any = |it: &Ty| matches!(it, Ty::Extends(it) if **it == world.object);
+                    self.is_unchecked |= wanted.iter().any(|it| *it != Ty::Any && !is_any(it));
                     return sure(!self.is_strict);
                 }
                 let with: Vec<Ty> = with.iter().map(|it| it.with_args(id, args)).collect();
