@@ -137,7 +137,7 @@ proved.
 Two reviews of the pull request, and generated programs, then corrected the
 program. Most of the faults were a call that could be certain and wrong, in code
 that these sets rarely hold. The corrected program was run again on each set, on
-the 268 before the last two corrections, which change no count on the others:
+the 268 before the last four corrections, which change no count on the others:
 
 | Run again with the corrected program | Calls found | Edges that are right | `exact` answers that are wrong |
 |---|---:|---:|---:|
@@ -152,10 +152,11 @@ twelve repositories have the figures of the first table, which had 4,104 right
 
 The generated programs look for what the repositories do not hold. Each is a
 small program made of overloads, raw types, wildcards, lambdas and references,
-and `javac` 21 says what each call means. The last twelve batches, 33,883
-programs, held 2,064,723 answers that the program called certain: 4 were wrong,
-about 2 in a million. Each is corrected, and is a test. A rate on such programs
-says nothing of real code, which is simpler. The generator is not in this
+and `javac` 21 says what each call means. The last twenty-two batches,
+62,061 programs, held 3,785,631 answers that the program called certain: 6 were
+wrong, about 2 in a million. Each is corrected, and is a test. The batches ran
+while the program was corrected, so a new one can find another. A rate on such
+programs says nothing of real code, which is simpler. The generator is not in this
 repository.
 
 The calls that a compiler inserts without a text (364 of them, mostly an
