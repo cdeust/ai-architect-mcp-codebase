@@ -32,6 +32,7 @@ mod modules;
 mod names;
 mod overriding;
 mod parallel;
+mod raw;
 mod refs;
 mod relate;
 mod select;

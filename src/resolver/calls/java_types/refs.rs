@@ -294,10 +294,8 @@ impl<'a> Walk<'_, 'a> {
         }
         let function = function?;
         let given = |it: &Ty| Arg::Value(Value::of(it.clone()).doubted(function.sure));
-        let values = |from: usize| -> Vec<Arg> {
-            let params = function.params.iter().skip(from);
-            params.map(given).collect()
-        };
+        let values =
+            |from: usize| -> Vec<Arg> { function.params.iter().skip(from).map(given).collect() };
         let is_static = |it: &Choice| {
             let method = self.world.method(all.list[it.index].id);
             is_new || method.mods.has(Mods::STATIC)
@@ -316,10 +314,8 @@ impl<'a> Walk<'_, 'a> {
             return whole.map_or(only, |it| Some((it, 0)));
         }
         let whole = whole.filter(is_static);
-        let mut rest = None;
-        if !function.params.is_empty() {
-            rest = asked(1).filter(|it| !is_static(it));
-        }
+        let rest = function.params.first().and_then(|_| asked(1));
+        let rest = rest.filter(|it| !is_static(it));
         match (whole, rest) {
             (Some(it), None) => Some((it, 0)),
             (None, Some(it)) => Some((it, 1)),

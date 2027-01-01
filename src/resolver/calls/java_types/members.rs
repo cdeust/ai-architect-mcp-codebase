@@ -154,38 +154,6 @@ impl World<'_> {
         slot.get().map_or(&[], Vec::as_slice)
     }
 
-    /// The arguments through which the members of a type are seen: those written, or for a raw type the erasure of its
-    /// parameters (JLS §4.8).
-    fn seen_through(&self, class: ClassId, args: &Arc<[Ty]>) -> Arc<[Ty]> {
-        let params = self.decl(class).params.len();
-        if params == 0 {
-            return args.clone();
-        }
-        let bounds = self.class_bounds(class).iter();
-        let bound = |it: &Vec<Ty>| it.first().unwrap_or(&self.object).clone();
-        if args.is_empty() {
-            return bounds.map(|it| self.erased(&bound(it))).collect();
-        }
-        if !args.contains(&Ty::Any) {
-            return args.clone();
-        }
-        // The capture of `?` has the bound that the class declares (JLS §5.1.10); one that names a parameter names a `?`.
-        let own = vec![Ty::Any; params];
-        let captured = |it: &Vec<Ty>| Ty::Extends(Arc::new(bound(it).with_args(class, &own)));
-        let pairs = args.iter().zip(bounds);
-        pairs
-            .map(|(arg, it)| match arg {
-                Ty::Any => captured(it),
-                _ => arg.clone(),
-            })
-            .collect()
-    }
-
-    /// Whether the members of `Ty::Class(class, args)` lose every type argument (JLS §4.8).
-    pub(super) fn is_raw(&self, class: ClassId, args: &[Ty]) -> bool {
-        args.is_empty() && !self.decl(class).params.is_empty()
-    }
-
     /// The field of the class that the asking place can reach (JLS §8.3), its own first, then those it inherits.
     pub(super) fn field(
         &self,
@@ -382,14 +350,7 @@ impl World<'_> {
                 it.may_be_hidden =
                     is_hidden || access == Fit::Maybe || ancestry.is_cut && self.is_interface(*id);
                 it.may_be_hidden |= found.list.iter().any(|other| self.is_split(other, &it));
-                let mut before = found.list.iter_mut();
-                match before.find(|other| self.overrides(other, &it)) {
-                    Some(other) if self.is_later(other, &it) || self.is_compared(other, &it) => {
-                        found.list.push(it);
-                    }
-                    Some(other) => other.may_be_hidden |= self.may_prefer(other, &it),
-                    None => found.list.push(it),
-                }
+                self.keep(&mut found.list, it);
             }
             is_hidden |= self.may_hide(*id, asked.name);
         }
@@ -397,14 +358,15 @@ impl World<'_> {
         found
     }
 
-    /// The method as a member of a raw type (JLS §4.8).
-    fn without_arguments(&self, it: Candidate) -> Candidate {
-        Candidate {
-            params: it.params.iter().map(|it| self.erased(it)).collect(),
-            captured: Vec::new(),
-            result: self.erased(&it.result),
-            bounds: Vec::new(),
-            ..it
+    /// Adds `it` to those found in nearer classes, unless one of them stands for it.
+    fn keep(&self, list: &mut Vec<Candidate>, it: Candidate) {
+        let mut before = list.iter_mut();
+        match before.find(|other| self.overrides(other, &it)) {
+            Some(other) if self.is_later(other, &it) || self.is_compared(other, &it) => {
+                list.push(it);
+            }
+            Some(other) => other.may_be_hidden |= self.may_prefer(other, &it),
+            None => list.push(it),
         }
     }
 
