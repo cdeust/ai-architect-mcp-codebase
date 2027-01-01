@@ -179,3 +179,36 @@ class A {
         ],
     );
 }
+
+/// `javac` 21, with arguments whose types no source shows: lines 7, 10 and 14 take the variable number of arguments, since
+/// a bound, one type for two arguments, or a bound between two forbids the first method; line 17 takes the first.
+#[test]
+fn what_suits_one_overload_suits_the_other_only_within_its_bounds() {
+    check(
+        "package p;
+import java.util.function.Function;
+class L extends lib.E {}
+class B {
+  static <T extends Number> void f(lib.M<T> m, Function<T, Long> f) {}
+  static <T> void f(lib.M<T> m, Function<T, Long> f, String... c) {}
+  static void a(lib.M<L> m) { f(m, L::getId); }
+  static <T> void g(lib.M<T> a, lib.M<T> b) {}
+  static <A, C> void g(lib.M<A> a, lib.M<C> b, String... c) {}
+  static void b() { g(lib.R.m, lib.R.s); }
+  static <T, U extends T> void j(lib.M<T> a, lib.M<U> b) {}
+  static <T, U> void j(lib.M<T> a, lib.M<U> b, String... c) {}
+  static void c() {
+    j(lib.R.m, lib.R.s); }
+  static <T> void i(T a, T b) {}
+  static <A, C> void i(A a, C b, String... c) {}
+  static void d() { i(lib.R.m, lib.R.s); }
+}",
+        &[
+            "7 f -> B.f:5?",
+            "7 getId -> -?",
+            "10 g -> B.g:8?",
+            "14 j -> B.j:11?",
+            "17 i -> B.i:15",
+        ],
+    );
+}
