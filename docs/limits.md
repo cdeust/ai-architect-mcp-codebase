@@ -198,9 +198,9 @@ call site:
   `close()` of a `try`.
 - A file that no Java parser reads in full holds its name: Kotlin, Groovy or
   Scala, a grammar, a server page, a template of sources, the full name of a
-  class in an XML file, a source with a syntax error. An `.xml` or `.xsd` file
-  that is too large to read, or that cannot be read, may name any class: it makes
-  every method of Java a `lower-bound`. A script of Gradle counts
+  class in an XML file, a source with a syntax error. One of these that is
+  too large to read, or that cannot be read, may name anything: it makes every
+  method of Java a `lower-bound`. A script of Gradle counts
   for the classes of `buildSrc`, which alone it sees. A source that a tool wrote
   and that is in the repository is read as it stands there.
 
@@ -213,7 +213,9 @@ reason `java_generated_member`. A `lombok.config` that may rename
 accessors makes a call likely at most, where such an accessor could hide the
 method found; a configuration file above the analyzed directory is not seen. A method
 of an anonymous class has no node. A class keeps 256 supertypes with a source
-and 256 without: past that, a call on it is likely at most. A
+and 256 without: past that, a call on it is likely at most. So is one that needs
+a type of more than 256 parts, one in a file whose types take more steps than
+its size allows, and one from a module that depends on more than 1,024 others. A
 dependency that a build file computes is not followed: of two copies of a class,
 the nearest one is then a likely target.
 

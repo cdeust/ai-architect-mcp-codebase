@@ -134,8 +134,8 @@ errors of one repository go together, so the upper bound of the rate at 95 % is
 with the one that these repositories show (0.02). A rate below 0.1 % is not
 proved.
 
-The review of the pull request then changed the program: fifteen faults, most
-of them a call that could be certain and wrong, in code that these sets rarely
+The review of the pull request then corrected the program. Most of the faults
+were a call that could be certain and wrong, in code that these sets rarely
 hold. So the figures of the tables are those of `e6d6a2f`. The program with the
 corrections (`041e673`), run on the three sets that were at hand, gives the
 same counts on the twelve repositories and on the last twenty-five. On the

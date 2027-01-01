@@ -64,9 +64,10 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
    it has ended again. Without it, each gap of the graph counts for a Java answer as it did before this change, so that a
    graph of an earlier release that is opened as it is gains no `exact` answer; and in a graph of this form each method
    of Java has a doubt.
-   A graph can come from somebody else. A row of `JavaUnit` is read as a stream, up to 16 MiB and 256 times its size in
+   A graph can come from somebody else. A row of `JavaUnit` is read as a stream, up to 32 MiB and 256 times its size in
    the graph, and each index that it holds is checked before the resolver follows it. A row that fails is a file that was
-   not read. The index writes no row that it could not read back.
+   not read. The index writes no row that it could not read back, and lengthens the one of a source that repeats itself,
+   which compresses further than that.
 10. **What a tool can call and the graph cannot read is a doubt, by rule and not by library.** Code that a processor
     writes reads the properties of the types that it is given, asks `hasX()`, and compares, hashes and prints their
     values. Kotlin and Groovy write `it.name` for `getName()` and `it[0]` for `get(0)`. An XML file names a class in full.
@@ -76,7 +77,14 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
     file means the copy of its own module, else that of a module that its `pom.xml`, `build.gradle` or
     `build.gradle.kts` asks for, directly or through others. When the build shows no copy, the class is one that no source
     shows. A build file that computes its dependencies decides nothing, and the nearest path does, as a likely target.
-    The files are read as text; no build is run.
+    A dependency of Maven is a module by its group and its name. Where the version, the classifier, the type or the scope
+    may mean another artifact, the copy is a likely target. The files are read as text; no build is run.
+12. **What was not read is a doubt, before it is a rule.** Two rounds of review found calls that were certain and wrong in
+    forms that the twelve repositories do not hold. Where a rule of the JLS is long and its case rare, the engine does not
+    write the rule: it says that the choice is likely. So it is for a type of which two copies exist, a type argument that
+    only a target fixes, a static import without source, several values of different types that go to one type parameter,
+    the capture of a wildcard under a bound that names its own variable, a member of an inner class of a generic class,
+    and two interfaces without a link that declare one method.
 
 ## Consequences
 
@@ -127,6 +135,10 @@ counts of 0.17.0 are in [the evaluation](../evaluation.md#calls-of-java-compared
 - **A hierarchy has a bound.** Each class holds its supertypes, so that a chain of 8,000 classes took 2,146 MB and a
   chain on as many unread interfaces 3,410 MB. A class keeps 256 of each kind (the most is 34 in the twelve
   repositories), and these take 599 and 650 MB. What is left out leaves a doubt.
+- **A type and a file have a bound.** `var b = Map.of(a, a)` doubles a type, so that thirty such lines never ended. A type
+  of more than 256 parts is unknown (the most is 13 in the twelve repositories), and the walk of a file ends after a
+  number of steps that grows with the file. A module sees at most 1,024 others.
+  Past each of these the answer is a doubt.
 
 ## What it does not do
 
