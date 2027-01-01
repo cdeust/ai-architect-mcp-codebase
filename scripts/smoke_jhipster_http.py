@@ -35,7 +35,7 @@ SOURCE_SHA = {
 EXPECTED = {
     ("GET", "/api/labels"): (
         CLIENT + "::LabelService::query::call@47:11#1770-1853",
-        HANDLER + "::LabelResource::getAllLabels#61",
+        HANDLER + "::LabelResource::getAllLabels#62",
         47, 172, [1770, 1853], [7293, 7449],
     ),
     ("POST", "/api/labels"): (
