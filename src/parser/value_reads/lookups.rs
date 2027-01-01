@@ -45,21 +45,30 @@ impl Walk<'_> {
         let spelled = self.text(callee);
         let name = spelled.rsplit(|c: char| c != '_' && !c.is_alphanumeric());
         let name = name.take(1).next();
-        let mut finders = self.grammar.finders.iter();
         let is_named = |finder: &str| {
             let is_alias = |name: &str| self.renames.holds(name, finder);
             name == Some(finder) || name.is_some_and(is_alias)
         };
-        let Some((_, names)) = finders.find(|(finder, _)| is_named(finder)) else {
+        // An alias counts in the whole file, so one word can stand for two finders: what either takes is read.
+        let finders = self.grammar.finders.iter();
+        let taken: Vec<&Names> = finders
+            .filter(|(finder, _)| is_named(finder))
+            .map(|(_, names)| names)
+            .collect();
+        if taken.is_empty() {
             return;
-        };
+        }
         let Some(list) = arguments(call) else {
             return;
         };
         let mut cursor = list.walk();
         let given = list.named_children(&mut cursor).filter(|c| !c.is_extra());
         for (index, argument) in given.enumerate() {
-            if matches!(names, Names::Every) || matches!(names, Names::At(at) if *at == index) {
+            let is_taken = |names: &&Names| match names {
+                Names::Every => true,
+                Names::At(at) => *at == index,
+            };
+            if taken.iter().any(is_taken) {
                 // The argument, then its string, then the parts of that.
                 self.strings_below(argument, 2);
             }

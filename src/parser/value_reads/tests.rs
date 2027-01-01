@@ -245,6 +245,29 @@ fn a_finder_is_known_by_its_alias_wherever_the_import_stands() {
     }
 }
 
+/// Which import a call sees is not followed, so what each finder of that name takes is read.
+#[test]
+fn one_word_for_two_finders_reads_what_either_takes() {
+    let run = "def run(): attrgetter('found')(K())()\n";
+    let other = "def other():\n  from builtins import getattr as attrgetter\n";
+    let import = "from operator import attrgetter\n";
+    for source in [
+        [import, run, other],
+        [import, other, run],
+        [other, import, run],
+    ] {
+        let source = source.concat();
+        assert_eq!(reads(Language::Python, &source), ".found found", "{source}");
+    }
+    let first = "def first(o):\n  from builtins import getattr as look\n  look(o, 'second')()\n";
+    let whole = "def whole(o):\n  from operator import attrgetter as look\n  look('first')(o)()\n";
+    for source in [[first, whole], [whole, first]] {
+        let source = source.concat();
+        let expected = ".first .second first second";
+        assert_eq!(reads(Language::Python, &source), expected, "{source}");
+    }
+}
+
 /// The arguments of the type stand between `::` and the name, and are no name themselves.
 #[test]
 fn java_reads_a_method_reference_with_type_arguments() {

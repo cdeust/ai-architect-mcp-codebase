@@ -248,6 +248,12 @@ const BEHIND_ANOTHER_NAME: &[Case] = &[
                  def ask_again(o):\n    find(o, 'probe_too')()\n\ndef probe_too(): pass\n\n\
                  from builtins import getattr as find, max as other\nask(K())\n",
     },
+    Case {
+        file: "b.py",
+        source: "from operator import attrgetter\nclass K:\n    def probe_path(self): pass\n    def idle(self): pass\n\n\
+                 def run(): attrgetter('probe_path')(K())()\n\ndef probe_near(): pass\nTABLE = [probe_near]\n\n\
+                 def unrelated():\n    from builtins import getattr as attrgetter\n\nrun()\n",
+    },
     // `One a(1)` and `return {1};` call a constructor that they do not name (ISO/IEC 14882:2017, 11.6).
     Case {
         file: "b.cpp",
