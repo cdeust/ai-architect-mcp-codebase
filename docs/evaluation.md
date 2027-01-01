@@ -96,8 +96,7 @@ in this repository.
 
 Twenty-five other public applications were measured with the same
 program. The resolver was not tuned on them, but they served to choose between its
-versions, so they are not a final test either. Another set of repositories is
-kept for one single measure of what is released.
+versions, so they are not a final test either.
 
 | | 0.17.0 | ADR-0067 |
 |---|---:|---:|
@@ -107,6 +106,34 @@ kept for one single measure of what is released.
 
 Of the 42, 30 miss a caller that only generated code holds, 4 miss a call that
 the source writes, and 8 name a caller that does not call.
+
+The final test is two other sets of public repositories, on which no version of
+the program had run. Each was measured once, with the program built from `e6d6a2f`; no source
+of the program changed after that. The order and the conditions were written
+before the measure. 0.17.0 was measured after it, for the column of comparison.
+The intervals at 95 % resample the repositories.
+
+| 268 repositories, 591,211 calls | 0.17.0 | ADR-0067 |
+|---|---:|---:|
+| Calls found | 41.22 % (243,684) | 99.17 % (586,279; 98.3 to 99.7) |
+| Edges that are right | 70.69 % (245,324 of 347,047) | 99.80 % (589,459 of 590,660; 99.7 to 99.9) |
+| Methods whose every caller is found | 45.66 % (113,174 of 247,865) | 98.92 % (245,182 of 247,865; 98.0 to 99.6) |
+| `exact` answers that are wrong | 39,223 of 70,994 (55.25 %) | 69 of 93,867 (0.07 %) |
+
+| 25 repositories, 85,429 calls | 0.17.0 | ADR-0067 |
+|---|---:|---:|
+| Calls found | 47.35 % (40,454) | 98.78 % (84,386; 96.2 to 99.9) |
+| Edges that are right | 70.45 % (40,640 of 57,687) | 99.96 % (84,805 of 84,838; 99.9 to 100.0) |
+| Methods whose every caller is found | 55.34 % (19,213 of 34,721) | 97.52 % (33,859 of 34,721; 93.1 to 99.8) |
+| `exact` answers that are wrong | 3,150 of 5,950 | 0 of 7,474 |
+
+Of the 69 wrong `exact` answers, 54 miss a caller that only generated code
+holds, 11 miss a call that the source writes, and 4 name a caller that does not
+call. They are in 15 of the 263 repositories that got an `exact` answer. The
+errors of one repository go together, so the upper bound of the rate at 95 % is
+0.29 % with the correlation that was fixed before the measure (0.19), and 0.13 %
+with the one that these repositories show (0.02). A rate below 0.1 % is not
+proved.
 
 The calls that a compiler inserts without a text (364 of them, mostly an
 implicit `super()`) are not in the figures of the twelve and have no edge. Among these, the lowest

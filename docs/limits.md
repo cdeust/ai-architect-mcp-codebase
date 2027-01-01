@@ -169,9 +169,10 @@ A call of Java is bound by the rules of the Java Language Specification: the
 types of the receiver and of the arguments choose the method among its
 overloads
 ([ADR-0067](adr/ADR-0067-a-java-call-is-bound-by-the-rules-of-its-compiler.md)).
-It is no compiler, and it errs: on 25 public repositories that it was not tuned
-on, it found 99.63 % of the calls that `javac` writes, 99.58 % of its edges
-were right, and 42 of 11,577 `exact` answers (0.36 %) were wrong
+It is no compiler, and it errs: on 268 public repositories measured once, it
+found 99.17 % of the calls that `javac` writes, 99.80 % of its edges were
+right, and 69 of 93,867 `exact` answers (0.07 %) were wrong, in 15 of the
+repositories. Of the 69, 54 missed a caller that only generated code holds
 ([the measure](evaluation.md#calls-of-java-compared-with-a-compiler)).
 The server knows the signatures of the public Java SE API. It reads no other
 library and compiles nothing. Of a `pom.xml` or a `build.gradle` it reads which

@@ -80,9 +80,15 @@ reads the calls in the bytecode, and compares file, name and line. It is not in 
 On twenty-five other public applications, with the same program: 99.63 % of
 the calls found (113,624 of 114,043), 99.58 % of the edges right (113,798 of 114,283), and 42 of 11,577 `exact` answers
 wrong (0.36 %). 0.17.0 had 32.49 %, 63.27 % and 5,243 of 8,497. The work was not tuned on them, but they served to
-choose between versions; the last measure is taken once, on repositories kept apart. Of the 42, 30 miss a caller that
+choose between versions. Of the 42, 30 miss a caller that
 only generated code holds, 4 miss a written call, and 8 name a caller that does not call. So `exact` is a rate that was
 measured, not a proof.
+
+The final test was run once on 268 other public repositories, on which no version had run, with the program built
+from `e6d6a2f`: 99.17 % of the calls found (586,279 of 591,211), 99.80 % of the edges right (589,459 of 590,660), and 69 of
+93,867 `exact` answers wrong (0.07 %, in 15 repositories; at most 0.29 % at 95 %). 54 of the 69 miss a caller that only
+generated code holds. On 25 more, also run once: 98.78 % (84,386 of 85,429), 99.96 % and 0 of 7,474. The tables and the
+counts of 0.17.0 are in [the evaluation](../evaluation.md#calls-of-java-compared-with-a-compiler).
 
 - **Each rule of doubt has a price, and a case that was run.** Of the methods that the judge asks about, these would
   answer `exact`, and rightly, without that rule alone: 316 for the code that a processor writes, 224 for an annotation on
