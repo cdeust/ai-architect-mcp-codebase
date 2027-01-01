@@ -195,3 +195,22 @@ fn the_deepest_source_that_the_parser_accepts_is_whole() {
         assert!(nested(open, middle, close).is_whole(), "{open}");
     }
 }
+
+/// Review of #677: each row kept to its own bound, and nothing held what all of them take.
+#[test]
+fn the_rows_of_a_graph_have_a_bound_together() {
+    const MB: usize = 1 << 20;
+    let read = |rows: &[(usize, usize)], count: usize| {
+        let all = rows.iter().cycle().take(rows.len() * count);
+        within_all(all.map(|it| (it.0, it.1 as u64)))
+    };
+    // Rows as those of real sources: 13 times their size at most.
+    assert_eq!(read(&[(10_000, 130_000), (500, 4_000)], 50_000), 100_000);
+    // A few that a generator wrote, among them.
+    assert_eq!(read(&[(128 * 1024, 32 * MB)], 16), 16);
+    // 128 KB that expand to 32 MB, four hundred times: 12.5 GB.
+    let most = read(&[(128 * 1024, 32 * MB)], 400);
+    assert_eq!(most, (512 + 32 * 400 / 8) / 32);
+    let row = pack("p/A.java", &unit("class A { }")).expect("a row");
+    assert!(length(&row) > 100 && length(&repeated(b' ', 8 << 20)) == 0);
+}

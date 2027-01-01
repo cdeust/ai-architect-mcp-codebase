@@ -20,6 +20,14 @@ const MAX_ROW: u64 = 32 * MAX_PARSE_BYTES;
 /// source: a policy value, 19 times the 13 that is the most over the same sources (1 January 2027).
 const MAX_RATIO: u64 = 256;
 
+/// What all the rows of a graph may expand to together: this, and so many times their own size. Without it, a hundred
+/// rows of 128 KB that each keep to their own bound took 3 GB. The ratio of one row is for a source that repeats itself,
+/// and a repository is not made of these alone.
+/// source: policy values. The largest row that a source can have, sixteen times; and more than twice the 13 that is the most
+/// for one row over the same sources as `MAX_RATIO` (1 January 2027).
+const ALL_ROWS: u64 = 16 * MAX_ROW;
+const MAX_RATIO_OF_ALL: u64 = 32;
+
 /// The head of a frame that a decoder skips.
 /// source: RFC 8878 §3.1.2
 const SKIPPED: u32 = 0x184D_2A50;
@@ -65,12 +73,35 @@ pub(crate) fn unpack(bytes: &[u8]) -> Option<Unit> {
 }
 
 fn expanded(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut text = Vec::new();
+    expand(bytes, &mut text).map(|_| text)
+}
+
+/// How many bytes it writes; none when that is more than a row may have.
+fn expand(bytes: &[u8], to: &mut impl Write) -> Option<u64> {
     let most = MAX_ROW.min(MAX_RATIO * bytes.len() as u64);
     let mut frames = zstd::stream::read::Decoder::with_buffer(bytes).ok()?;
     frames.window_log_max(MAX_WINDOW_LOG).ok()?;
-    let mut text = Vec::new();
-    frames.take(most + 1).read_to_end(&mut text).ok()?;
-    (text.len() as u64 <= most).then_some(text)
+    let length = std::io::copy(&mut frames.take(most + 1), to).ok()?;
+    (length <= most).then_some(length)
+}
+
+/// How many bytes a row expands to, without keeping them: zero for one that [`unpack`] refuses by its size.
+pub(crate) fn length(bytes: &[u8]) -> u64 {
+    expand(bytes, &mut std::io::sink()).unwrap_or(0)
+}
+
+/// The rows that are read, of all those of a graph in their order, each given by its size and by its [`length`]: they are
+/// in memory together, so they have a bound together. Past it a row is not read, and its file proves nothing.
+pub(crate) fn within_all(rows: impl Iterator<Item = (usize, u64)> + Clone) -> usize {
+    let size: u64 = rows.clone().map(|it| it.0 as u64).sum();
+    let most = ALL_ROWS + MAX_RATIO_OF_ALL * size;
+    let mut length = 0;
+    rows.take_while(|it| {
+        length += it.1;
+        length <= most
+    })
+    .count()
 }
 
 /// A text that never grows past `MAX_ROW`.

@@ -145,7 +145,9 @@ impl JavaTypes {
             store.replace_java_doubts(&BTreeMap::new())?;
             return Ok(Self::default());
         }
-        let files = in_parallel(rows.len(), |index| {
+        let lengths = in_parallel(rows.len(), |index| crate::java_unit::length(&rows[index].1))?;
+        let sizes = rows.iter().map(|it| it.1.len()).zip(lengths);
+        let files = in_parallel(crate::java_unit::within_all(sizes), |index| {
             let (path, bytes) = &rows[index];
             crate::java_unit::unpack(bytes).map(|unit| File {
                 path: path.clone(),

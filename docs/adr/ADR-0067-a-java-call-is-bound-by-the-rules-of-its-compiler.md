@@ -73,8 +73,8 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
    graph of an earlier release that is opened as it is gains no `exact` answer; and in a graph of this form each method
    of Java has a doubt.
    A graph can come from somebody else. A row of `JavaUnit` is read as a stream, up to 32 MiB and 256 times its size in
-   the graph, and each index that it holds is checked before the resolver follows it. A row that fails is a file that was
-   not read. The index writes no row that it could not read back, and lengthens the one of a source that repeats itself,
+   the graph, and each index that it holds is checked before the resolver follows it. All the rows together have a bound
+   too, 512 MiB and 32 times their size, since they are in memory at once. A row that fails is a file that was not read. The index writes no row that it could not read back, and lengthens the one of a source that repeats itself,
    which compresses further than that.
 10. **What a tool can call and the graph cannot read is a doubt, by rule and not by library.** Code that a processor
     writes reads the properties of the types that it is given, asks `hasX()`, and compares, hashes and prints their

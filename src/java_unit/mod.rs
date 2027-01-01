@@ -36,7 +36,7 @@ pub(crate) use lower::{lower, GraphIds};
 pub(crate) use mentions::{
     configured_by, is_kept, is_of_wide_characters, is_source, renames_accessors, unread, ANY, LOST,
 };
-pub(crate) use stored::{pack, unpack};
+pub(crate) use stored::{length, pack, unpack, within_all};
 
 pub(crate) type Name = Box<str>;
 /// An index in [`Unit::exprs`].
@@ -315,6 +315,8 @@ pub(crate) struct MethodRef {
     pub(crate) site: Option<u32>,
     pub(crate) on: RefTarget,
     pub(crate) name: Name,
+    /// `A::<String>m`
+    pub(crate) type_args: Vec<TypeRef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
