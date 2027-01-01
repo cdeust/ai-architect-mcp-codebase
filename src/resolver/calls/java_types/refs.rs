@@ -6,7 +6,7 @@ use super::functions::Function;
 use super::members::{Asked, Candidates};
 use super::relate::{sure, Fit, Phase, Relation};
 use super::select::{Arg, Written};
-use super::types::Ty;
+use super::types::{ClassId, Ty};
 use super::walk::{Mixed, Target, Value, Walk};
 use crate::decisions::java_binding::Binding;
 use crate::java_unit::{Expr, MethodRef, Mods, RefTarget, CONSTRUCTOR};
@@ -80,6 +80,8 @@ struct Selected {
     on: Value,
     /// `Type::name`: an instance method takes its receiver as the first argument.
     of_type: bool,
+    /// `C::new` of a generic class without its arguments: they are inferred, as those of `new C<>()` (JLS §15.13.1).
+    diamond: Option<ClassId>,
     all: Candidates,
 }
 
@@ -95,8 +97,13 @@ impl<'a> Walk<'_, 'a> {
         };
         let is_settled = self.is_settled(&on.ty);
         on = self.standalone(on).doubted(is_settled);
+        let is_new = it.name.as_ref() == CONSTRUCTOR;
+        let diamond = match &on.ty {
+            Ty::Class(id, args) if is_new && self.world.is_raw(*id, args) => Some(*id),
+            _ => None,
+        };
         // JLS §15.13.1: a raw type takes the arguments of the first parameter.
-        if let (true, Ty::Class(id, args), Some(first)) = (of_type, &on.ty, first) {
+        if let (true, Ty::Class(id, args), Some(first)) = (of_type && !is_new, &on.ty, first) {
             if args.is_empty() && !self.world.decl(*id).params.is_empty() {
                 if let Some(args) = self.world.as_super(first, *id) {
                     on.ty = Ty::Class(*id, args.into());
@@ -115,8 +122,16 @@ impl<'a> Walk<'_, 'a> {
             from: self.class,
             through,
         };
-        let all = self.world.methods(&on.ty, asked);
-        Selected { on, of_type, all }
+        let all = match diamond {
+            Some(id) => self.world.methods(&self.world.this_type(id), asked),
+            None => self.world.methods(&on.ty, asked),
+        };
+        Selected {
+            on,
+            of_type,
+            diamond,
+            all,
+        }
     }
 
     pub(super) fn ref_shape(&mut self, it: &'a MethodRef) -> RefShape {
@@ -233,7 +248,7 @@ impl<'a> Walk<'_, 'a> {
         let [one] = found.all.list.as_slice() else {
             return None;
         };
-        if one.varargs || !one.bounds.is_empty() || found.all.open {
+        if one.varargs || !one.bounds.is_empty() || found.all.open || found.diamond.is_some() {
             return None;
         }
         let is_static = self.world.method(one.id).mods.has(Mods::STATIC);
@@ -287,7 +302,10 @@ impl<'a> Walk<'_, 'a> {
             let method = self.world.method(all.list[it.index].id);
             is_new || method.mods.has(Mods::STATIC)
         };
-        let written = Written::default();
+        let written = Written {
+            diamond: found.diamond,
+            ..Written::default()
+        };
         // A function without parameters leaves no doubt on a value, and it is one of a guess all the same.
         let asked = |from: usize| {
             let found = self.choose(all, &values(from), &written)?;
