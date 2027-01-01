@@ -77,9 +77,9 @@ reads the calls in the bytecode, and compares file, name and line. It is not in 
 | `exact` answers that miss a caller, or name one too many | 1,406 | 0 |
 | `exact` answers that are right | 1,111 | 4,104 |
 
-On twenty-five other public applications, with a build of the same day from before the last edge of point 8: 99.63 % of
+On twenty-five other public applications, with the same program: 99.63 % of
 the calls found (113,624 of 114,043), 99.58 % of the edges right (113,798 of 114,283), and 42 of 11,577 `exact` answers
-wrong (0.36 %). 0.17.0 had 32.48 %, 63.27 % and 5,248 of 8,497. The work was not tuned on them, but they served to
+wrong (0.36 %). 0.17.0 had 32.49 %, 63.27 % and 5,243 of 8,497. The work was not tuned on them, but they served to
 choose between versions; the last measure is taken once, on repositories kept apart. Of the 42, 30 miss a caller that
 only generated code holds, 4 miss a written call, and 8 name a caller that does not call. So `exact` is a rate that was
 measured, not a proof.
