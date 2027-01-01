@@ -28,6 +28,20 @@ fn is_generated(it: &Method) -> bool {
     it.mods.has(Mods::GENERATED)
 }
 
+/// Review of #678: each component was looked for among all the accessors before it.
+#[test]
+fn a_record_of_many_components_has_an_accessor_for_each() {
+    let count = 40_000;
+    let components: Vec<String> = (0..count).map(|it| format!("int c{it}")).collect();
+    let text = format!(
+        "record R({}) {{ public int c7() {{ return 1; }} }}",
+        components.join(",")
+    );
+    let found = unit(&text);
+    // And the canonical constructor.
+    assert_eq!(found.types[0].methods.len(), count + 1);
+}
+
 #[test]
 fn a_record_and_an_enum_have_the_members_that_the_language_writes() {
     let unit = unit(
