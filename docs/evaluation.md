@@ -108,9 +108,8 @@ Of the 42, 30 miss a caller that only generated code holds, 4 miss a call that
 the source writes, and 8 name a caller that does not call.
 
 The final test is two other sets of public repositories, on which no version of
-the program had run. Each was measured once, with the program built from `e6d6a2f`; no source
-of the program changed after that. The order and the conditions were written
-before the measure. 0.17.0 was measured after it, for the column of comparison.
+the program had run. Each was measured once, with the program built from
+`e6d6a2f`. The order and the conditions were written before the measure. 0.17.0 was measured after it, for the column of comparison.
 The intervals at 95 % resample the repositories.
 
 | 268 repositories, 591,211 calls | 0.17.0 | ADR-0067 |
@@ -134,6 +133,15 @@ errors of one repository go together, so the upper bound of the rate at 95 % is
 0.29 % with the correlation that was fixed before the measure (0.19), and 0.13 %
 with the one that these repositories show (0.02). A rate below 0.1 % is not
 proved.
+
+The review of the pull request then changed the program: fifteen faults, most
+of them a call that could be certain and wrong, in code that these sets rarely
+hold. So the figures of the tables are those of `e6d6a2f`. The program with the
+corrections (`041e673`), run on the three sets that were at hand, gives the
+same counts on the twelve repositories and on the last twenty-five. On the
+other twenty-five it gives 113,630 calls found, 113,804 edges right and 40
+wrong `exact` answers of 11,577. The corrections were compared on the twelve,
+and none was chosen from the other two sets.
 
 The calls that a compiler inserts without a text (364 of them, mostly an
 implicit `super()`) are not in the figures of the twelve and have no edge. Among these, the lowest
