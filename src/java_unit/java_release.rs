@@ -263,7 +263,7 @@ pub(super) fn read_gradle(text: &str) -> JavaRelease {
     };
     let mut blocks: Vec<String> = Vec::new();
     let mut from = 0;
-    for (at, it) in text.match_indices(['{', '}', ';', '\n']) {
+    for (at, it) in text.match_indices(ends_a_statement) {
         let statement = &text[from..at];
         found.of_statement(statement, &blocks);
         from = at + 1;
@@ -275,6 +275,10 @@ pub(super) fn read_gradle(text: &str) -> JavaRelease {
     }
     found.of_statement(&text[from..], &blocks);
     found
+}
+
+fn ends_a_statement(it: char) -> bool {
+    "{};\n".contains(it)
 }
 
 /// The head of a block in the one form that [`WHOLE`] has.
