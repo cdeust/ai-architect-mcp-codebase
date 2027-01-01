@@ -190,9 +190,13 @@ impl Doubts<'_, '_> {
     fn of_values(&mut self, class: ClassId) {
         let decl = self.world.decl(class);
         for (name, count) in [("equals", 1), ("hashCode", 0), ("toString", 0)] {
-            let mut own = decl.methods.iter();
-            let own = own.find(|it| &*it.name == name && it.params.len() == count);
-            let doubt = match own {
+            // `equals(R)` is beside the `equals(Object)` of the record, and does not replace it (JLS §8.4.2).
+            let replaces = |params: &[Ty]| {
+                params.len() == count && params.iter().all(|it| *it == self.world.object)
+            };
+            let mut own = decl.methods.iter().zip(self.world.signatures(class));
+            let own = own.find(|(it, has)| &*it.name == name && replaces(&has.params));
+            let doubt = match own.map(|it| it.0) {
                 None if decl.kind == TypeKind::Record => Doubt::Inserted,
                 Some(it) if it.mods.has(Mods::GENERATED) => Doubt::Annotated,
                 _ => continue,

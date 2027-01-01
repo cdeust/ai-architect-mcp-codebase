@@ -319,6 +319,13 @@ class A {{
     assert_eq!(of("record R(A value) { }"), named(&[equals, hash, print]));
     let written = "record R(A value) { public String toString() { return null; } }";
     assert_eq!(of(written), named(&[equals, hash]));
+    // Review of #679: only `equals(Object)` takes the place of the one that the record has.
+    let with = |of_what: &str| {
+        format!("record R(A value) {{ public boolean equals({of_what} o) {{ return true; }} }}")
+    };
+    assert_eq!(of(&with("R")), named(&[equals, hash, print]));
+    assert_eq!(of(&with("String")), named(&[equals, hash, print]));
+    assert_eq!(of(&with("Object")), named(&[hash, print]));
     assert_eq!(of("record R(int value) { static A a; }"), []);
     assert_eq!(of("class R { A value; }"), []);
     let of_lombok = of("@lombok.ToString class R { A value; }");
