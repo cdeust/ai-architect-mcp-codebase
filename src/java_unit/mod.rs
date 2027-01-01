@@ -24,6 +24,7 @@ pub(crate) use build_file::{is_gradle, key as module_key, BuildFile};
 mod statements;
 mod stored;
 mod type_refs;
+mod whole;
 
 #[cfg(test)]
 mod tests;

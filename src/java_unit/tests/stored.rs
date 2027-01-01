@@ -1,0 +1,173 @@
+//! The rows of the graph: what was written comes back, and what no index writes is refused (review of #677).
+use super::*;
+
+#[test]
+fn a_unit_comes_back_from_its_bytes() {
+    let source = "package p;
+import java.util.*;
+class A<T extends Number & Comparable<T>> {
+  int[] a = {1, 2}, b[];
+  <X> List<? super X> m(Map<String, ? extends T>... all) throws Exception {
+    for (var it : all) { switch (it.size()) { case 1 -> m(); default -> { break; } } }
+    return new ArrayList<>() { public int size() { return super.size(); } };
+  }
+}";
+    let unit = unit(source);
+    let bytes = pack("p/A.java", &unit).expect("a unit is written");
+    assert_eq!(unpack(&bytes), Some(unit));
+    assert_eq!(unpack(b"another form"), None);
+}
+
+#[test]
+fn a_deep_chain_of_calls_is_read_and_written() {
+    // source: more links than a recursive format of serde_json accepts (its limit is 128 levels).
+    let chain = ".a()".repeat(400);
+    let unit = unit(&format!("class A {{ A a() {{ return this{chain}; }} }}"));
+    let calls = unit.exprs.iter().filter(|it| matches!(it, Expr::Call(_)));
+    assert_eq!(calls.count(), 400);
+    assert_eq!(
+        unpack(&pack("p/A.java", &unit).expect("a unit is written")),
+        Some(unit)
+    );
+}
+
+/// A frame of zstd that says `byte` so many times 128 KiB: four bytes for each (RFC 8878 §3.1.1.2, a block `RLE`).
+fn repeated(byte: u8, blocks: usize) -> Vec<u8> {
+    let window_of_128_kib = 7 << 3;
+    let mut frame = vec![0x28, 0xB5, 0x2F, 0xFD, 0, window_of_128_kib];
+    for at in 1..=blocks {
+        let header = u32::from(at == blocks) | 1 << 1 | (128 * 1024) << 3;
+        frame.extend(&header.to_le_bytes()[..3]);
+        frame.push(byte);
+    }
+    frame
+}
+
+/// 1 TiB, more than the memory of any machine that runs this.
+#[test]
+fn a_row_that_expands_past_the_limit_is_refused_before_it_is_expanded() {
+    let small = repeated(b' ', 1);
+    assert_eq!(
+        zstd::decode_all(&small[..]).map(|it| it.len()).ok(),
+        Some(128 * 1024)
+    );
+    let bomb = repeated(b' ', 8 << 20);
+    assert_eq!(unpack(&bomb), None);
+    // Within the size of a row, and far past its own.
+    assert_eq!(unpack(&small), None);
+    // A window that the decoder would have to allocate: 2^31 bytes.
+    let wide = [0x28, 0xB5, 0x2F, 0xFD, 0, (31 - 10) << 3, 1, 0, 0];
+    assert_eq!(unpack(&wide), None);
+}
+
+/// The index reads no source past `MAX_PARSE_BYTES`; this one has that size, with the densest statement measured.
+#[test]
+fn the_largest_source_has_a_row() {
+    let (head, tail) = ("class A { void m(int i) { ", "} }");
+    let count = (crate::parser::MAX_PARSE_BYTES as usize - head.len() - tail.len()) / 4;
+    let unit = unit(&(head.to_owned() + &"i++;".repeat(count) + tail));
+    assert_eq!(unit.stmts.len(), count + 1);
+    let bytes = pack("p/A.java", &unit).expect("a row");
+    assert!(unpack(&bytes) == Some(unit));
+}
+
+/// A type of more levels than the reader of JSON takes, and names that repeat into more than a row holds: the row says
+/// that the file may call every name.
+#[test]
+fn a_unit_without_a_row_is_written_as_a_file_that_may_call_every_name() {
+    let anything = Some(unread("p/A.java", None));
+    let typed = |ty: TypeRef| {
+        let mut unit = unit("class A { int a; }");
+        unit.types[0].fields[0].ty = ty;
+        unpack(&pack("p/A.java", &unit).expect("a row"))
+    };
+    let of = |levels: usize| typed(TypeRef::Prim(Prim::Int).array(levels));
+    assert!(of(100).is_some_and(|it| it.types.len() == 1));
+    assert_eq!(of(200), anything);
+    assert_eq!(typed(TypeRef::named(&"x".repeat(17 << 20))), anything);
+    assert_eq!(anything.map(|it| it.mentions), Some(vec![ANY.into()]));
+}
+
+/// What a walk of the resolver would follow out of the unit, in a circle, or again and again.
+#[test]
+fn a_row_whose_indices_make_no_tree_is_refused() {
+    let source = "class A { int a = 1 + 2; void m() { new A() { }; } static class B { } }";
+    let damaged = |change: fn(&mut Unit)| {
+        let mut unit = unit(source);
+        assert!(unit.is_whole());
+        change(&mut unit);
+        assert!(!unit.is_whole());
+        let text = serde_json::to_vec(&unit).expect("a text");
+        let bytes = zstd::encode_all(&text[..], 1).expect("a frame");
+        assert_eq!(unpack(&bytes), None);
+    };
+    fn sum(unit: &mut Unit) -> usize {
+        let is_sum = |it: &Expr| matches!(it, Expr::Binary(..));
+        unit.exprs.iter().position(is_sum).expect("a sum")
+    }
+    damaged(|it| it.types[1].parent = Some(1));
+    damaged(|it| it.types[0].parent = Some(1));
+    damaged(|it| it.types[1].parent = Some(9));
+    damaged(|it| it.types[1].within = Some(9));
+    damaged(|it| it.types[0].methods[0].mods = Mods::VARARGS);
+    damaged(|it| it.types[0].methods[0].body = Some(99));
+    damaged(|it| it.types[0].fields[0].init = Some(99));
+    damaged(|it| {
+        let at = sum(it);
+        it.exprs[at] = Expr::Not(at as u32);
+    });
+    damaged(|it| {
+        let at = sum(it);
+        if let Expr::Binary(op, a, _) = it.exprs[at] {
+            it.exprs[at] = Expr::Binary(op, a, a);
+        }
+    });
+    damaged(|it| {
+        for expr in &mut it.exprs {
+            if let Expr::New(new) = expr {
+                new.body = Some(0);
+            }
+        }
+    });
+    damaged(|it| {
+        // Each holds the one before: no source nests so deep.
+        let first = it.exprs.len() as u32;
+        it.exprs.push(Expr::Null);
+        it.exprs.extend((first..first + 2000).map(Expr::Not));
+        it.types[0].fields[0].init = Some(first + 2000);
+    });
+}
+
+/// The bound of the nesting is twice that of the parser: no source that it accepts comes near.
+#[test]
+fn the_deepest_source_that_the_parser_accepts_is_whole() {
+    let nested = |open: &str, middle: &str, close: &str| {
+        let text = |times: usize| {
+            format!(
+                "class A {{ void m() {{ {}{middle}{} }} }}",
+                open.repeat(times),
+                close.repeat(times)
+            )
+        };
+        let read = |it: &usize| parse_file_for_index(&text(*it), "p/A.java", Language::Java).ok();
+        let deepest = (1..crate::parser::MAX_TREE_DEPTH)
+            .rev()
+            .find_map(|it| read(&it));
+        deepest
+            .and_then(|it| it.java_unit)
+            .expect("one is accepted")
+    };
+    for (open, middle, close) in [
+        ("{", "", "}"),
+        ("if (x) ", ";", ""),
+        ("x: ", ";", ""),
+        ("Runnable r = () -> {", "", "};"),
+        ("new Object() { void m() { ", "", "} };"),
+        ("class B { void m() { ", "", "} }"),
+        ("int i = switch (1) { default -> { ", "", "} };"),
+        ("try { } finally { ", "", "}"),
+        ("for (;;) ", ";", ""),
+    ] {
+        assert!(nested(open, middle, close).is_whole(), "{open}");
+    }
+}

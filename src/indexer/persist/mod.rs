@@ -191,7 +191,7 @@ fn push_java_unit(
     rel_path: &str,
     unit: &crate::java_unit::Unit,
 ) -> Result<(), String> {
-    batch.push_java_unit(rel_path, crate::java_unit::pack(unit)?);
+    batch.push_java_unit(rel_path, crate::java_unit::pack(rel_path, unit)?);
     Ok(())
 }
 

@@ -1,5 +1,7 @@
 //! What the reader keeps of a source. What the resolver makes of it is tested in `resolver::calls::java_types`.
 use super::*;
+
+mod stored;
 use crate::parser::{parse_file_for_index, Language};
 
 #[track_caller]
@@ -24,33 +26,6 @@ fn members(unit: &Unit, name: &str, keep: impl Fn(&Method) -> bool) -> Vec<Strin
 
 fn is_generated(it: &Method) -> bool {
     it.mods.has(Mods::GENERATED)
-}
-
-#[test]
-fn a_unit_comes_back_from_its_bytes() {
-    let source = "package p;
-import java.util.*;
-class A<T extends Number & Comparable<T>> {
-  int[] a = {1, 2}, b[];
-  <X> List<? super X> m(Map<String, ? extends T>... all) throws Exception {
-    for (var it : all) { switch (it.size()) { case 1 -> m(); default -> { break; } } }
-    return new ArrayList<>() { public int size() { return super.size(); } };
-  }
-}";
-    let unit = unit(source);
-    let bytes = pack(&unit).expect("a unit is written");
-    assert_eq!(unpack(&bytes), Some(unit));
-    assert_eq!(unpack(b"another form"), None);
-}
-
-#[test]
-fn a_deep_chain_of_calls_is_read_and_written() {
-    // source: more links than a recursive format of serde_json accepts (its limit is 128 levels).
-    let chain = ".a()".repeat(400);
-    let unit = unit(&format!("class A {{ A a() {{ return this{chain}; }} }}"));
-    let calls = unit.exprs.iter().filter(|it| matches!(it, Expr::Call(_)));
-    assert_eq!(calls.count(), 400);
-    assert_eq!(unpack(&pack(&unit).expect("a unit is written")), Some(unit));
 }
 
 #[test]
