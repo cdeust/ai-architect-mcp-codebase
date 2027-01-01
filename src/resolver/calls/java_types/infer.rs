@@ -62,7 +62,7 @@ impl Relation<'_, '_> {
             fit = fit.min(
                 self.agree(&bound, it, |relation, ty, captured| match captured {
                     Ty::Super(lower) => relation.sub(ty, lower),
-                    _ => unlike(ty),
+                    _ => relation.unlike(ty),
                 }),
             );
         }
@@ -105,7 +105,7 @@ impl Relation<'_, '_> {
             fit = fit.min(self.agree(&bound, it, Self::sub));
         }
         for it in &of.captured {
-            fit = fit.min(self.agree(&bound, it, |_, ty, _| unlike(ty)));
+            fit = fit.min(self.agree(&bound, it, |it, ty, _| it.unlike(ty)));
         }
         fit
     }
@@ -123,12 +123,21 @@ impl Relation<'_, '_> {
             }
         };
         for it in of.equal.iter().chain(&of.lower).chain(&of.captured) {
-            fit = fit.min(self.agree(it, &bound, |_, ty, _| unlike(ty)));
+            fit = fit.min(self.agree(it, &bound, |it, ty, _| it.unlike(ty)));
         }
         for it in &of.upper {
             fit = fit.min(self.agree(&bound, it, Self::sub));
         }
         fit
+    }
+
+    /// Whether a type may stand for the capture of a wildcard, which is no type that a program can write.
+    fn unlike(&self, ty: &Ty) -> Fit {
+        match ty {
+            Ty::Null | Ty::Free | Ty::Infer(_) => Fit::Yes,
+            it if !it.is_known() || self.is_shared => Fit::Maybe,
+            _ => Fit::No,
+        }
     }
 
     fn noted(&self, ty: &Ty) -> Bound {
@@ -388,15 +397,6 @@ fn push(list: &mut Vec<Bound>, bound: &Bound) -> bool {
         list.push(bound.clone());
     }
     is_new
-}
-
-/// Whether a type may stand for the capture of a wildcard, which is no type that a program can write.
-fn unlike(ty: &Ty) -> Fit {
-    match ty {
-        Ty::Null | Ty::Free | Ty::Infer(_) => Fit::Yes,
-        it if !it.is_known() => Fit::Maybe,
-        _ => Fit::No,
-    }
 }
 
 impl World<'_> {

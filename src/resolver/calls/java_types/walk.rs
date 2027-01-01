@@ -2,6 +2,7 @@
 use super::functions::Function;
 use super::members::Asked;
 use super::names::{At, Locals};
+use super::relate::is_wildcard;
 use super::types::{ClassId, MethodId, Ty};
 use super::world::World;
 use super::{ages, fuel};
@@ -127,6 +128,8 @@ pub(super) struct Walk<'w, 'a> {
     pub(super) results: Vec<Results>,
     /// Above zero while an argument is read only for its type.
     pub(super) quiet: u32,
+    /// Inside a lambda that writes no type for a parameter which gets one with a wildcard.
+    pub(super) is_shared: bool,
     /// The type that an argument is read under is that of a method which is only likely.
     pub(super) is_guessed: bool,
     /// The types already read, by expression and by round: the body of a lambda has a round for each type of its
@@ -159,6 +162,7 @@ pub(super) fn walk_file(world: &World, file: u32) -> Found {
         method: None,
         results: Vec::new(),
         quiet: 0,
+        is_shared: false,
         is_guessed: false,
         memo: HashMap::new(),
         round: 0,
@@ -393,16 +397,17 @@ impl<'w, 'a> Walk<'w, 'a> {
     /// The body of a lambda under its function type: the values that it gives, none for a body without any.
     pub(super) fn lambda(&mut self, it: &'a Lambda, function: Option<&Function>) -> Option<Value> {
         let mark = self.env.len();
-        let round = self.round;
+        let (round, was_shared) = (self.round, self.is_shared);
         self.rounds += 1;
         self.round = self.rounds;
         for (i, (name, written)) in it.params.iter().enumerate() {
             let given = function.and_then(|it| it.params.get(i)).cloned();
             let (ty, sure) = match self.world.resolve(written, &self.at()) {
-                it if !it.is_known() => (
-                    given.unwrap_or(Ty::Unknown),
-                    function.is_none_or(|it| it.sure),
-                ),
+                it if !it.is_known() => {
+                    let given = given.unwrap_or(Ty::Unknown);
+                    self.is_shared |= given.any(&is_wildcard);
+                    (given, function.is_none_or(|it| it.sure))
+                }
                 written => (written, true),
             };
             let ty = if ty == Ty::Free { Ty::Unknown } else { ty };
@@ -430,7 +435,7 @@ impl<'w, 'a> Walk<'w, 'a> {
                 self.given(results)
             }
         };
-        self.round = round;
+        (self.round, self.is_shared) = (round, was_shared);
         self.env.truncate(mark);
         value
     }

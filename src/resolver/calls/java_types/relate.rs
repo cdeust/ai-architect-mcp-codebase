@@ -40,6 +40,8 @@ pub(super) struct Relation<'w, 'a> {
     pub(super) is_poly: bool,
     /// The question is on subtypes alone: a raw type is none of a parameterized one (JLS §4.10.2), and converts to it.
     pub(super) is_strict: bool,
+    /// Two arguments may have one capture: `x` in `Optional.of(o.getClass()).map(x -> m(x, x))` was captured before.
+    pub(super) is_shared: bool,
     depth: u8,
 }
 
@@ -50,6 +52,7 @@ impl<'w, 'a> Relation<'w, 'a> {
             vars: Vec::new(),
             is_poly: false,
             is_strict: false,
+            is_shared: false,
             depth: 0,
         }
     }
