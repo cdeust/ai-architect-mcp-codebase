@@ -2,7 +2,7 @@
 
 <p>
   <img src="https://img.shields.io/badge/Rust-1.95.0_pinned-dea584.svg" alt="Rust 1.95.0, pinned by rust-toolchain.toml">
-  <img src="https://img.shields.io/badge/Tests-2900+_passing-brightgreen" alt="2900+ tests">
+  <img src="https://img.shields.io/badge/Tests-3000+_passing-brightgreen" alt="3000+ tests">
   <img src="https://img.shields.io/badge/Coverage-95%25-brightgreen" alt="95% line coverage">
 </p>
 
@@ -18,7 +18,7 @@
 
 ```bash
 cargo build --release
-cargo test --workspace                                # full suite (2900+ tests)
+cargo test --workspace                                # full suite (3000+ tests)
 cargo test --test graph_accuracy                      # structural accuracy gate
 cargo clippy --all-targets -- -D warnings             # zero warnings, enforced in CI
 python3 scripts/check_doc_claims.py                   # the numbers of the documents against their sources

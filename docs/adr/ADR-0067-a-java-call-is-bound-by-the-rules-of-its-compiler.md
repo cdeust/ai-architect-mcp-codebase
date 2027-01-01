@@ -66,10 +66,10 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
 
 ## Consequences
 
-Measured on 1 January 2027 at `945fe5d`, on the twelve repositories that the work was tuned on. They say what was
-reached there and promise nothing for another repository. The judge
-compiles each repository, reads the calls in the bytecode, and compares file, name and line. It is not in this
-repository.
+Measured on 1 January 2027 at `945fe5d`, a commit of the branch of this change whose calls are those of its last one,
+on the twelve repositories that the work was tuned on. They say what was reached there and promise nothing for another
+repository. The judge compiles each repository, reads the calls in the bytecode, and compares file, name and line. It
+is not in this repository.
 
 | | `c68b015` | This change |
 |---|---:|---:|
@@ -93,8 +93,9 @@ caller that does not call. So `exact` is a rate that was measured, not a proof.
 - **An honest answer costs some `exact` ones.** A method with an annotation of a framework is `lower-bound`, also when
   nothing calls it.
 - **Time and size.** The processor time of a whole analysis by the release binary, as the mean of three runs that
-  alternate with those of `ad5148a`, the commit before: 2 % more, 12 % less and 4 % more on the three largest repositories
-  (114,578, 114,558 and 46,185 lines). The graph is 16 to 22 % larger, and the memory at its peak 7 to 11 %.
+  alternate with those of the version before (`ad5148a`, a commit of #676): 2 % more, 11 % less and 2 % more on the three
+  largest repositories (114,578, 114,558 and 46,185 lines). The graph is 16 to 21 % larger, and the memory at its peak
+  7 to 12 %.
 - **The other languages do not change.** The nodes, the edges, the call sites and the answers of `get_impact` for some
   sixty symbols each are the same, line by line, as those of `ad5148a`, on six repositories in Swift, TypeScript, Python,
   Rust, C and Go.
