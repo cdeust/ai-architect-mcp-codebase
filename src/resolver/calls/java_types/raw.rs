@@ -1,7 +1,7 @@
 //! The members of a type without its type arguments, and through which arguments those of a type are seen (JLS §4.8).
 use super::members::Candidate;
 use super::select::Opened;
-use super::types::{ClassId, Ty};
+use super::types::{ClassId, MethodId, Ty};
 use super::walk::Walk;
 use super::world::World;
 use std::sync::Arc;
@@ -85,6 +85,19 @@ impl World<'_> {
 }
 
 impl Walk<'_, '_> {
+    /// JLS §4.3.2: the type of `value.getClass()` is `Class<? extends |T|>`, for the type `T` of the value.
+    pub(super) fn class_of_value(&self, id: MethodId, on: &Ty) -> Option<Ty> {
+        let is_of_object = self.world.api_name(id.class) == "java.lang.Object";
+        if !is_of_object || &*self.world.method(id).name != "getClass" || !on.is_known() {
+            return None;
+        }
+        let Ty::Class(class, _) = self.world.named("java.lang.Class") else {
+            return None;
+        };
+        let erased = Arc::new(self.world.erased(on));
+        Some(Ty::Class(class, [Ty::Extends(erased)].into()))
+    }
+
     /// The result of a method that took a raw type for a parameterized one (JLS §15.12.2.6). `javac` infers it from the
     /// arguments alone, and then erases it: `T two(List<T> x, T t)` gives a `String` for `two(raw, "")`.
     pub(super) fn unchecked(&self, open: &Opened, one: &Candidate) -> Ty {

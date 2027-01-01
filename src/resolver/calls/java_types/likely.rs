@@ -84,8 +84,15 @@ impl Walk<'_, '_> {
         let rival = self.closed_params(&all.list[rival]);
         let by_argument = args.iter().enumerate().all(|(i, arg)| {
             let param = open.param(i, phase);
-            self.arg_fits(&mut open.relation, arg, (&param, phase)) == Fit::Yes
-                || passes(&mut open.relation, &rival.param(i, at), &param) == Fit::Yes
+            let before = open.relation.vars.clone();
+            if self.arg_fits(&mut open.relation, arg, (&param, phase)) == Fit::Yes {
+                return true;
+            }
+            // A bound that is there is not compared again: what refuted the argument would say nothing of the other type.
+            open.relation.vars = before;
+            let fit = passes(&mut open.relation, &rival.param(i, at), &param);
+            self.arg_fits(&mut open.relation, arg, (&param, phase));
+            fit == Fit::Yes
         });
         if by_argument && open.relation.is_settled() {
             return true;

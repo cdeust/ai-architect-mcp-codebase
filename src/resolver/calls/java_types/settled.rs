@@ -30,8 +30,38 @@ impl Relation<'_, '_> {
 
     /// What the variables that `ty` names leave to ask of it as an argument.
     pub(super) fn leaves(&self, ty: &Ty) -> (Mixed, bool) {
-        let joined = self.is_joined(ty).then_some(Mixed::Joined);
-        (joined.unwrap_or(Mixed::No), self.leaves_tied(ty))
+        let mixed = if !self.is_joined(ty) {
+            Mixed::No
+        } else if self.is_joined_with_an_open_one(ty) {
+            Mixed::Yes
+        } else {
+            Mixed::Joined
+        };
+        (mixed, self.leaves_tied(ty))
+    }
+
+    /// `two(new G<>(""), new G<>())` where nothing takes the value: the second one is a `G<Object>`, and the least upper
+    /// bound of the two is not the first.
+    fn is_joined_with_an_open_one(&self, ty: &Ty) -> bool {
+        let is_partly_open = |it: &Ty| !is_open(it) && it.any(&is_open);
+        ty.any(&|it| match it {
+            Ty::Infer(var) => self.vars.get(*var as usize).is_some_and(|it| {
+                let mut lower = it.lower.iter();
+                lower.any(|it| is_partly_open(&it.ty))
+            }),
+            _ => false,
+        })
+    }
+
+    /// Whether `ty` is a variable of which nothing but types below it is known.
+    pub(super) fn is_only_above(&self, ty: &Ty) -> bool {
+        let Ty::Infer(var) = ty else {
+            return false;
+        };
+        self.vars.get(*var as usize).is_some_and(|it| {
+            let says_nothing = it.upper.iter().all(|it| is_open(&it.ty));
+            it.equal.is_empty() && says_nothing && it.captured.is_empty()
+        })
     }
 
     /// Whether `ty` names a variable without a solution that is not free to be what a target asks: it declares a bound, or

@@ -16,7 +16,6 @@ pub(super) struct Receiver {
     pub(super) sure: bool,
     /// The type of what stands before the dot, or that of the class around the call.
     pub(super) on: Ty,
-    /// Nothing stands before the name.
     /// A type stands before the name, not a value.
     pub(super) is_type: bool,
     /// The type without source where the method is, if it is in none that a source shows.
@@ -270,19 +269,6 @@ impl<'w, 'a> Walk<'w, 'a> {
         }
     }
 
-    /// JLS §4.3.2: the type of `value.getClass()` is `Class<? extends |T|>`, for the type `T` of the value.
-    fn class_of_value(&self, id: MethodId, on: &Ty) -> Option<Ty> {
-        let is_of_object = self.world.api_name(id.class) == "java.lang.Object";
-        if !is_of_object || &*self.world.method(id).name != "getClass" || !on.is_known() {
-            return None;
-        }
-        let Ty::Class(class, _) = self.world.named("java.lang.Class") else {
-            return None;
-        };
-        let erased = std::sync::Arc::new(self.world.erased(on));
-        Some(Ty::Class(class, [Ty::Extends(erased)].into()))
-    }
-
     /// Whether no method of the project can be meant, whichever one is: all are of the Java API or of a library.
     pub(super) fn is_away(&self, all: &Candidates, unread: Option<&Ty>) -> bool {
         all.list
@@ -401,7 +387,13 @@ impl<'w, 'a> Walk<'w, 'a> {
         arg: ExprId,
         (param, is_known): (&Ty, bool),
     ) -> (Fit, bool) {
-        let want = open.relation.applied(param);
+        // What other arguments put below a type parameter is no target: a compiler reads this one by itself, and the
+        // parameter is above them all (JLS §18.5.2.1).
+        let want = if open.relation.is_only_above(param) {
+            Ty::Free
+        } else {
+            open.relation.applied(param)
+        };
         let before = std::mem::replace(&mut self.is_guessed, !is_known);
         let value = self.eval(arg, Some(&want));
         self.is_guessed = before;

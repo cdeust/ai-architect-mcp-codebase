@@ -307,7 +307,9 @@ impl<'a> Walk<'_, 'a> {
             }
         }
         let function = function?;
-        let given = |it: &Ty| Arg::Value(Value::of(it.clone()).doubted(function.sure));
+        // What nothing fixes is what the bounds of its type parameter say (JLS §18.4), which is not read here.
+        let is_sure = |it: &Ty| function.sure && !it.any(&|it| *it == Ty::Free);
+        let given = |it: &Ty| Arg::Value(Value::of(it.clone()).doubted(is_sure(it)));
         let values =
             |from: usize| -> Vec<Arg> { function.params.iter().skip(from).map(given).collect() };
         let is_static = |it: &Choice| {

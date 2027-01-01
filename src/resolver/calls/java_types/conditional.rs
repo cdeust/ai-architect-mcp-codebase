@@ -58,7 +58,7 @@ impl<'a> Walk<'_, 'a> {
         values.retain(|it| it.0.ty != Ty::Null);
         let has_null = values.len() < count;
         let (mut ty, is_known) = match values.as_slice() {
-            [] => return None,
+            [] => return has_null.then(|| Value::of(Ty::Null)),
             [one] => (one.0.ty.clone(), true),
             _ => self.unified(&values),
         };

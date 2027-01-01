@@ -7,6 +7,9 @@ use super::{Arm, Expr, ExprId, Gives, Stmt, StmtId, Unit};
 struct Jump<'u> {
     is_continue: bool,
     label: Option<&'u str>,
+    /// A `finally` that does not complete comes in its place. It goes nowhere, and is still a reachable `break` of the loop
+    /// that it names: no pattern variable of the condition is in scope after that loop (JLS §6.3.2.3).
+    is_stopped: bool,
 }
 
 /// The jumps out of a statement, each once in the order of the text. Every statement is read once: one that asked again what
@@ -15,12 +18,12 @@ struct Jump<'u> {
 struct Jumps<'u>(Vec<Jump<'u>>);
 
 impl<'u> Jumps<'u> {
-    /// Takes those since `start` that come to this statement, and says whether there was one.
-    fn take(&mut self, start: usize, comes: impl Fn(&Jump<'u>) -> bool) -> bool {
+    /// Takes those since `start` that name this statement, and says whether one comes to it.
+    fn take(&mut self, start: usize, names: impl Fn(&Jump<'u>) -> bool) -> bool {
         let since = self.0.split_off(start);
-        let count = since.len();
-        self.0.extend(since.into_iter().filter(|it| !comes(it)));
-        self.0.len() < start + count
+        let (taken, left): (Vec<_>, Vec<_>) = since.into_iter().partition(names);
+        self.0.extend(left);
+        taken.iter().any(|it| !it.is_stopped)
     }
 }
 
@@ -38,7 +41,11 @@ impl Unit {
             it @ (Stmt::Break(label) | Stmt::Continue(label)) => {
                 let label = label.as_deref();
                 let is_continue = matches!(it, Stmt::Continue(_));
-                jumps.0.push(Jump { is_continue, label });
+                jumps.0.push(Jump {
+                    is_continue,
+                    label,
+                    is_stopped: false,
+                });
                 false
             }
             Stmt::Block(list) | Stmt::Parts(_, list) => self.end(list, jumps),
@@ -83,7 +90,8 @@ impl Unit {
                 let is_passed = self.ends(block, None, jumps);
                 if !is_passed {
                     // What it throws or returns comes in place of each jump out of the blocks before it.
-                    jumps.0.drain(start..inside);
+                    let before = jumps.0[start..inside].iter_mut();
+                    before.for_each(|it| it.is_stopped = true);
                 }
                 ends && is_passed
             }

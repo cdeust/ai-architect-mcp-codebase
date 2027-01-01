@@ -36,6 +36,11 @@ class Loops {
   void body(Object o) { while (!(o instanceof String s)) { do { continue; } while (more); } pick(s); }
   void whole(Object o) { while (!(o instanceof String s)) { do { break; } while (more); } pick(s); }
   void left(Object o) { while (!(o instanceof String s)) { break; } pick(s); }
+  void hidden(Object o) { while (!(o instanceof String s)) { try { break; } finally { for (;;) { more = true; } } } pick(s); }
+  void inward(Object o) { while (!(o instanceof String s)) { try { while (true) { break; } } finally { more = true; } } pick(s); }
+  void onward(Object o) { a: while (!(o instanceof String s)) { do { try { break a; } finally { continue; } } while (true); } pick(s); }
+  void returns(Object o) { while (!(o instanceof String s)) { try { return; } finally { continue; } } pick(s); }
+  void halted(Object o) { if (!(o instanceof String s)) a: { try { break a; } finally { for (;;) { more = true; } } } pick(s); }
 
   void shapes() {
     go(() -> { do { continue; } while (true); });
