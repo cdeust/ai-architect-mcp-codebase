@@ -27,6 +27,8 @@ pub(super) fn hint(ty: &Ty, into: &mut Vec<Ty>) {
 pub(super) struct Candidate {
     pub(super) id: MethodId,
     pub(super) params: Vec<Ty>,
+    /// For each of them, whether nothing but `null` or an open type is known to fit it.
+    pub(super) captured: Vec<bool>,
     pub(super) result: Ty,
     pub(super) bounds: Vec<Vec<Ty>>,
     pub(super) varargs: bool,
@@ -34,6 +36,13 @@ pub(super) struct Candidate {
     pub(super) may_be_hidden: bool,
     /// The release of Java that it came with, when the one that compiles the call may be older; else zero.
     pub(super) late: Release,
+}
+
+impl Candidate {
+    pub(super) fn is_captured(&self, arg: usize) -> bool {
+        let last = self.captured.len().saturating_sub(1);
+        self.captured.get(arg.min(last)).is_some_and(|it| *it)
+    }
 }
 
 #[derive(Debug, Default)]
@@ -382,6 +391,7 @@ impl World<'_> {
     fn without_arguments(&self, it: Candidate) -> Candidate {
         Candidate {
             params: it.params.iter().map(|it| self.erased(it)).collect(),
+            captured: Vec::new(),
             result: self.erased(&it.result),
             bounds: Vec::new(),
             ..it
@@ -405,6 +415,7 @@ impl World<'_> {
             };
             it.with_args(id, &its).with_args(class, seen)
         };
+        let captures = |it: &Ty| it.with_args(id, &its).names_a_capture(class, seen);
         let bounds = signature.bounds.iter();
         let at = MethodId {
             class: id,
@@ -413,6 +424,7 @@ impl World<'_> {
         Some(Candidate {
             id: at,
             params: signature.params.iter().map(through).collect(),
+            captured: signature.params.iter().map(captures).collect(),
             result: through(&signature.result),
             bounds: bounds.map(|it| it.iter().map(through).collect()).collect(),
             varargs: self.decl(id).methods[index].mods.has(Mods::VARARGS),

@@ -2,6 +2,7 @@
 use super::fuel;
 use super::relate::{Fit, Relation};
 use super::types::{ClassId, Ty, VarId};
+use super::walk::Mixed;
 use super::world::World;
 use std::sync::Arc;
 
@@ -284,7 +285,7 @@ impl Relation<'_, '_> {
 
     /// Whether `ty` names a variable that stands for the least upper bound of several types: each of these has to fit the
     /// parameter that takes the value (JLS §18.5.2.1).
-    pub(super) fn is_joined(&self, ty: &Ty) -> bool {
+    fn is_joined(&self, ty: &Ty) -> bool {
         let is_open = |it: &Ty| matches!(it, Ty::Null | Ty::Free);
         ty.any(&|it| match it {
             Ty::Infer(var) => self.vars.get(*var as usize).is_some_and(|it| {
@@ -293,6 +294,43 @@ impl Relation<'_, '_> {
             }),
             _ => false,
         })
+    }
+
+    /// What the variables that `ty` names leave to ask of it as an argument.
+    pub(super) fn leaves(&self, ty: &Ty) -> (Mixed, bool) {
+        let mixed = if self.is_joined(ty) {
+            Mixed::Joined
+        } else {
+            Mixed::No
+        };
+        (mixed, self.leaves_tied(ty))
+    }
+
+    /// Whether `ty` names a variable without a solution that is not free to be what a target asks: it declares a bound, or
+    /// `ty` names it twice (JLS §18.5.2.1).
+    fn leaves_tied(&self, ty: &Ty) -> bool {
+        (0..self.vars.len() as u32).any(|var| {
+            let count = std::cell::Cell::new(0_u32);
+            ty.any(&|it| {
+                count.set(count.get() + u32::from(*it == Ty::Infer(var)));
+                count.get() > 1
+            });
+            let is_tied = count.get() > 1 || count.get() == 1 && self.has_bound(var);
+            is_tied && self.solution(var).is_none()
+        })
+    }
+
+    fn has_bound(&self, var: u32) -> bool {
+        let mut declared = self.vars[var as usize].declared.iter();
+        declared.any(|it| *it != self.world.object)
+    }
+
+    /// Whether `to` asks nothing of the type arguments of a value.
+    pub(super) fn is_any_of_its_class(&self, to: &Ty) -> bool {
+        match to {
+            Ty::Infer(var) => !self.has_bound(*var),
+            _ => to.parts().is_empty(),
+        }
     }
 
     /// Whether `ty` is within each of the bounds that the variable declares, when it stands for it.

@@ -188,6 +188,7 @@ impl<'a> Walk<'_, 'a> {
             sure,
             poly: false,
             mixed: Mixed::No,
+            tied: false,
         }
     }
 
@@ -313,6 +314,7 @@ impl<'a> Walk<'_, 'a> {
             sure: on.sure,
             poly: false,
             mixed: Mixed::No,
+            tied: false,
         }
     }
 

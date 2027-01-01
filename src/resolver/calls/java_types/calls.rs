@@ -6,7 +6,7 @@ use super::members::{Asked, Candidates};
 use super::relate::{Fit, Phase};
 use super::select::{Opened, Written};
 use super::types::{MethodId, Ty};
-use super::walk::{Mixed, Slot, Target, Value, Walk};
+use super::walk::{Slot, Target, Value, Walk};
 use crate::decisions::java_binding::Binding;
 use crate::java_unit::{Call, Expr, ExprId, Mods, CONSTRUCTOR};
 
@@ -244,14 +244,10 @@ impl<'w, 'a> Walk<'w, 'a> {
         let compiles = fit != Fit::No && (!on.is_type || is_static);
         let applies = choice.applies && compiles;
         let facts = Choice { applies, ..choice }.of(one, on.sure);
-        let sure = facts.is_certain();
-        let facts = Binding {
-            elsewhere: away,
-            ..facts
-        };
-        self.bind(site, self.target(one.id), facts);
+        let (sure, elsewhere) = (facts.is_certain(), away);
+        self.bind(site, self.target(one.id), Binding { elsewhere, ..facts });
         let poly = open.result.has_infer();
-        let mixed = open.relation.is_joined(&open.result);
+        let (mixed, tied) = open.relation.leaves(&open.result);
         let ty = if passed.want.is_some() {
             open.relation.applied(&open.result)
         } else {
@@ -262,7 +258,8 @@ impl<'w, 'a> Walk<'w, 'a> {
             ty: self.localized(self.world.opened(ty)),
             sure: sure && (all_sure || !poly),
             poly,
-            mixed: if mixed { Mixed::Joined } else { Mixed::No },
+            mixed,
+            tied,
         }
     }
 

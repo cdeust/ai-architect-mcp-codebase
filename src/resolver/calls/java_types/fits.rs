@@ -18,7 +18,7 @@ impl Walk<'_, '_> {
                 relation.is_poly = value.poly;
                 let fit = relation.converts(&value.ty, to, phase);
                 relation.is_poly = false;
-                self.said(value, to, fit)
+                self.said(value, to, fit).min(untied(relation, value, to))
             }
             Arg::Lambda {
                 written,
@@ -36,7 +36,8 @@ impl Walk<'_, '_> {
                     relation.is_poly = true;
                     let fit = relation.converts(&value.ty, &function.result, Phase::Loose);
                     relation.is_poly = false;
-                    shape.min(self.said(value, &function.result, fit))
+                    let fit = self.said(value, &function.result, fit);
+                    shape.min(fit.min(untied(relation, value, &function.result)))
                 }
                 Err(fit) => fit,
             },
@@ -76,6 +77,16 @@ impl Walk<'_, '_> {
             Ty::Prim(_) | Ty::Array(_) => Fit::No,
             _ => Fit::Maybe,
         })
+    }
+}
+
+/// What `value` may be for `to`, when it is a generic call whose open type parameters are not free: to what `to` makes of
+/// them, the bounds and the other places of each are not compared here.
+fn untied(relation: &Relation, value: &Value, to: &Ty) -> Fit {
+    if value.tied && !relation.is_any_of_its_class(to) {
+        Fit::Maybe
+    } else {
+        Fit::Yes
     }
 }
 

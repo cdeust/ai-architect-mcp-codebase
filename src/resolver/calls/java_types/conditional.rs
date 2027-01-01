@@ -88,6 +88,7 @@ impl<'a> Walk<'_, 'a> {
             sure: is_known && values.iter().all(|it| it.0.sure),
             poly: values.iter().any(|it| it.0.poly),
             mixed,
+            tied: values.iter().any(|it| it.0.tied),
             ty,
         })
     }

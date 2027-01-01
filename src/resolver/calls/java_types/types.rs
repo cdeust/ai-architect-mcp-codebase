@@ -169,6 +169,23 @@ impl Ty {
         self.map(&|it| is_outer(it).then_some(Ty::Unknown))
     }
 
+    /// Whether the type of a parameter names, within another type, a variable of `class` whose argument is a wildcard. What
+    /// stands there is the capture of the wildcard, like no other type (JLS §5.1.10), and [`Ty::with_args`] writes its bound.
+    /// The bound says the same below `? super` alone, when it is an upper one.
+    pub(super) fn names_a_capture(&self, class: ClassId, args: &[Ty]) -> bool {
+        let is_below = matches!(self, Ty::Super(_));
+        self.parts().iter().any(|it| match it {
+            Ty::Var(var) if var.class == class && var.method.is_none() => {
+                match args.get(var.index as usize) {
+                    Some(Ty::Extends(_) | Ty::Any) => !is_below,
+                    Some(Ty::Super(_)) => true,
+                    _ => false,
+                }
+            }
+            it => it.names_a_capture(class, args),
+        })
+    }
+
     /// The members of a class seen through the arguments of `Ty::Class(class, args)`. The members of a raw type lose
     /// their variables (JLS §4.8): the caller gives the erased arguments.
     pub(super) fn with_args(&self, class: ClassId, args: &[Ty]) -> Ty {

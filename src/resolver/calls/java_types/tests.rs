@@ -162,6 +162,7 @@ fn a_case_of_the_review_is_bound_as_the_compiler_binds_it() {
         "shadows",
         "static_fields",
         "switches",
+        "tied",
         "type_arguments",
         "unlinked"
     ];

@@ -20,6 +20,8 @@ pub(super) struct Value {
     pub(super) poly: bool,
     /// It is one of several values, as an argument each has to fit the parameter by its own type (JLS §15.25, §15.28.1).
     pub(super) mixed: Mixed,
+    /// A type parameter that its type leaves open is not free for that: it has a bound, or stands in two places.
+    pub(super) tied: bool,
 }
 
 /// How the types of several values differ.
@@ -41,6 +43,7 @@ impl Value {
             sure: true,
             poly: false,
             mixed: Mixed::No,
+            tied: false,
         }
     }
 

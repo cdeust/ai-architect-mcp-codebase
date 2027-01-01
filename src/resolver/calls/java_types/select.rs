@@ -21,6 +21,13 @@ pub(super) enum Arg<'a> {
     Ref(super::refs::RefShape),
 }
 
+impl Arg<'_> {
+    /// Whether it suits a type that no other value is known to have. A lambda has none of its own.
+    fn is_null(&self) -> bool {
+        !matches!(self, Arg::Value(it) if it.ty != Ty::Null)
+    }
+}
+
 /// What a call writes beside its arguments.
 #[derive(Default)]
 pub(super) struct Written {
@@ -247,6 +254,9 @@ impl<'w, 'a> Walk<'w, 'a> {
                 _ => self.arg_fits(&mut open.relation, arg, (&param, phase)),
             };
             worst = worst.min(fit);
+            if !trusts && it.is_captured(i) && !arg.is_null() {
+                worst = worst.min(Fit::Maybe);
+            }
             if worst == Fit::No {
                 break;
             }

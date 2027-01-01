@@ -115,10 +115,7 @@ impl<'a> Walk<'_, 'a> {
             if !new.diamond {
                 return Value::of(ty.clone());
             }
-            return Value {
-                poly: true,
-                ..Value::of(self.diamond_type(*id, want))
-            };
+            return self.diamond_value(*id, want);
         }
         let type_args = new.type_args.iter();
         let type_args = type_args.map(|it| self.world.resolve(it, &self.at()));
@@ -142,6 +139,14 @@ impl<'a> Walk<'_, 'a> {
     }
 
     /// `new C<>()` without a constructor: its arguments are those of its target.
+    fn diamond_value(&self, id: ClassId, want: Option<&Ty>) -> Value {
+        Value {
+            poly: true,
+            tied: !self.world.class_bounds(id).iter().all(Vec::is_empty),
+            ..Value::of(self.diamond_type(id, want))
+        }
+    }
+
     fn diamond_type(&self, id: ClassId, want: Option<&Ty>) -> Ty {
         let arity = self.arity(id);
         match want {
