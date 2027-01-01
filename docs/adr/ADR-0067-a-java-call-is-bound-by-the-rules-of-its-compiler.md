@@ -107,7 +107,7 @@ reads the calls in the bytecode, and compares file, name and line. It is not in 
 | Calls found | 45.79 % | 99.89 % (30,094 of 30,128) |
 | Edges that are right | 68.26 % | 99.94 % (30,105 of 30,124) |
 | `exact` answers that miss a caller, or name one too many | 1,406 | 0 |
-| `exact` answers that are right | 1,111 | 4,104 |
+| `exact` answers that are right | 1,111 | 4,093 |
 
 On twenty-five other public applications, with the same program: 99.63 % of
 the calls found (113,624 of 114,043), 99.58 % of the edges right (113,798 of 114,283), and 42 of 11,577 `exact` answers
@@ -119,8 +119,9 @@ measured, not a proof.
 The final test was run once on 268 other public repositories, on which no version had run, with the program built
 from `e6d6a2f`: 99.17 % of the calls found (586,279 of 591,211), 99.80 % of the edges right (589,459 of 590,660), and 69 of
 93,867 `exact` answers wrong (0.07 %, in 15 repositories; at most 0.29 % at 95 %). 54 of the 69 miss a caller that only
-generated code holds. On 25 more, also run once: 98.78 % (84,386 of 85,429), 99.96 % and 0 of 7,474. The review of the
-pull request then changed the program, which gives the same counts on those 25 and on the twelve. The tables and the
+generated code holds. On 25 more, also run once: 98.78 % (84,386 of 85,429), 99.96 % and 0 of 7,474. Two reviews of the
+pull request and generated programs then corrected the program. Run again, it finds 99.18 % on the 268, with 68 wrong `exact`
+answers of 91,031, and gives the same counts of calls and of right edges on those 25 and on the twelve. The tables and the
 counts of 0.17.0 are in [the evaluation](../evaluation.md#calls-of-java-compared-with-a-compiler).
 
 - **Each rule of doubt has a price, and a case that was run.** Of the methods that the judge asks about, these would

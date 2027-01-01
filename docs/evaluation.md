@@ -92,7 +92,7 @@ in this repository.
 | Calls found | 45.79 % | 99.89 % (30,094 of 30,128) |
 | Edges that are right | 68.26 % | 99.94 % (30,105 of 30,124) |
 | `exact` answers that are wrong | 1,406 | 0 |
-| `exact` answers that are right | 1,111 | 4,104 |
+| `exact` answers that are right | 1,111 | 4,093 |
 
 Twenty-five other public applications were measured with the same
 program. The resolver was not tuned on them, but they served to choose between its
@@ -134,14 +134,29 @@ errors of one repository go together, so the upper bound of the rate at 95 % is
 with the one that these repositories show (0.02). A rate below 0.1 % is not
 proved.
 
-The review of the pull request then corrected the program. Most of the faults
-were a call that could be certain and wrong, in code that these sets rarely
-hold. So the figures of the tables are those of `e6d6a2f`. The program with the
-corrections (`041e673`), run on the three sets that were at hand, gives the
-same counts on the twelve repositories and on the last twenty-five. On the
-other twenty-five it gives 113,630 calls found, 113,804 edges right and 40
-wrong `exact` answers of 11,577. The corrections were compared on the twelve,
-and none was chosen from the other two sets.
+Two reviews of the pull request, and generated programs, then corrected the
+program. Most of the faults were a call that could be certain and wrong, in code
+that these sets rarely hold. The corrected program was run again on each set, on
+the 268 before the last two corrections, which change no count on the others:
+
+| Run again with the corrected program | Calls found | Edges that are right | `exact` answers that are wrong |
+|---|---:|---:|---:|
+| the 268 repositories | 586,368 of 591,211 (99.18 %) | 589,548 of 590,663 (99.81 %) | 68 of 91,031 (0.07 %) |
+| the last 25 repositories | 84,386 of 85,429 (98.78 %) | 84,805 of 84,839 (99.96 %) | 0 of 7,471 |
+| the other 25 repositories | 113,630 of 114,043 (99.64 %) | 113,804 of 114,283 (99.58 %) | 37 of 11,324 (0.33 %) |
+
+These are second runs, so they are not a final test: they show that the
+corrections lost nothing there. No correction was chosen from these sets. The
+twelve repositories have the figures of the first table, which had 4,104 right
+`exact` answers before the corrections.
+
+The generated programs look for what the repositories do not hold. Each is a
+small program made of overloads, raw types, wildcards, lambdas and references,
+and `javac` 21 says what each call means. The last twelve batches, 33,883
+programs, held 2,064,723 answers that the program called certain: 4 were wrong,
+about 2 in a million. Each is corrected, and is a test. A rate on such programs
+says nothing of real code, which is simpler. The generator is not in this
+repository.
 
 The calls that a compiler inserts without a text (364 of them, mostly an
 implicit `super()`) are not in the figures of the twelve and have no edge. Among these, the lowest

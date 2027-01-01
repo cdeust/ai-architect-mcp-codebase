@@ -217,9 +217,10 @@ call site:
   for the classes of `buildSrc`, which alone it sees. A source that a tool wrote
   and that is in the repository is read as it stands there.
 
-An `exact` answer can still miss a caller. Of the 42 wrong ones, 30 lack a
-caller that exists only in code that the build generates, 4 lack a call that the
-source writes, and 8 name a caller that does not call.
+An `exact` answer can still miss a caller. Of the 42 wrong ones on twenty-five
+other repositories, 30 lack a caller that exists only in code that the build
+generates, 4 lack a call that the source writes, and 8 name a caller that does
+not call.
 
 A member that Lombok writes has no source, so a call of it stays open, with the
 reason `java_generated_member`. A `lombok.config` that may rename
