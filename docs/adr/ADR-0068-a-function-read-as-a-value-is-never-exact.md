@@ -123,8 +123,8 @@ more, by an import of a `.tsx` file that this change reads right.
   seconds, after the deadline of the parser. The walk now carries the place of a node and never asks the tree for a
   parent or a sibling, which the tree finds by a walk of its own. 20,000 copies of each of 36 constructs take under a
   second in a debug build, and a test holds it. A comment is a child of what it stands in, so what a call is given is
-  looked for in one pass: 100,000 comments after `export default` took more than five minutes when each child was asked
-  for by its number.
+  looked for in one pass. When each child was asked for by its number, the release binary indexed a file of 100,000
+  comments after `export default` in 20.6 s and one of 200,000 in 79.0 s; it takes 1.4 s and 1.8 s now.
 - **Cost**, of the first version. Three indexes each, alternated, on a shared machine: 8.1 to 10.5 s for ripgrep (7.9 to
   10.0 s before), 21.1 to 27.8 s for commons-lang (20.0 to 27.3 s), so no difference shows. The graph of zod grows by 0.2 %, that of ripgrep
   by 0.1 %. A question costs more, for it searches the names of every file: over 300 symbols asked in turn, the median
