@@ -36,7 +36,7 @@ What the graph cannot hold is in [limits.md](limits.md), and every tool in
 2. **Read each file as code**. tree-sitter, a parser, turns the text of a file into a tree: here a function, there a call. The server reads your code. It does not run it.
    - Too slow: A file that takes more than 5 seconds is given up.
    - Without tree-sitter: COBOL has a reader of its own.
-   - In depth: Rust, Python, TypeScript (and JavaScript), Java, Kotlin, Swift, Objective-C, C, C++, Go, COBOL
+   - In depth: Rust, Python, TypeScript (and JavaScript), Java, Kotlin, Swift, Objective-C, C, C++, Go, COBOL, C\#
    - Main declarations only: Ruby
 3. **Draw the map**. Each file, function, type and call becomes a point. A line says that a file holds a function, or that a function makes a call.
    - Where: In the folder you choose, on your disk.

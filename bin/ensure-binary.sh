@@ -28,7 +28,7 @@ EXPECTED_SIGNER_WORKFLOW="${EXPECTED_REPO}/.github/workflows/release.yml"
 # This is a release pin, not a floating minimum. The distribution identity gate
 # requires it to match Cargo.toml and every public manifest before merge.
 EXPECTED_VERSION="0.17.0"
-EXPECTED_PLUGIN_MANIFEST_SHA256="4bbe5a06f579ea2022cf9dfbb7aae2e5315123698cf29db8588a2dc2491c243f"
+EXPECTED_PLUGIN_MANIFEST_SHA256="6e7504fa2fccff7784e3de3a0de4461854f82e6da9ca4b59489f03bd49e2efc0"
 # The Cargo pin hashes the [package] table only (see cargo_package_table), never
 # the dependency tables: those are what Dependabot rewrites, and in marketplace
 # mode nothing builds from them - the binary is the attested release asset. The

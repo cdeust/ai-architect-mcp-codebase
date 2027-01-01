@@ -60,7 +60,7 @@
     },
     {
       "name": "index_codebase",
-      "description": "Stage 3a — Index a codebase. Walks the directory, parses source files (12 languages + IaC, with tree-sitter but for COBOL), and persists a code-intelligence graph into a LadybugDB database at <output_dir>/graph/. Returns node/edge counts, coverage report, and elapsed time."
+      "description": "Stage 3a — Index a codebase. Walks the directory, parses source files (13 languages + IaC, with tree-sitter but for COBOL), and persists a code-intelligence graph into a LadybugDB database at <output_dir>/graph/. Returns node/edge counts, coverage report, and elapsed time."
     },
     {
       "name": "index_status",
