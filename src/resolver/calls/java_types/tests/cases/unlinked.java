@@ -24,3 +24,12 @@ class Bounds extends Upper {
   void u(String s) { kept(s); }
   void v(int i) { same(i); }
 }
+//- p/Split.java
+package p;
+class Written { public int k(Object a) { return 0; } public int j(String a) { return 0; } }
+interface Given<T> { default int k(T a) { return 0; } default int j(T a) { return 0; } }
+class Split extends Written implements Given<String> {
+  void t(String s, Object o) { k(s); }
+  void u(String s, Object o) { k(o); }
+  void v(String s, Object o) { j(s); }
+}

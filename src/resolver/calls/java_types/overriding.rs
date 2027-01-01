@@ -1,0 +1,62 @@
+//! Which of two methods of one name stands for the other (JLS §8.4.8).
+use super::members::Candidate;
+use super::relate::{Fit, Relation};
+use super::types::{MethodId, Ty};
+use super::world::World;
+
+impl World<'_> {
+    /// Whether `a`, found first, overrides or hides `b` (JLS §8.4.2, §8.4.8.1).
+    pub(super) fn overrides(&self, a: &Candidate, b: &Candidate) -> bool {
+        if a.params.len() != b.params.len() || a.id.class == b.id.class {
+            return false;
+        }
+        let named = |list: &[Ty]| -> Vec<Ty> {
+            let each = list.iter().map(|it| it.map(&|it| renamed(it, b.id, a.id)));
+            each.collect()
+        };
+        // JLS §8.4.4: the type parameters are the same only with the same bounds.
+        let is_like = a.bounds.len() == b.bounds.len()
+            && a.bounds.iter().zip(&b.bounds).all(|(x, y)| *x == named(y));
+        let same = |(x, y): (&Ty, &Ty)| is_like && x.is_known() && x == y;
+        let mut pairs = a.params.iter().zip(named(&b.params)).zip(&b.params);
+        pairs.all(|((x, named), y)| same((x, &named)) || self.erases_to(x, y))
+    }
+
+    /// Whether a compiler may prefer `b` to `a`, found first, of which neither overrides the other: two interfaces without
+    /// a link declare one method, and the result of `b` is not proved to be as wide as that of `a` (JLS §15.12.2.5).
+    pub(super) fn may_prefer(&self, a: &Candidate, b: &Candidate) -> bool {
+        self.ancestor(a.id.class, b.id.class).is_none()
+            && a.result != b.result
+            && Relation::new(self).sub(&a.result, &b.result) != Fit::Yes
+    }
+
+    /// Whether `javac` may take `a`, that a class declares, for `b`, that an interface declares, where the JLS keeps both:
+    /// it compares the two as they are written, and `k(Object)` is `k(T)` there, also when `T` is `String`.
+    /// source: `Resolve.findMethod` of JDK 21, "most specific ambiguity [...] split by the type system"
+    pub(super) fn is_split(&self, a: &Candidate, b: &Candidate) -> bool {
+        let written = |it: &Candidate| {
+            let signatures = self.signatures(it.id.class);
+            signatures.get(it.id.index as usize).map(|it| &it.params)
+        };
+        let (Some(x), Some(y)) = (written(a), written(b)) else {
+            return true;
+        };
+        !self.is_interface(a.id.class)
+            && self.is_interface(b.id.class)
+            && x.len() == y.len()
+            && x.iter().zip(y).all(|(x, y)| self.erases_to(x, y))
+            && !self.overrides(a, b)
+    }
+}
+
+/// The variables of one method read as those of the other, at the same positions.
+fn renamed(ty: &Ty, from: MethodId, to: MethodId) -> Option<Ty> {
+    match ty {
+        Ty::Var(var) if var.class == from.class && var.method == Some(from.index) => {
+            let mut var = *var;
+            (var.class, var.method) = (to.class, Some(to.index));
+            Some(Ty::Var(var))
+        }
+        _ => None,
+    }
+}

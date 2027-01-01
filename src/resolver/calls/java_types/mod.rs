@@ -29,6 +29,7 @@ mod likely;
 mod members;
 mod modules;
 mod names;
+mod overriding;
 mod parallel;
 mod refs;
 mod relate;
