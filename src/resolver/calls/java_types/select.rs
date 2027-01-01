@@ -201,8 +201,15 @@ impl<'w, 'a> Walk<'w, 'a> {
         let index = self.most_specific(all, fits, (args, phase))?;
         let beats =
             |other: usize| other == index || self.is_more_specific(at, index, other) == Fit::Yes;
-        let alone =
-            maybe.iter().all(|it| it.1 == phase && beats(it.0)) && fits.iter().all(|it| beats(*it));
+        // Two that are both more specific than the other make no program, unless they are one method declared twice: then
+        // what is read here of one of them is not all.
+        let is_even = |other: usize| {
+            other != index
+                && self.is_more_specific(at, other, index) == Fit::Yes
+                && !self.is_declared_twice(&all.list[index], &all.list[other])
+        };
+        let alone = maybe.iter().all(|it| it.1 == phase && beats(it.0))
+            && fits.iter().all(|it| beats(*it) && !is_even(*it));
         // A release that lacks this one takes an older one that the arguments fit, in whatever phase.
         let late = all.list[index].late;
         let is_older = |it: &&Candidate| it.late < late;
@@ -217,6 +224,11 @@ impl<'w, 'a> Walk<'w, 'a> {
             applies: true,
             alone,
         })
+    }
+
+    fn is_declared_twice(&self, a: &Candidate, b: &Candidate) -> bool {
+        let mut pairs = a.params.iter().zip(&b.params);
+        a.params.len() == b.params.len() && pairs.all(|(a, b)| self.world.erases_to(a, b))
     }
 
     fn fits(
@@ -327,7 +339,9 @@ impl<'w, 'a> Walk<'w, 'a> {
                 Some(arg) => self.param_beats(&mut other.relation, arg, (&from, &to)),
                 None => passes(&mut other.relation, &from, &to),
             };
-            worst = worst.min(fit);
+            // The wildcard may be a capture, which a variable can be.
+            let is_open = a.is_captured(i) || b.is_captured(i);
+            worst = worst.min(if is_open { fit.max(Fit::Maybe) } else { fit });
         }
         settled(&other.relation, worst)
     }

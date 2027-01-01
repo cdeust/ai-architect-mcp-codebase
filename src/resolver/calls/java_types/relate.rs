@@ -300,6 +300,8 @@ impl<'w, 'a> Relation<'w, 'a> {
                 Ty::Any | Ty::Extends(_) => Fit::Maybe,
                 _ => self.sub(lower, a),
             },
+            // Two parameter types are compared without capture (JLS §18.5.4), and a variable contains no wildcard (§18.2.3).
+            Ty::Infer(_) if self.is_strict && is_wildcard(a) => Fit::No,
             // Only the type of an argument itself is captured (JLS §5.1.10, §6.5.6.1), and some were captured before.
             Ty::Infer(_) if self.depth > 1 && is_wildcard(a) => self.same(a, b).min(Fit::Maybe),
             _ => self.same(a, b),

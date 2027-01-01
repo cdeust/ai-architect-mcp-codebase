@@ -164,7 +164,8 @@ fn a_case_of_the_review_is_bound_as_the_compiler_binds_it() {
         "switches",
         "tied",
         "type_arguments",
-        "unlinked"
+        "unlinked",
+        "wildcards"
     ];
     cases.iter().for_each(check_case);
 }
