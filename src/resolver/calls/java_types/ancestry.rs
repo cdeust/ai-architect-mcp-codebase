@@ -162,6 +162,12 @@ fn merge(world: &World, class: ClassId, direct: &[Ty]) -> Ancestry {
         found.outside.extend(above.outside.iter().cloned());
     }
     found.all.append(&mut interfaces);
+    close(world, class, &mut found);
+    found
+}
+
+/// Puts `Object` at the end, and leaves each class once.
+fn close(world: &World, class: ClassId, found: &mut Ancestry) {
     if let Ty::Class(object, none) = &world.object {
         // Object comes last: an interface declares its public members again (JLS §9.2).
         found.all.retain(|it| it.0 != *object || class == *object);
@@ -171,5 +177,4 @@ fn merge(world: &World, class: ClassId, direct: &[Ty]) -> Ancestry {
     }
     let mut seen = std::collections::HashSet::new();
     found.all.retain(|it| seen.insert(it.0));
-    found
 }

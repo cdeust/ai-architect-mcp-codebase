@@ -136,6 +136,19 @@ const PRIMITIVES: [&str; 17] = [
     "i128", "isize", "f32", "f64",
 ];
 
+/// The reason and detail that the failure itself gives.
+fn told(failure: &Failure) -> Option<(&'static str, String)> {
+    let Failure::NotFound(Some(decline)) = failure else {
+        return None;
+    };
+    match decline {
+        Decline::PointerCall(shape) => Some((reasons::REASON_INDIRECT_CALL, shape.to_string())),
+        Decline::NoReceiverType => Some((reasons::REASON_NO_RECEIVER_TYPE, String::new())),
+        Decline::OutsideSource => Some((reasons::REASON_EXTERNAL_CALLEE, "java".to_string())),
+        _ => None,
+    }
+}
+
 /// The reason and detail of a site `failure` left open.
 pub(super) fn classify(
     ctx: &ResolveContext,
@@ -146,14 +159,8 @@ pub(super) fn classify(
     if ctx.evidence.outside_targets.contains(file_id) {
         return (reasons::REASON_OUTSIDE_TARGETS, String::new());
     }
-    if let Failure::NotFound(Some(Decline::PointerCall(shape))) = failure {
-        return (reasons::REASON_INDIRECT_CALL, shape.to_string());
-    }
-    if let Failure::NotFound(Some(Decline::NoReceiverType)) = failure {
-        return (reasons::REASON_NO_RECEIVER_TYPE, String::new());
-    }
-    if let Failure::NotFound(Some(Decline::OutsideSource)) = failure {
-        return (reasons::REASON_EXTERNAL_CALLEE, "java".to_string());
+    if let Some(found) = told(failure) {
+        return found;
     }
     if let Failure::NoRelTable(label) = failure {
         // A constant or a module named where a function is passed by value:

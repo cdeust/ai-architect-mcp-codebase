@@ -328,17 +328,20 @@ fn constructors(lower: &mut Lower, id: TypeId, marks: &Annotations, read: &[Read
             .collect();
         let named = marks.text(name, "staticName");
         let named = named.or_else(|| marks.text("Data", "staticConstructor").filter(|_| implied));
-        if let Some(factory) = named {
-            let own = lower.own_type(id);
-            let mut found = method(factory, params.clone(), own);
-            found.mods = found.mods.with(Mods::STATIC);
-            found.type_params = lower.unit.types[id as usize].params.clone();
-            lower.add_generated(id, found);
+        if let Some(name) = named {
+            add_factory(lower, id, method(name, params.clone(), lower.own_type(id)));
         }
         lower.unit.types[id as usize]
             .methods
             .push(constructor(params));
     }
+}
+
+/// The static method that stands before a private constructor: `of(..)`.
+fn add_factory(lower: &mut Lower, id: TypeId, mut factory: Method) {
+    factory.mods = factory.mods.with(Mods::STATIC);
+    factory.type_params = lower.unit.types[id as usize].params.clone();
+    lower.add_generated(id, factory);
 }
 
 fn object_methods(lower: &mut Lower, id: TypeId, marks: &Annotations) {

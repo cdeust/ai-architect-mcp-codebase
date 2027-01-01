@@ -166,8 +166,8 @@ impl FileScope {
     }
 }
 
-/// Keeps the names in a file that no parser reads and that says something of the Java around it (ADR-0067). No gap is recorded: the absence of a
-/// parser is a declared limit, and the names say which answers it touches.
+/// Keeps the names in a file that no parser reads and that says something of the Java around it (ADR-0067). No gap is
+/// recorded: the absence of a parser is a declared limit, and the names say which answers it touches.
 fn index_unread_java(batch: &mut SymbolBatch, abs_path: &Path, rel_path: &str) -> ParseOutcome {
     if !crate::java_unit::is_kept(rel_path) {
         return ParseOutcome::Indexed;
@@ -180,11 +180,19 @@ fn index_unread_java(batch: &mut SymbolBatch, abs_path: &Path, rel_path: &str) -
     if unit.mentions.is_empty() && unit.build.is_none() {
         return ParseOutcome::Indexed;
     }
-    match crate::java_unit::pack(&unit) {
-        Ok(packed) => batch.push_java_unit(rel_path, packed),
-        Err(error) => return ParseOutcome::Skipped(error),
+    match push_java_unit(batch, rel_path, &unit) {
+        Ok(()) => ParseOutcome::Indexed,
+        Err(error) => ParseOutcome::Skipped(error),
     }
-    ParseOutcome::Indexed
+}
+
+fn push_java_unit(
+    batch: &mut SymbolBatch,
+    rel_path: &str,
+    unit: &crate::java_unit::Unit,
+) -> Result<(), String> {
+    batch.push_java_unit(rel_path, crate::java_unit::pack(unit)?);
+    Ok(())
 }
 
 pub(super) fn index_single_file(
@@ -251,18 +259,11 @@ pub(super) fn index_single_file(
         java_unit,
     } = indexed;
     batch.push_value_reads(rel_path, value_reads);
-    if let Some(unit) = java_unit {
-        match crate::java_unit::pack(&unit) {
-            Ok(packed) => batch.push_java_unit(rel_path, packed),
-            Err(error) => return ParseOutcome::Skipped(error),
-        }
-    }
-    if crate::java_unit::is_kept(rel_path) {
-        // Kotlin calls the Java of its project under names that its own grammar does not show: `user.name`.
-        match crate::java_unit::pack(&crate::java_unit::unread(rel_path, Some(&source))) {
-            Ok(packed) => batch.push_java_unit(rel_path, packed),
-            Err(error) => return ParseOutcome::Skipped(error),
-        }
+    // Kotlin calls the Java of its project under names that its own grammar does not show: `user.name`.
+    let of_others = || crate::java_unit::unread(rel_path, Some(&source));
+    let java_unit = java_unit.or_else(|| crate::java_unit::is_kept(rel_path).then(of_others));
+    if let Some(Err(error)) = java_unit.map(|unit| push_java_unit(batch, rel_path, &unit)) {
+        return ParseOutcome::Skipped(error);
     }
     if let Some(imports) = ts_module_imports {
         batch.push_ts_module_imports(rel_path, imports);
