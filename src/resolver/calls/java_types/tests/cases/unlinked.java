@@ -33,3 +33,12 @@ class Split extends Written implements Given<String> {
   void u(String s, Object o) { k(o); }
   void v(String s, Object o) { j(s); }
 }
+//- p/Generic.java
+package p;
+class Above { static <X> int m(Comparable<X> a) { return 0; } }
+interface Beside { default int m(Comparable<String> a) { return 0; } }
+class Generic extends Above implements Beside {
+  void t(String s) { m(s); }
+  void u(Integer s) { m(s); }
+  void v(String s) { }
+}

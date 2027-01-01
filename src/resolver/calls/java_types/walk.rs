@@ -26,7 +26,8 @@ pub(super) struct Value {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Mixed {
     No,
-    /// One leaves type arguments open that another has: what they become depends on the parameter.
+    /// One leaves type arguments open that another has: what they become depends on the parameter. Or it is the number or
+    /// the truth value of a conditional or of a `switch`, which a compiler may type again for a target.
     Open,
     Yes,
 }
@@ -49,7 +50,7 @@ impl Value {
     pub(super) fn is_one_for(&self, to: &Ty) -> bool {
         match self.mixed {
             Mixed::No => true,
-            Mixed::Open => !matches!(to, Ty::Infer(_)),
+            Mixed::Open => !matches!(to, Ty::Infer(_)) || matches!(self.ty, Ty::Prim(_)),
             Mixed::Yes => !to.has_infer(),
         }
     }

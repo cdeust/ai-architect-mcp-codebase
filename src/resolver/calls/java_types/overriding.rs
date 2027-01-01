@@ -19,7 +19,10 @@ impl World<'_> {
             && a.bounds.iter().zip(&b.bounds).all(|(x, y)| *x == named(y));
         let same = |(x, y): (&Ty, &Ty)| is_like && x.is_known() && x == y;
         let mut pairs = a.params.iter().zip(named(&b.params)).zip(&b.params);
-        pairs.all(|((x, named), y)| same((x, &named)) || self.erases_to(x, y))
+        // JLS §8.4.2: or the signature of `a` is the erasure of that of `b`, and then it writes no type argument itself.
+        let is_erased =
+            |x: &Ty, y: &Ty| a.bounds.is_empty() && x.is_known() && *x == self.erased(y);
+        pairs.all(|((x, named), y)| same((x, &named)) || is_erased(x, y))
     }
 
     /// Whether a compiler may prefer `b` to `a`, found first, of which neither overrides the other: two interfaces without

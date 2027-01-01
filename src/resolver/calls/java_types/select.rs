@@ -5,7 +5,7 @@ use super::fuel;
 use super::members::{Candidate, Candidates};
 use super::relate::{sure, Fit, Phase, Relation, PHASES};
 use super::types::{ClassId, Ty};
-use super::walk::{Value, Walk};
+use super::walk::{Mixed, Value, Walk};
 use crate::java_unit::{Expr, ExprId, Lambda, Mods, Prim, TypeRef};
 
 /// One argument, as the choice of a method reads it.
@@ -344,12 +344,12 @@ impl<'w, 'a> Walk<'w, 'a> {
         }
         let gives = match arg {
             Arg::Lambda { gives, types, .. } => match (gives, types) {
-                (Some(value), _) => Some(value.ty.clone()),
+                (Some(value), _) => Some((value.ty.clone(), value.mixed == Mixed::No)),
                 (None, Some(_)) => None,
                 (None, None) => return by_type,
             },
             Arg::Ref(shape) => match shape.exact_result() {
-                Some(ty) => Some(ty),
+                Some(ty) => Some((ty, true)),
                 None => return by_type,
             },
             Arg::Value(_) => return by_type,
@@ -370,7 +370,7 @@ impl<'w, 'a> Walk<'w, 'a> {
 
 /// The last condition of JLS §15.12.2.5: of two functions with the same parameters, the one whose result is the better
 /// for what the lambda or the method gives.
-fn result_beats(relation: &mut Relation, gives: Option<&Ty>, (a, b): (&Ty, &Ty)) -> Fit {
+fn result_beats(relation: &mut Relation, gives: Option<&(Ty, bool)>, (a, b): (&Ty, &Ty)) -> Fit {
     if b.is_void() {
         return Fit::Yes;
     }
@@ -378,9 +378,15 @@ fn result_beats(relation: &mut Relation, gives: Option<&Ty>, (a, b): (&Ty, &Ty))
         return Fit::No;
     }
     let is_prim = |it: &Ty| matches!(it, Ty::Prim(_));
+    // `javac` counts no `switch` as a number here, and a conditional only where no parentheses stand around it.
+    let gives_prim = match gives {
+        Some((ty, true)) => sure(is_prim(ty)),
+        Some((ty, false)) if is_prim(ty) => Fit::Maybe,
+        _ => Fit::No,
+    };
     match (is_prim(a), is_prim(b)) {
-        (true, false) => sure(gives.is_some_and(is_prim)),
-        (false, true) => sure(!gives.is_some_and(is_prim)),
+        (true, false) => gives_prim,
+        (false, true) => sure(gives_prim == Fit::No),
         _ => passes(relation, a, b),
     }
 }

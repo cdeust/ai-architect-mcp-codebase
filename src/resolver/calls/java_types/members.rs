@@ -170,7 +170,7 @@ impl World<'_> {
     }
 
     /// Whether the members of `Ty::Class(class, args)` lose every type argument (JLS §4.8).
-    fn is_raw(&self, class: ClassId, args: &[Ty]) -> bool {
+    pub(super) fn is_raw(&self, class: ClassId, args: &[Ty]) -> bool {
         args.is_empty() && !self.decl(class).params.is_empty()
     }
 

@@ -2,7 +2,7 @@
 use super::members::Asked;
 use super::types::ClassId;
 use super::types::Ty;
-use super::walk::{Results, Slot, Value, Walk};
+use super::walk::{Mixed, Results, Slot, Value, Walk};
 use crate::java_unit::{
     Arm, Expr, ExprId, For, ForEach, Op, Pattern, Stmt, StmtId, Switch, Try, TypeRef,
 };
@@ -365,7 +365,12 @@ impl<'a> Walk<'_, 'a> {
         }
         self.env.truncate(mark);
         let values = self.results.pop().map_or_else(Vec::new, |it| it.values);
-        self.given(values).unwrap_or_else(Value::unknown)
+        let value = self.given(values).unwrap_or_else(Value::unknown);
+        let mixed = value.mixed.max(match value.ty {
+            Ty::Prim(_) => Mixed::Open,
+            _ => Mixed::No,
+        });
+        Value { mixed, ..value }
     }
 
     fn arm(&mut self, arm: &'a Arm, on: &Ty, want: Option<&Ty>) {

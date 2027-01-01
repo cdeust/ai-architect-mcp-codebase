@@ -45,7 +45,7 @@ impl<'a> Walk<'_, 'a> {
         let value = self.given(values)?;
         // Of two numbers it is one, whatever the target (JLS §15.25.2).
         let mixed = match value.ty {
-            Ty::Prim(_) => Mixed::No,
+            Ty::Prim(_) => Mixed::Open,
             _ => value.mixed,
         };
         Some(Value { mixed, ..value })
@@ -80,6 +80,9 @@ impl<'a> Walk<'_, 'a> {
             Some(_) => Mixed::Yes,
             None => each.max().unwrap_or(Mixed::No),
         };
+        // A raw type converts to one that another of the values does not fit (JLS §5.1.9).
+        let is_raw = matches!(&ty, Ty::Class(id, args) if self.world.is_raw(*id, args));
+        let is_known = is_known && !(is_raw && mixed != Mixed::No);
         Some(Value {
             sure: is_known && values.iter().all(|it| it.0.sure),
             poly: values.iter().any(|it| it.0.poly),

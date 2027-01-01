@@ -155,6 +155,7 @@ fn a_case_of_the_review_is_bound_as_the_compiler_binds_it() {
         "local_classes",
         "open_types",
         "references",
+        "results",
         "several_values",
         "shadows",
         "static_fields",
