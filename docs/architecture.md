@@ -98,7 +98,7 @@ ai-architect-mcp-codebase/
 | `hook_augment` | reminds an assistant of the graph when it searches files by hand |  | `artifact` |
 | **2 Tools** | Answer each tool. A handler checks what a tool was given, asks the cards below, and writes the answer. | | |
 | `analyze_handlers` | builds the graph of a repository in one call, and says what a change touches | `analyze_codebase`, `detect_changes`, `lsp_resolve` | `atomic_file`, `clustering`, `git_diff`, `graph_store`, `indexer`, `lsp_client`, `lsp_resolver`, `parser`, `resolver`, `response_budget`, `runtime_policy`, `search`, `decisions`, `graph_cache`, `handler_util`, `history_handlers`, `indexing_handlers`, `query_handlers` |
-| `process_impact_handlers` | who depends on a symbol, and the paths that reach it | `get_processes`, `get_impact` | `bridge`, `clustering`, `epistemic`, `graph_store`, `indexer`, `response_budget`, `search`, `token_surface`, `decisions`, `graph_cache`, `graph_freshness`, `indexing_handlers` |
+| `process_impact_handlers` | who depends on a symbol, and the paths that reach it | `get_processes`, `get_impact` | `bridge`, `clustering`, `epistemic`, `graph_store`, `indexer`, `response_budget`, `search`, `token_surface`, `decisions`, `graph_cache`, `graph_freshness`, `java_unit`, `indexing_handlers` |
 | `search_context_handlers` | searches the graph, and adds the git history to it | `index_history`, `search_codebase` | `bridge`, `graph_store`, `history`, `response_budget`, `search`, `token_surface`, `graph_cache`, `graph_freshness`, `indexing_handlers_coverage` |
 | `indexing_handlers` | builds or updates the graph, and says what it holds | `index_codebase`, `index_status` | `artifact`, `cochange`, `indexer`, `runtime_policy`, `graph_cache`, `handler_util`, `history_handlers`, `indexing_handlers_coverage`, `query_handlers` |
 | `indexing_handlers_coverage` | sums up what the graph covers and what it leaves out |  | `graph_store`, `indexer`, `indexing_handlers` |
@@ -154,7 +154,7 @@ ai-architect-mcp-codebase/
 | `compiler_http` | reads the web routes that a compiler has listed |  | `graph_store`, `indexer` |
 | `git_provenance` | which commit the files are at |  |  |
 | **7 Graph** | Keep the graph on your disk. Symbols and links are stored in a database, in the folder that you choose. | | |
-| `graph_store` | opens the database, writes the graph into it and reads it back |  | `language_provider`, `runtime_policy`, `write_diagnostics`, `decisions` |
+| `graph_store` | opens the database, writes the graph into it and reads it back |  | `language_provider`, `runtime_policy`, `write_diagnostics`, `decisions`, `java_unit` |
 | `graph_freshness` | says when the files are newer than the graph |  | `git_provenance`, `indexer`, `runtime_policy` |
 | `graph_cache` | keeps a graph open for the next question |  | `graph_store` |
 | `artifact` | a compressed copy of the graph that a team can share |  | `atomic_file`, `git_provenance`, `graph_store`, `indexer`, `runtime_policy` |

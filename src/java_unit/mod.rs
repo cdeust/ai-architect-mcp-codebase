@@ -30,7 +30,9 @@ mod whole;
 mod tests;
 
 pub(crate) use lower::{lower, GraphIds};
-pub(crate) use mentions::{configured_by, is_kept, is_source, renames_accessors, unread, ANY};
+pub(crate) use mentions::{
+    configured_by, is_kept, is_of_wide_characters, is_source, renames_accessors, unread, ANY, LOST,
+};
 pub(crate) use stored::{pack, unpack};
 
 pub(crate) type Name = Box<str>;

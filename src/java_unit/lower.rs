@@ -46,6 +46,10 @@ pub(crate) fn lower(source: &str, root: Node, ids: &GraphIds) -> Unit {
     lower.named_by_annotations(root);
     if root.has_error() {
         lower.unit.mentions.extend(super::mentions::names(source));
+        // A mark outside of a comment and of a literal is a syntax error, and a name may have lost letters there.
+        if source.contains(super::LOST) {
+            lower.unit.mentions.push(super::ANY.into());
+        }
     }
     super::generated::complete(&mut lower.unit);
     lower.unit

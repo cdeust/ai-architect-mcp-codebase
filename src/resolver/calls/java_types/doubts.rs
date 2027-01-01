@@ -8,7 +8,7 @@ use super::walk::{Found, Target};
 use super::world::World;
 use super::Around;
 use crate::graph_store::java_units::Doubt;
-use crate::java_unit::{Expr, Method, Mods, Name, Stmt, TypeKind, Unit, ANY, CONSTRUCTOR};
+use crate::java_unit::{Expr, Method, Mods, Name, Stmt, TypeKind, Unit, ANY, CONSTRUCTOR, LOST};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Every doubt, by the id of the node; the first cause found is kept.
@@ -98,7 +98,7 @@ impl Doubts<'_, '_> {
         if mentions.is_empty() {
             return;
         }
-        let is_any = mentions.contains(ANY);
+        let (is_any, has_lost) = (mentions.contains(ANY), mentions.contains(LOST));
         for class in 0..self.world.file_of.len() as u32 {
             let file = self.world.file_of[class as usize];
             let class = ClassId(class);
@@ -107,7 +107,8 @@ impl Doubts<'_, '_> {
             }
             for index in 0..self.world.decl(class).methods.len() as u32 {
                 let id = MethodId { class, index };
-                if is_any || mentions.contains(name_of(self.world, id).0) {
+                let name = name_of(self.world, id).0;
+                if is_any || mentions.contains(name) || has_lost && !name.is_ascii() {
                     self.add(id, Doubt::Mentioned);
                 }
             }

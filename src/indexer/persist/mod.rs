@@ -166,6 +166,17 @@ impl FileScope {
     }
 }
 
+/// The text of a Java source. A build decodes it by a setting of its own: one of UTF-16 or UTF-32 shows none of its names
+/// here, and is a file that was not read (ADR-0067).
+fn read_java(path: &Path) -> SourceText {
+    match source_text::read_mended(path) {
+        SourceText::Text(text) if crate::java_unit::is_of_wide_characters(&text) => {
+            SourceText::Unreadable("read_error: not UTF-8, it holds NUL".to_string())
+        }
+        read => read,
+    }
+}
+
 /// Keeps the names in a file that no parser reads and that says something of the Java around it (ADR-0067). No gap is
 /// recorded: the absence of a parser is a declared limit, and the names say which answers it touches.
 fn index_unread_java(batch: &mut SymbolBatch, abs_path: &Path, rel_path: &str) -> ParseOutcome {
@@ -219,7 +230,7 @@ pub(super) fn index_single_file(
     };
     // source: H2 fix — per-file parse cap, 1 MB is sufficient for all real code.
     let read = if lang == Language::Java {
-        source_text::read_mended(abs_path)
+        read_java(abs_path)
     } else {
         source_text::read(abs_path)
     };

@@ -65,6 +65,15 @@ const TEMPLATE: &str = ".java.";
 /// What stands for every name: the text could not be read.
 pub(crate) const ANY: &str = "*";
 
+/// What stands for every name with a letter outside of ASCII: the text held bytes that are no UTF-8, and each of them
+/// left this mark. The encodings that a mended text comes from keep the ASCII letters.
+pub(crate) const LOST: &str = "\u{FFFD}";
+
+/// Whether the text shows none of its names: each character of UTF-16 or UTF-32 puts a NUL beside an ASCII letter.
+pub(crate) fn is_of_wide_characters(text: &str) -> bool {
+    text.contains('\0')
+}
+
 /// The methods that a statement calls without their names (JLS §14.14.2, §14.20.3).
 const UNNAMED: [&str; 4] = ["iterator", "hasNext", "next", "close"];
 
@@ -115,6 +124,7 @@ pub(crate) fn renames_accessors(names: &[Name]) -> bool {
 
 /// The facts of a file that no parser reads: its names alone, or every name when it cannot be read.
 pub(crate) fn unread(path: &str, text: Option<&str>) -> Unit {
+    let text = text.filter(|it| !is_of_wide_characters(it));
     let extension = extension(path);
     let is_settings = SETTINGS.contains(&extension);
     let read = if is_settings { settings } else { names };
@@ -171,6 +181,7 @@ fn settings(text: &str) -> Vec<Name> {
         let length = value.find(|c: char| !is_part(c)).unwrap_or(value.len());
         found.extend(value[..length].split('.'));
     }
+    found.extend(text.contains(LOST).then_some(LOST));
     found
         .into_iter()
         .filter(|it| !it.is_empty())
@@ -183,6 +194,7 @@ pub(super) fn names(text: &str) -> Vec<Name> {
     let is_part = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
     let words = text.split(|c| !is_part(c));
     let named = words.filter(|it| it.starts_with(|c: char| !c.is_ascii_digit()));
-    let all: BTreeSet<&str> = named.chain(UNNAMED).collect();
+    let lost = text.contains(LOST).then_some(LOST);
+    let all: BTreeSet<&str> = named.chain(UNNAMED).chain(lost).collect();
     all.into_iter().map(Name::from).collect()
 }

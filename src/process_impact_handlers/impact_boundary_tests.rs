@@ -139,6 +139,63 @@ fn a_java_answer_is_exact_only_over_a_whole_pass_of_the_resolver() {
     changed(&|it| assert!(!it.has_node_table("JavaDoubt").expect("the tables")));
 }
 
+/// Review of #677: a build decodes its Java sources by a setting of its own (JLS §3.1). Each of these clients calls both
+/// methods for a `javac -encoding` that names its encoding; what the decoding lost here is a doubt.
+#[test]
+fn a_caller_in_another_encoding_leaves_a_doubt() {
+    let client = "class Client { void t(Api a) { a.refresh(); a.créer(); } }\n";
+    let calm = "// été\nclass Client { String t(Api a) { a.refresh(); return \"été\"; } }\n";
+    let wide = |it: &str, unit: fn(u16) -> [u8; 2]| it.encode_utf16().flat_map(unit).collect();
+    let utf32 = |it: &str| it.chars().flat_map(|c| (c as u32).to_be_bytes()).collect();
+    let latin = |it: &str| it.chars().map(|c| c as u8).collect::<Vec<u8>>();
+    let marked = |mark: [u8; 2], it: Vec<u8>| [mark.to_vec(), it].concat();
+    let xml = "<bean class=\"p.Api\" init-method=\"refresh\"/>\n";
+    let (both, one, none) = (
+        ["lower-bound", "lower-bound"],
+        ["exact", "lower-bound"],
+        ["exact", "exact"],
+    );
+    let cases: [(&str, Vec<u8>, [&str; 2]); 11] = [
+        ("Client.java", client.into(), none),
+        ("Client.java", wide(client, u16::to_le_bytes), both),
+        ("Client.java", wide(client, u16::to_be_bytes), both),
+        (
+            "Client.java",
+            marked([0xff, 0xfe], wide(client, u16::to_le_bytes)),
+            both,
+        ),
+        (
+            "Client.java",
+            marked([0xfe, 0xff], wide(client, u16::to_be_bytes)),
+            both,
+        ),
+        ("Client.java", utf32(client), both),
+        ("Client.java", latin(client), both),
+        // The accents of a comment and of a literal hide no call.
+        ("Client.java", latin(calm), none),
+        ("run.groovy", latin("new Api().créer()\n"), one),
+        ("beans.xml", wide(xml, u16::to_le_bytes), both),
+        // `class Client{void t(Api a){a.refresh();}}` in the code page 037 of IBM.
+        ("Client.java", EBCDIC.into(), both),
+    ];
+    let api = "class Api {\n  void refresh() {}\n  void créer() {}\n}\n";
+    for (index, (file, bytes, expected)) in cases.into_iter().enumerate() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sources = tmp.path().join("own").join("src");
+        std::fs::create_dir_all(&sources).unwrap();
+        std::fs::write(sources.join(file), bytes).unwrap();
+        let graph = index_file(tmp.path(), "own", ("Api.java", api));
+        let ask = |name: &str| {
+            let name = format!("Api.java::Api::{name}");
+            let asked = json!({ "graph_path": graph, "qualified_name": name });
+            do_get_impact(&asked).expect("impact")["epistemic"].clone()
+        };
+        assert_eq!([ask("refresh#1"), ask("créer#2")], expected, "case {index}");
+    }
+}
+
+const EBCDIC: &[u8] = b"\x83\x93\x81\xa2\xa2\x40\xc3\x93\x89\x85\x95\xa3\xc0\xa5\x96\x89\x84\x40\xa3\x4d\xc1\x97\x89\x40\x81\x5d\xc0\x81\x4b\x99\x85\x86\x99\x85\xa2\x88\x4d\x5d\x5e\xd0\xd0\x25";
+
 #[test]
 fn a_graph_that_cannot_be_read_has_no_impact() {
     let tmp = tempfile::tempdir().unwrap();

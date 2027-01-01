@@ -200,7 +200,10 @@ call site:
   Scala, a grammar, a server page, a template of sources, the full name of a
   class in an XML file, a source with a syntax error. One of these that is
   too large to read, or that cannot be read, may name anything: it makes every
-  method of Java a `lower-bound`. A script of Gradle counts
+  method of Java a `lower-bound`. A text in UTF-16 or UTF-32 is one that cannot
+  be read. In one of another old encoding the letters outside of ASCII are lost:
+  a comment or a literal costs nothing, a syntax error beside it makes every
+  method a `lower-bound`. A script of Gradle counts
   for the classes of `buildSrc`, which alone it sees. A source that a tool wrote
   and that is in the repository is read as it stands there.
 
