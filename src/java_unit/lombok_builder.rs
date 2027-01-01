@@ -2,7 +2,7 @@
 use super::generated::method;
 use super::lombok::{capitalized, with_parameters, Annotations, Read, MOST_OF_A_CLASS};
 use super::lower::{children, Lower, Place};
-use super::{Method, Mods, Name, TypeId, TypeKind, TypeParam, TypeRef};
+use super::{Method, Mods, Name, TypeDecl, TypeId, TypeKind, TypeParam, TypeRef};
 use std::collections::HashSet;
 use tree_sitter::Node;
 
@@ -108,8 +108,7 @@ fn on_member(lower: &mut Lower, id: TypeId, node: Node) {
         })
         .collect();
     let params = if is_constructor {
-        let params = &lower.unit.types[id as usize].params;
-        let size = params.iter().map(TypeParam::size).sum();
+        let size = |it: &TypeDecl| it.params.iter().map(TypeParam::size).sum();
         if !lower.may_copy(id, size) {
             return;
         }

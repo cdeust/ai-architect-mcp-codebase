@@ -288,3 +288,47 @@ fn the_doubts_on_generated_code_ask_each_class_once() {
     let getters = found.iter().filter(|it| it.0.starts_with("Base::getM"));
     assert_eq!(getters.count(), 10_000);
 }
+
+/// Review of #679: each name asks the imports of its file, and each use of a class the others of its name.
+#[test]
+fn the_imports_and_the_copies_of_a_class_are_not_read_again_for_each_name() {
+    let many = |count: usize, of: &dyn Fn(usize) -> String| (0..count).map(of).collect::<String>();
+    let names = many(40_000, &|it| format!("x{it}.f(); Y{it}.g(); "));
+    for import in ["import a.b", "import static a.B", "import a.B"] {
+        let end = if import.ends_with('b') || import.contains("static") {
+            ".*"
+        } else {
+            ".Y1"
+        };
+        let imports = many(15_000, &|it| format!("{import}{it}{end}; "));
+        let text = format!("package p; {imports} class A {{ void t() {{ {names} }} }}");
+        let sites = bound(&[("p/A.java", &text)]);
+        assert!(sites.len() >= 80_000, "{import}");
+    }
+    let (copies, below) = (
+        "class B { void f() { } } ".repeat(15_000),
+        "class C extends B { { f(); } } ".repeat(15_000),
+    );
+    let one = format!("package p; {copies} {below}");
+    let local = format!(
+        "package p; class D {{ void t() {{ {} {} }} }}",
+        "{ class L { } } ".repeat(20_000),
+        "new L(); ".repeat(20_000)
+    );
+    let sites = bound(&[("p/A.java", &one), ("q/A.java", &one), ("p/D.java", &local)]);
+    assert!(sites.len() > 30_000);
+}
+
+#[test]
+fn a_file_sees_its_own_class_then_the_nearest_of_a_name() {
+    let class = "package p; class B { void f() { } }";
+    let user = "package p; class A { void t(B b) { b.f(); } }";
+    let paths: Vec<String> = (0..1_100)
+        .map(|it| format!("m{it:04}/src/p/B.java"))
+        .collect();
+    let mut files: Vec<(&str, &str)> = paths.iter().map(|it| (it.as_str(), class)).collect();
+    files.push(("m0700/src/p/A.java", user));
+    files.sort_unstable();
+    let sites = bound(&files);
+    assert_eq!(sites.len(), 1, "{sites:?}");
+}

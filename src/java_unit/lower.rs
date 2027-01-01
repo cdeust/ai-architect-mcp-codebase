@@ -1,5 +1,5 @@
 //! The entry of the reader, and what each part of it shares.
-use super::{Expr, ExprId, Mods, Name, Stmt, StmtId, TypeId, Unit};
+use super::{Expr, ExprId, Mods, Name, Stmt, StmtId, TypeDecl, TypeId, Unit};
 use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
@@ -150,9 +150,12 @@ impl Lower<'_> {
     }
 
     /// Whether the type may have `count` more names and types that no text writes; the members of one that may not are not
-    /// all known.
-    pub(super) fn may_copy(&mut self, id: TypeId, count: usize) -> bool {
-        self.copied = self.copied.saturating_add(count);
+    /// all known. They are not counted past the limit: the count itself reads each of them.
+    pub(super) fn may_copy(&mut self, id: TypeId, count: impl Fn(&TypeDecl) -> usize) -> bool {
+        if self.copied <= MOST_COPIED {
+            let count = count(&self.unit.types[id as usize]);
+            self.copied = self.copied.saturating_add(count);
+        }
         let may = self.copied <= MOST_COPIED;
         if !may {
             let mods = &mut self.unit.types[id as usize].mods;

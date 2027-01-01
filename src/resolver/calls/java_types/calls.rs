@@ -157,11 +157,18 @@ impl<'w, 'a> Walk<'w, 'a> {
             is_type: false,
             outside: None,
         };
-        let statics = self.unit.imports.iter().filter(|it| it.is_static);
+        let imports = &self.world.imports[self.file as usize];
         // A single import hides those on demand (JLS §6.4.1), and one that no source shows may do so.
         for on_demand in [false, true] {
             found.sure = found.outside.is_none();
-            for it in statics.clone().filter(|it| it.on_demand == on_demand) {
+            let asked = if on_demand {
+                imports.on_demand()
+            } else {
+                imports.single(name)
+            };
+            found.all.open |= asked.is_none();
+            let statics = asked.unwrap_or_default().iter().filter(|it| it.is_static);
+            for it in statics {
                 if !fuel::spend(fuel::OF_AN_IMPORT) {
                     found.all.open = true;
                     break;
@@ -169,10 +176,7 @@ impl<'w, 'a> Walk<'w, 'a> {
                 let class = if on_demand {
                     it.path.as_ref()
                 } else {
-                    match it.path.rsplit_once('.') {
-                        Some((class, member)) if member == name => class,
-                        _ => continue,
-                    }
+                    it.path.rsplit_once('.').map_or("", |it| it.0)
                 };
                 let Some(id) = self.world.find_path(class, self.file) else {
                     found.outside = Some(Ty::outside(class));

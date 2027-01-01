@@ -1,10 +1,15 @@
 //! Every class that a source shows, and what each one inherits.
+use super::imports::Imports;
 use super::library::Library;
 use super::modules::{Modules, Sight};
 use super::types::{box_name, ClassId, MethodId, Ty, VarId, BOXED};
 use crate::java_unit::{Method, Prim, TypeDecl, TypeKind, Unit};
 use std::collections::HashMap;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, RwLock};
+
+/// How many classes of one name are compared for a file that declares none of them. Past them the choice is only likely.
+/// source: a policy value: a repository of exercises has hundreds of `Solution`, and each file that names one asks.
+const MOST_COPIES: usize = 1_024;
 
 /// One Java file of the graph.
 pub(super) struct File {
@@ -62,12 +67,17 @@ pub(super) struct World<'a> {
     pub(super) names: HashMap<String, Vec<ClassId>>,
     /// The types that stand in the body of a class, by name: its members, and those of its methods.
     pub(super) inside: HashMap<(ClassId, &'a str), Vec<ClassId>>,
+    /// The first member type of each name in the body of a class.
+    pub(super) members: HashMap<(ClassId, &'a str), ClassId>,
+    pub(super) imports: Vec<Imports<'a>>,
     /// The first two identifiers of each package of the project.
     pub(super) packages: std::collections::HashSet<String>,
     /// The first class of the same full name: two copies of a class are one type for the compiler of each.
     pub(super) same_as: Vec<ClassId>,
     /// The classes that have a copy, by the first of them.
     pub(super) copies: HashMap<ClassId, Vec<ClassId>>,
+    /// Which class of a name each file sees, by the first class of that name and the file.
+    nearest: RwLock<HashMap<(ClassId, u32), Option<(ClassId, bool)>>>,
     /// The directory that holds the packages of each file.
     pub(super) roots: Vec<&'a str>,
     pub(super) modules: Modules,
@@ -87,9 +97,12 @@ impl<'a> World<'a> {
             file_of: Vec::new(),
             names: HashMap::new(),
             inside: HashMap::new(),
+            members: HashMap::new(),
+            imports: files.iter().map(|it| Imports::of(&it.unit)).collect(),
             packages: Default::default(),
             same_as: Vec::new(),
             copies: HashMap::new(),
+            nearest: Default::default(),
             roots: files.iter().map(root_of).collect(),
             modules,
             facts: Vec::new(),
@@ -125,6 +138,9 @@ impl<'a> World<'a> {
             if let Some(parent) = decl.parent {
                 let named = (ClassId(start + parent), &*decl.name);
                 self.inside.entry(named).or_default().push(id);
+                if !decl.is_local {
+                    self.members.entry(named).or_insert(id);
+                }
             }
             let outer = match decl.parent {
                 _ if decl.is_local => None,
@@ -232,6 +248,41 @@ impl<'a> World<'a> {
     /// Among classes of one name, the one that `from` sees; and whether it can be no other. None when its build shows none
     /// of them to it: the class is then that of an artifact, or one that a build generates.
     fn nearest(&self, list: &[ClassId], from: u32) -> Option<(ClassId, bool)> {
+        // The classes stand in the order of their files, and a file means its own before any other.
+        let start = self.starts[from as usize];
+        let at = list.partition_point(|it| it.0 < start);
+        let is_own = |it: &&ClassId| self.file(**it) == Some(from);
+        if let Some(own) = list.get(at).filter(is_own) {
+            let is_alone = list.get(at + 1).filter(is_own).is_none();
+            let of_tests = is_of_tests(self.roots[from as usize]);
+            return Some((
+                *own,
+                is_alone && !self.modules.is_doubted(from, from, of_tests),
+            ));
+        }
+        let [first, _, ..] = list else {
+            return self.nearest_of(list, from);
+        };
+        let key = (*first, from);
+        let known = self.nearest.read().ok()?.get(&key).copied();
+        known.unwrap_or_else(|| {
+            let found = if list.len() > MOST_COPIES {
+                // The files stand in the order of their paths: the nearest are around it. It may still be another.
+                let low = at.saturating_sub(MOST_COPIES / 2);
+                let near = &list[low..list.len().min(low + MOST_COPIES)];
+                let found = self.nearest_of(near, from);
+                Some((found.map_or(*first, |it| it.0), false))
+            } else {
+                self.nearest_of(list, from)
+            };
+            if let Ok(mut all) = self.nearest.write() {
+                all.insert(key, found);
+            }
+            found
+        })
+    }
+
+    fn nearest_of(&self, list: &[ClassId], from: u32) -> Option<(ClassId, bool)> {
         let list = list.iter().filter(|it| !self.is_unseen(**it, from));
         let near = |id: &ClassId| {
             let file = self.file_of[id.0 as usize];

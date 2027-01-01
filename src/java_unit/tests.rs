@@ -68,7 +68,11 @@ fn a_member_that_no_text_writes_is_held_within_a_limit() {
     let list = many(&|it| format!(",T{it}"));
     let builders = many(&|_| "@Builder A() { } ".into());
     let builder = format!("import lombok.Builder; class A<T{list}> {{ {builders} }}");
-    for text in [record, builder] {
+    // The size of what is copied is not read again once the limit is passed.
+    let wide = format!("M<T{}>", ",T".repeat(200_000));
+    let wide_record = format!("record A({wide} a) {{ {} }}", many(&|_| "A { } ".into()));
+    let wide_builder = format!("import lombok.Builder; class A<T extends {wide}> {{ {builders} }}");
+    for text in [record, builder, wide_record, wide_builder] {
         let found = unit(&text);
         let held = |it: &Method| it.params.len() + it.type_params.len();
         let methods = found.types.iter().flat_map(|it| &it.methods);

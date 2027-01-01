@@ -155,7 +155,9 @@ impl SymbolMeta {
     fn declaration(&self) -> Declaration {
         Declaration {
             // The virtual machine runs `<init>` and `<clinit>`, names that no source can write (JVMS §2.9).
-            entry_point: !self.entry_kind.is_empty() || self.name.starts_with('<'),
+            entry_point: !self.entry_kind.is_empty()
+                || self.name.starts_with("<init>")
+                || self.name.starts_with("<clinit>"),
             test_code: matches!(
                 self.code_context.as_str(),
                 "test" | "bench" | "example" | "proof"

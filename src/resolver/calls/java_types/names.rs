@@ -2,7 +2,7 @@
 use super::types::{ClassId, Ty, VarId};
 use super::walk::Slot;
 use super::world::{join, World};
-use crate::java_unit::{Name, TypeParam, TypeRef};
+use crate::java_unit::{Import, Name, TypeParam, TypeRef};
 use std::sync::Arc;
 
 /// A place in the source, for the scope of a name.
@@ -25,6 +25,10 @@ pub(super) enum Locals<'s> {
     /// The scope around a place in a body.
     Around(&'s [Slot<'s>]),
 }
+
+/// How many types of one name the body of a class may hold. Past them the name is left open.
+/// source: a policy value: a body needs one for each of its methods, and a file of 1 MiB can hold 80,000.
+const MOST_OF_A_NAME: usize = 256;
 
 /// One name of a qualified type, with its type arguments.
 type Part = (Name, Vec<TypeRef>);
@@ -130,6 +134,9 @@ impl World<'_> {
                     }));
                 }
             }
+            if self.has_too_many(it, name) {
+                return Some(Ty::Unknown);
+            }
             if let Some(found) = self.local_type(it, name, locals) {
                 return Some(Ty::plain(found));
             }
@@ -161,6 +168,12 @@ impl World<'_> {
         }))
     }
 
+    /// Whether the body of `class` declares more types of that name than a name of the source may ask.
+    fn has_too_many(&self, class: ClassId, name: &str) -> bool {
+        let named = self.inside.get(&(class, name));
+        named.is_some_and(|it| it.len() > MOST_OF_A_NAME)
+    }
+
     /// The local class of that name in a body of `parent`, where it is in scope: the innermost, which hides the others
     /// (JLS §6.4.1).
     fn local_type(&self, parent: ClassId, name: &str, locals: Locals) -> Option<ClassId> {
@@ -185,10 +198,7 @@ impl World<'_> {
     /// The member type of that name, declared or inherited (JLS §8.5).
     pub(super) fn member_type(&self, class: ClassId, name: &str) -> Option<ClassId> {
         let declared = |id: ClassId| match self.file(id) {
-            Some(_) => {
-                let mut named = self.inside.get(&(id, name))?.iter();
-                named.find(|it| !self.decl(**it).is_local).copied()
-            }
+            Some(_) => self.members.get(&(id, name)).copied(),
             None => {
                 let outer = self.library.name(id.0 - self.file_of.len() as u32);
                 self.find(&join(outer, name), 0)
@@ -210,9 +220,11 @@ impl World<'_> {
     /// then the imports on demand.
     fn in_file(&self, name: &str, file: u32) -> Option<Ty> {
         let unit = &self.files[file as usize].unit;
-        let ends = |path: &str| path.rsplit('.').next() == Some(name);
-        let single = unit.imports.iter().filter(|it| !it.on_demand);
-        for it in single.filter(|it| ends(&it.path)) {
+        let imports = &self.imports[file as usize];
+        let Some(single) = imports.single(name) else {
+            return Some(Ty::Unknown);
+        };
+        for it in single {
             if let Some(found) = self.find_path(&it.path, file) {
                 return Some(Ty::plain(found));
             }
@@ -223,22 +235,23 @@ impl World<'_> {
         if let Some(found) = self.find(&join(&unit.package, name), file) {
             return Some(Ty::plain(found));
         }
-        self.on_demand(name, file).map(Ty::plain)
+        let Some(on_demand) = imports.on_demand() else {
+            return Some(Ty::Unknown);
+        };
+        self.on_demand(name, file, on_demand).map(Ty::plain)
     }
 
     /// The type that an import on demand gives, that of `java.lang` among them. A name that two of them give is an error
     /// (JLS §6.4.1): then the program has an API without the younger one, and one of the project is as old as the program.
-    fn on_demand(&self, name: &str, file: u32) -> Option<ClassId> {
-        let unit = &self.files[file as usize].unit;
-        let imports = unit.imports.iter().filter(|it| it.on_demand);
-        let imported = imports.clone().filter_map(|it| {
+    fn on_demand(&self, name: &str, file: u32, imports: &[&Import]) -> Option<ClassId> {
+        let imported = imports.iter().filter_map(|it| {
             let found = self.find(&join(&it.path, name), file);
             found.or_else(|| self.member_type(self.find_path(&it.path, file)?, name))
         });
         let all = imported.chain(self.find(&join("java.lang", name), file));
         let found = all.min_by_key(|it| (!self.is_project(*it), self.born(*it)))?;
         let is_late = self.is_late_type(found, file);
-        let is_open = is_late && imports.clone().any(|it| self.is_unread(it, file));
+        let is_open = is_late && self.any_unread(file);
         (!is_open).then_some(found)
     }
 
@@ -254,9 +267,13 @@ impl World<'_> {
         self.simple(name, &around).is_some()
     }
 
-    /// Whether the import is that of a package, or of a type, that no source shows.
-    fn is_unread(&self, it: &crate::java_unit::Import, file: u32) -> bool {
-        it.on_demand && !it.path.starts_with("java.") && self.find(&it.path, file).is_none()
+    /// Whether an import on demand is that of a package, or of a type, that no source shows.
+    fn any_unread(&self, file: u32) -> bool {
+        let imports = &self.imports[file as usize];
+        let is_unread =
+            |it: &&Import| !it.path.starts_with("java.") && self.find(&it.path, file).is_none();
+        let found = || imports.all_on_demand().iter().any(is_unread);
+        *imports.any_unread.get_or_init(found)
     }
 
     /// `a.b.Outer.Inner`, where `Inner` may be inherited by `Outer`.
@@ -276,7 +293,7 @@ impl World<'_> {
         let unit = &self.files[file as usize].unit;
         let inherits = std::iter::successors(at.class, |it| self.parent(*it))
             .any(|it| !self.ancestry(it).outside.is_empty());
-        if inherits || unit.imports.iter().any(|it| self.is_unread(it, file)) {
+        if inherits || self.any_unread(file) {
             return Ty::outside(&format!("?{name}"));
         }
         Ty::outside(&join(&unit.package, name))

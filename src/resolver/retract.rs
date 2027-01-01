@@ -405,7 +405,7 @@ fn supported_by_site(
 /// site another writer also resolves keeps its flag.
 ///
 /// The other writers' rows are read with one scan per `Calls_CallSite_*`
-/// table (four, `site_tables()`) and matched in memory, instead of one
+/// table (`site_tables()`) and matched in memory, instead of one
 /// `IN [...]` query per 500 sites and per table, which cost 1.3 s of a second
 /// `analyze_codebase` on ripgrep (issue #443). The scans return the sites of
 /// every row outside `ignored`. That includes the `lsp-definition` rows the

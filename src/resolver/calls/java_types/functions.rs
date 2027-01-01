@@ -1,8 +1,8 @@
 //! Functional interfaces (JLS §9.8, §9.9).
 use super::relate::{Fit, Relation};
 use super::types::{ClassId, Ty};
-use super::world::World;
-use crate::java_unit::Mods;
+use super::world::{Signature, World};
+use crate::java_unit::{Method, Mods};
 use std::collections::HashMap;
 
 /// The one abstract method of a functional interface, in the variables of the interface.
@@ -110,7 +110,7 @@ impl World<'_> {
     fn function_of(&self, id: ClassId) -> Option<&Functions> {
         let slot = &self.facts[id.0 as usize].function;
         if slot.get().is_none() {
-            let _ = slot.set(self.find_function(id));
+            let _ = slot.set(super::fuel::once(|| self.find_function(id)));
         }
         slot.get().and_then(Option::as_ref)
     }
@@ -120,63 +120,24 @@ impl World<'_> {
         if !self.is_interface(id) || !ancestry.outside.is_empty() {
             return None;
         }
-        let mut found: Option<(&str, Functions)> = None;
-        let mut concrete: HashMap<&str, Vec<Vec<Ty>>> = HashMap::new();
+        let mut finder = Finder {
+            world: self,
+            found: None,
+            concrete: HashMap::new(),
+            steps: 0,
+        };
         for (class, args) in &ancestry.all {
             if Ty::plain(*class) == self.object {
                 continue;
             }
             let signatures = self.signatures(*class);
             for (method, signature) in self.decl(*class).methods.iter().zip(signatures) {
-                let name = method.name.as_ref();
-                if method.mods.has(Mods::STATIC.with(Mods::PRIVATE)) {
-                    continue;
-                }
-                let params = signature.params.iter();
-                let params: Vec<Ty> = params.map(|it| it.with_args(*class, args)).collect();
-                let same = |other: &Vec<Ty>| self.same_erasure(other, &params);
-                let mut before = concrete.get(name).into_iter().flatten();
-                if self.is_of_object(name, &params) || before.any(same) {
-                    continue;
-                }
-                let again = found.as_mut().filter(|it| it.0 == name);
-                if let Some((_, it)) = again.filter(|it| same(&it.1.own.params)) {
-                    if method.mods.has(Mods::ABSTRACT) {
-                        it.narrow(
-                            self,
-                            signature.result.with_args(*class, args),
-                            &signature.result,
-                        );
-                    }
-                    continue;
-                }
-                if !method.mods.has(Mods::ABSTRACT) {
-                    concrete.entry(name).or_default().push(params);
-                    continue;
-                }
-                // Two of them make no function.
-                if found.is_some() {
+                if !finder.takes((*class, args), method, signature) {
                     return None;
                 }
-                let raw = Function {
-                    params: signature.params.iter().map(|it| self.erased(it)).collect(),
-                    result: self.erased(&signature.result),
-                    sure: true,
-                };
-                // An interface that extends the raw type has the function of it.
-                let own = if self.is_raw(*class, args) {
-                    raw.clone()
-                } else {
-                    Function {
-                        params,
-                        result: signature.result.with_args(*class, args),
-                        sure: true,
-                    }
-                };
-                found = Some((name, Functions { own, raw }));
             }
         }
-        found.map(|it| it.1)
+        finder.found.map(|it| it.1)
     }
 
     fn same_erasure(&self, a: &[Ty], b: &[Ty]) -> bool {
@@ -195,5 +156,71 @@ impl World<'_> {
                 && method.mods.has(Mods::PUBLIC)
                 && self.same_erasure(&signature.params, params)
         })
+    }
+}
+
+/// How many methods, and comparisons of two of one name, the function of an interface may ask. Past them it has none that is
+/// known.
+/// source: a policy value: `java.util.Comparator`, among the widest of the API, has 18 methods.
+const MOST_STEPS: usize = 1 << 14;
+
+/// The search of the abstract method of an interface, among its methods and those that it inherits.
+struct Finder<'w, 'a> {
+    world: &'w World<'a>,
+    found: Option<(&'w str, Functions)>,
+    concrete: HashMap<&'w str, Vec<Vec<Ty>>>,
+    steps: usize,
+}
+
+impl<'w> Finder<'w, '_> {
+    /// Reads one more method. False when the interface has no function.
+    fn takes(&mut self, of: (ClassId, &[Ty]), method: &'w Method, has: &Signature) -> bool {
+        let (name, world) = (method.name.as_ref(), self.world);
+        if method.mods.has(Mods::STATIC.with(Mods::PRIVATE)) {
+            return true;
+        }
+        let before = self.concrete.get(name).map_or(&[][..], Vec::as_slice);
+        self.steps += 1 + before.len();
+        if self.steps > MOST_STEPS {
+            return false;
+        }
+        let here = |it: &Ty| it.with_args(of.0, of.1);
+        let params: Vec<Ty> = has.params.iter().map(here).collect();
+        let same = |other: &Vec<Ty>| world.same_erasure(other, &params);
+        if world.is_of_object(name, &params) || before.iter().any(same) {
+            return true;
+        }
+        let again = self.found.as_mut().filter(|it| it.0 == name);
+        if let Some((_, it)) = again.filter(|it| same(&it.1.own.params)) {
+            if method.mods.has(Mods::ABSTRACT) {
+                it.narrow(world, here(&has.result), &has.result);
+            }
+            return true;
+        }
+        if !method.mods.has(Mods::ABSTRACT) {
+            self.concrete.entry(name).or_default().push(params);
+            return true;
+        }
+        // Two of them make no function.
+        if self.found.is_some() {
+            return false;
+        }
+        let raw = Function {
+            params: has.params.iter().map(|it| world.erased(it)).collect(),
+            result: world.erased(&has.result),
+            sure: true,
+        };
+        // An interface that extends the raw type has the function of it.
+        let own = if world.is_raw(of.0, of.1) {
+            raw.clone()
+        } else {
+            Function {
+                params,
+                result: here(&has.result),
+                sure: true,
+            }
+        };
+        self.found = Some((name, Functions { own, raw }));
+        true
     }
 }

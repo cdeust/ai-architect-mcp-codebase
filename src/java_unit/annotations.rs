@@ -1,6 +1,7 @@
 //! What an annotation says about the callers of a declaration. A framework, a proxy or an annotation processor finds the
 //! declarations that carry its annotations, and calls them from code that no source of the project shows.
 use super::lower::{children, Lower};
+use std::collections::BTreeSet;
 use tree_sitter::Node;
 
 /// The annotations that only say something of the code: those of the language (JLS §9.6.4), of nullness, and of the
@@ -69,6 +70,7 @@ impl Lower<'_> {
         if !self.source.contains(".class") && !self.source.contains(')') {
             return;
         }
+        let mut named = BTreeSet::new();
         let mut open = vec![(root, false, None)];
         while let Some((node, inside, of)) = open.pop() {
             if inside && node.kind() == "class_literal" {
@@ -81,9 +83,7 @@ impl Lower<'_> {
             if inside && node.kind() == "string_literal" {
                 let text = self.text_of(node);
                 if text.contains('(') {
-                    let mut names = super::mentions::names(text);
-                    super::mentions::with_accessors(&mut names);
-                    self.unit.mentions.extend(names);
+                    named.extend(super::mentions::names(text));
                 }
                 continue;
             }
@@ -91,5 +91,8 @@ impl Lower<'_> {
             let of = self.bodies.get(&node.id()).copied().or(of);
             open.extend(children(node).into_iter().map(|it| (it, inside, of)));
         }
+        let mut named: Vec<_> = named.into_iter().collect();
+        super::mentions::with_accessors(&mut named);
+        self.unit.mentions.extend(named);
     }
 }

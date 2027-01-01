@@ -25,6 +25,7 @@ mod fits;
 mod fuel;
 mod functions;
 mod generators;
+mod imports;
 mod infer;
 mod library;
 mod likely;

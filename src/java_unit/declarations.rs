@@ -174,11 +174,9 @@ impl Lower<'_> {
         let compact = node.kind() == "compact_constructor_declaration";
         let method = if compact {
             // JLS §8.10.4.2: its parameters are those of the record header.
-            let components = self.components(id);
-            let size = components.map(|it| 1 + it.ty.size()).sum();
+            let size = |it: &TypeDecl| components(it).map(|it| 1 + it.ty.size()).sum();
             let params = if self.may_copy(id, size) {
-                let components = self.components(id);
-                components
+                components(&self.unit.types[id as usize])
                     .map(|it| (it.name.clone(), it.ty.clone()))
                     .collect()
             } else {
@@ -189,11 +187,6 @@ impl Lower<'_> {
             method
         };
         self.with_body(id, method, node);
-    }
-
-    fn components(&self, id: TypeId) -> impl Iterator<Item = &Field> {
-        let fields = self.unit.types[id as usize].fields.iter();
-        fields.filter(|it| it.mods.has(Mods::GENERATED))
     }
 
     fn header(&self, id: TypeId, node: Node) -> Method {
@@ -357,4 +350,9 @@ impl Lower<'_> {
     pub(super) fn text_of(&self, node: Node) -> &str {
         self.source.get(node.byte_range()).unwrap_or_default()
     }
+}
+
+/// The components of a record.
+fn components(decl: &TypeDecl) -> impl Iterator<Item = &Field> {
+    decl.fields.iter().filter(|it| it.mods.has(Mods::GENERATED))
 }

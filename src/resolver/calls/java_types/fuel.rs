@@ -28,6 +28,14 @@ pub(super) fn with<T>(expressions: usize, walk: impl FnOnce() -> T) -> T {
     found
 }
 
+/// Computes what is kept for all files, with what a file without expressions may take: the same for whoever asks first.
+pub(super) fn once<T>(compute: impl FnOnce() -> T) -> T {
+    let left = LEFT.replace(OF_A_FILE);
+    let found = compute();
+    LEFT.set(left);
+    found
+}
+
 /// Takes `steps`. False when the file has no more, and then nothing that it says is proved.
 pub(super) fn spend(steps: usize) -> bool {
     let left = LEFT.get().saturating_sub(steps as u64);

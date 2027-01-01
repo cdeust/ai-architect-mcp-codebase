@@ -127,7 +127,8 @@ pub(super) fn apply(lower: &mut Lower, id: TypeId, node: Node) {
     let marks = lower.annotations(node);
     let read = lower.read_fields(node);
     // Each field asks the arguments of its annotations and of those of its class.
-    let asked = read.iter().map(|it| it.marks.length() + marks.length());
+    let of_class = marks.length();
+    let asked = read.iter().map(|it| it.marks.length() + of_class);
     let is_too_long = asked.sum::<usize>() > MOST_OF_A_CLASS;
     if is_too_long || read.iter().any(|it| it.marks.has("Delegate")) {
         let mods = &mut lower.unit.types[id as usize].mods;
@@ -213,7 +214,7 @@ impl Lower<'_> {
         let params = method.params.iter().map(|it| 1 + it.1.size());
         let bounds = method.type_params.iter().map(TypeParam::size);
         let size = method.result.size() + params.chain(bounds).sum::<usize>();
-        if !self.may_copy(id, size) {
+        if !self.may_copy(id, |_| size) {
             return;
         }
         let methods = &mut self.unit.types[id as usize].methods;

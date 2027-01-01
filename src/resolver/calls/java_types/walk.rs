@@ -369,12 +369,12 @@ impl<'w, 'a> Walk<'w, 'a> {
 
     /// A field that `import static` names (JLS §7.5.3, §7.5.4): a single import hides those on demand (§6.4.1).
     fn imported_field(&self, name: &str) -> Option<Value> {
-        let statics = self.unit.imports.iter().filter(|it| it.is_static);
-        let single = statics.clone().filter(|it| !it.on_demand);
-        for (class, _) in single
-            .filter_map(|it| it.path.rsplit_once('.'))
-            .filter(|it| it.1 == name)
-        {
+        let imports = &self.world.imports[self.file as usize];
+        let (Some(single), Some(on_demand)) = (imports.single(name), imports.on_demand()) else {
+            return Some(Value::unknown());
+        };
+        let single = single.iter().filter(|it| it.is_static);
+        for (class, _) in single.filter_map(|it| it.path.rsplit_once('.')) {
             let Some(id) = self.world.find_path(class, self.file) else {
                 return Some(Value::unknown());
             };
@@ -382,7 +382,7 @@ impl<'w, 'a> Walk<'w, 'a> {
                 return Some(found);
             }
         }
-        let mut on_demand = statics.filter(|it| it.on_demand);
+        let mut on_demand = on_demand.iter().filter(|it| it.is_static);
         on_demand.find_map(|it| {
             if !fuel::spend(fuel::OF_AN_IMPORT) {
                 return Some(Value::unknown());
