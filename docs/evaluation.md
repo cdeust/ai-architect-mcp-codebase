@@ -80,26 +80,26 @@ to read the files again.
 
 ## Calls of Java compared with a compiler
 
-Measured on 2027-01-01 at `945fe5d`, a commit of the branch of ADR-0067. Twelve
-public applications (3,265 to 114,578 lines) were compiled, and the calls that
-`javac` writes in the bytecode were compared with the graph by file, name and
-line. The resolver was tuned on these twelve, so the figures are those of a
-regression test, not of a repository that it never saw. The program that
-compares is not in this repository.
+Measured on 2027-01-01 with the release binary of ADR-0067. Twelve public
+applications (3,265 to 114,578 lines) were compiled, and the calls that `javac`
+writes in the bytecode were compared with the graph by file, name and line. The
+resolver was tuned on these twelve, so the figures are those of a regression
+test, not of a repository that it never saw. The program that compares is not
+in this repository.
 
-| | `c68b015`, before | `945fe5d` |
+| | `c68b015`, before | ADR-0067 |
 |---|---:|---:|
 | Calls found | 45.79 % | 99.89 % (30,094 of 30,128) |
 | Edges that are right | 68.26 % | 99.94 % (30,105 of 30,124) |
 | `exact` answers that are wrong | 1,406 | 0 |
 | `exact` answers that are right | 1,111 | 4,104 |
 
-Twenty-five other public applications were measured at the same commit. The
-resolver was not tuned on them, but they served to choose between its versions,
-so they are not a final test either. Another set of repositories is kept for
-one single measure of what is released.
+Twenty-five other public applications were measured with a build of the same
+day. The resolver was not tuned on them, but they served to choose between its
+versions, so they are not a final test either. Another set of repositories is
+kept for one single measure of what is released.
 
-| | 0.17.0 | `945fe5d` |
+| | 0.17.0 | ADR-0067 |
 |---|---:|---:|
 | Calls found | 32.48 % | 99.63 % (113,624 of 114,043; 99.4 to 99.9 at 95 %) |
 | Edges that are right | 63.27 % | 99.58 % (113,798 of 114,283) |

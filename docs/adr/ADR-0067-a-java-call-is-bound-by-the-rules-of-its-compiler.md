@@ -66,10 +66,9 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
 
 ## Consequences
 
-Measured on 1 January 2027 at `945fe5d`, a commit of the branch of this change whose calls are those of its last one,
-on the twelve repositories that the work was tuned on. They say what was reached there and promise nothing for another
-repository. The judge compiles each repository, reads the calls in the bytecode, and compares file, name and line. It
-is not in this repository.
+Measured on 1 January 2027 with the release binary of this change, on the twelve repositories that the work was tuned
+on. They say what was reached there and promise nothing for another repository. The judge compiles each repository,
+reads the calls in the bytecode, and compares file, name and line. It is not in this repository.
 
 | | `c68b015` | This change |
 |---|---:|---:|
@@ -78,11 +77,12 @@ is not in this repository.
 | `exact` answers that miss a caller, or name one too many | 1,406 | 0 |
 | `exact` answers that are right | 1,111 | 4,104 |
 
-On twenty-five other public applications, at the same commit: 99.63 % of the calls found (113,624 of 114,043), 99.58 % of the
-edges right (113,798 of 114,283), and 42 of 11,577 `exact` answers wrong (0.36 %). 0.17.0 had 32.48 %, 63.27 % and 5,248 of
-8,497. The work was not tuned on them, but they served to choose between versions; the last measure is taken once, on
-repositories kept apart. Of the 42, 30 miss a caller that only generated code holds, 4 miss a written call, and 8 name a
-caller that does not call. So `exact` is a rate that was measured, not a proof.
+On twenty-five other public applications, with a build of the same day from before the last edge of point 8: 99.63 % of
+the calls found (113,624 of 114,043), 99.58 % of the edges right (113,798 of 114,283), and 42 of 11,577 `exact` answers
+wrong (0.36 %). 0.17.0 had 32.48 %, 63.27 % and 5,248 of 8,497. The work was not tuned on them, but they served to
+choose between versions; the last measure is taken once, on repositories kept apart. Of the 42, 30 miss a caller that
+only generated code holds, 4 miss a written call, and 8 name a caller that does not call. So `exact` is a rate that was
+measured, not a proof.
 
 - **Each rule of doubt has a price, and a case that was run.** Of the methods that the judge asks about, these would
   answer `exact`, and rightly, without that rule alone: 316 for the code that a processor writes, 224 for an annotation on
@@ -93,12 +93,11 @@ caller that does not call. So `exact` is a rate that was measured, not a proof.
 - **An honest answer costs some `exact` ones.** A method with an annotation of a framework is `lower-bound`, also when
   nothing calls it.
 - **Time and size.** The processor time of a whole analysis by the release binary, as the mean of three runs that
-  alternate with those of the version before (`ad5148a`, a commit of #676): 2 % more, 11 % less and 2 % more on the three
-  largest repositories (114,578, 114,558 and 46,185 lines). The graph is 16 to 21 % larger, and the memory at its peak
-  7 to 12 %.
+  alternate with those of the version before: 2 % more, 11 % less and 2 % more on the three largest repositories
+  (114,578, 114,558 and 46,185 lines). The graph is 16 to 21 % larger, and the memory at its peak 7 to 12 %.
 - **The other languages do not change.** The nodes, the edges, the call sites and the answers of `get_impact` for some
-  sixty symbols each are the same, line by line, as those of `ad5148a`, on six repositories in Swift, TypeScript, Python,
-  Rust, C and Go.
+  sixty symbols each are the same, line by line, as those of the version before, on six repositories in Swift,
+  TypeScript, Python, Rust, C and Go.
 - **Two compilers check the rules in the tests.** `javac` 21 compiled four sources written from the JLS, and Lombok
   1.18.36 one with its annotations. The calls and the members that they wrote are the expected results of two tests. The
   comparison found eight errors that the twelve repositories did not show.
