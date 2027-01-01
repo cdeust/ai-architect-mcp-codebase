@@ -213,9 +213,9 @@ fn a_long_chain_of_modules_keeps_a_bounded_class_path() {
     let mut files: Vec<(String, String)> = Vec::new();
     for it in 0..COUNT {
         let on = it.checked_sub(1).map_or(String::new(), |it| {
-            format!("<dependency><groupId>g</groupId><artifactId>m{it}</artifactId></dependency>")
+            format!("<dependency><groupId>g</groupId><artifactId>m{it}</artifactId><version>1</version></dependency>")
         });
-        let pom = format!("<project><groupId>g</groupId><artifactId>m{it}</artifactId><dependencies>{on}</dependencies></project>");
+        let pom = format!("<project><groupId>g</groupId><artifactId>m{it}</artifactId><version>1</version><dependencies>{on}</dependencies></project>");
         files.push((format!("m{it}/pom.xml"), pom));
     }
     let item = "package p; public class Item { public static void go() { } }";

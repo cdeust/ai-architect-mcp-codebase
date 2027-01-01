@@ -331,7 +331,9 @@ impl<'a> Walk<'_, 'a> {
             Ty::Class(id, args) => {
                 let asked = Asked::of_value(name, self.class);
                 if let Some(found) = self.world.field(*id, args, asked) {
-                    return Head::Value(Value::of(self.world.opened(found.ty)).doubted(found.sure));
+                    // The type of the field says nothing of another copy of the class that has it.
+                    let sure = found.sure && self.is_settled(ty);
+                    return Head::Value(Value::of(self.world.opened(found.ty)).doubted(sure));
                 }
                 match self.world.member_type(*id, name) {
                     Some(id) => Head::Type(Ty::plain(id)),

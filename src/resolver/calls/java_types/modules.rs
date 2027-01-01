@@ -209,7 +209,7 @@ impl<'m, 'b> Index<'m, 'b> {
         if named.next().is_some() {
             return None;
         }
-        // A dependency without a version takes the one that `managed` gives it.
+        // A dependency without a version takes the one that `managed` gives it, and `of_maven` asks whether one does.
         let is_same =
             module.group == it.group && (it.version.is_empty() || module.version == it.version);
         let doubt = if is_same { Doubt::None } else { Doubt::Other };
@@ -279,14 +279,14 @@ impl<'m, 'b> Index<'m, 'b> {
     }
 
     fn of_maven(&self, own: &[&'b BuildFile]) -> Option<Vec<Edge>> {
-        let (mut found, mut managed) = (Vec::new(), HashSet::new());
+        let (mut found, mut managed) = (Vec::new(), HashMap::new());
         let mut builds: VecDeque<&BuildFile> = own.iter().copied().collect();
         let mut read: HashSet<*const BuildFile> = HashSet::new();
         while let Some(build) = builds.pop_front() {
             if !read.insert(build) {
                 continue;
             }
-            if build.is_open {
+            if build.is_open || read.len() > DEEPEST {
                 return None;
             }
             for it in &build.uses {
@@ -299,11 +299,14 @@ impl<'m, 'b> Index<'m, 'b> {
                     _ => doubt,
                 };
                 let is_kept = it.is_kept;
-                found.push(Edge { to, doubt, is_kept });
+                let has_version = !it.of.version.is_empty();
+                found.push((Edge { to, doubt, is_kept }, has_version));
             }
             for it in &build.managed {
-                let of = self.artifact(it)?;
-                managed.extend(of.filter(|it| it.1 == Doubt::Other).map(|it| it.0));
+                if let Some((to, doubt)) = self.artifact(it)? {
+                    let most = managed.entry(to).or_insert(doubt);
+                    *most = doubt.max(*most);
+                }
             }
             if let Some((parent, doubt)) = self.artifact(&build.parent)? {
                 if doubt == Doubt::Other {
@@ -312,10 +315,15 @@ impl<'m, 'b> Index<'m, 'b> {
                 builds.extend(self.modules[parent as usize].builds.iter().copied());
             }
         }
-        for it in found.iter_mut().filter(|it| managed.contains(&it.to)) {
-            it.doubt = Doubt::Other;
-        }
-        Some(found)
+        // A version that no file of the project gives comes from a parent or a list of versions that is not read.
+        let doubted = found.into_iter().map(|(mut it, has_version)| {
+            let given = managed.get(&it.to).copied();
+            if given == Some(Doubt::Other) || given.is_none() && !has_version {
+                it.doubt = Doubt::Other;
+            }
+            it
+        });
+        Some(doubted.collect())
     }
 
     /// The module of that key: the directory of that path, else the nearest to `from` that ends so, as in a build inside

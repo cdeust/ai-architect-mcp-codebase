@@ -390,7 +390,8 @@ impl<'w, 'a> Walk<'w, 'a> {
     fn static_field(&self, class: ClassId, name: &str) -> Option<Value> {
         let asked = Asked::of_itself(name, self.class);
         let found = self.world.field(class, &std::sync::Arc::from([]), asked)?;
-        let value = Value::of(self.world.opened(found.ty)).doubted(found.sure);
+        let sure = found.sure && self.is_the_one(class);
+        let value = Value::of(self.world.opened(found.ty)).doubted(sure);
         found.is_static.then_some(value)
     }
 

@@ -33,10 +33,12 @@ const OUT_RAW: &str = "Outside { proved: false }";
 #[test]
 fn a_dependency_of_the_module_says_which_copy_is_meant() {
     let module = |name: &str, uses: &str| {
-        format!("<project><parent><artifactId>root</artifactId></parent><artifactId>{name}</artifactId><dependencies>{uses}</dependencies></project>")
+        format!("<project><parent><artifactId>root</artifactId><version>1</version></parent><artifactId>{name}</artifactId><dependencies>{uses}</dependencies></project>")
     };
-    let on = |it: &str| format!("<dependency><artifactId>{it}</artifactId></dependency>");
-    let root = "<project><artifactId>root</artifactId></project>";
+    let on = |it: &str| {
+        format!("<dependency><artifactId>{it}</artifactId><version>1</version></dependency>")
+    };
+    let root = "<project><artifactId>root</artifactId><version>1</version></project>";
     let with = |uses: &str, of_b: &str| {
         let (app, a, b) = (module("app", uses), module("a", ""), module("b", of_b));
         calls(&[
@@ -171,7 +173,6 @@ fn a_dependency_is_a_module_by_all_of_its_coordinates() {
     for util in [own, inherited] {
         let of = |asked: &str| of_one(asked, "", util, "main");
         for more in [
-            "",
             "<version>1</version>",
             "<version>${project.version}</version>",
         ] {
@@ -180,6 +181,7 @@ fn a_dependency_is_a_module_by_all_of_its_coordinates() {
             // An artifact of somebody else, whatever its classes.
             assert_eq!(of(&asked("vendor", more)), "outside outside", "{more}");
         }
+        assert_eq!(of(&asked("g", "")), "likely likely");
         for more in [
             &version("2"),
             &version("${util}"),
@@ -190,7 +192,7 @@ fn a_dependency_is_a_module_by_all_of_its_coordinates() {
         }
         assert_eq!(of(&asked("${g}", "")), "likely likely");
         for scope in ["test", "runtime"] {
-            let more = format!("<scope>{scope}</scope>");
+            let more = format!("<version>1</version><scope>{scope}</scope>");
             assert_eq!(of(&asked("g", &more)), "likely certain", "{more}");
         }
     }
@@ -201,4 +203,63 @@ fn a_dependency_is_a_module_by_all_of_its_coordinates() {
     let of = |app: &str| of_one(&asked("g", ""), app, own, "main");
     assert_eq!(of(&managed("1")), "certain certain");
     assert_eq!(of(&managed("2")), "likely likely");
+    // The version comes from a list of versions or a parent that the project does not hold: it can be another one.
+    assert_eq!(of(""), "likely likely");
+}
+
+/// Counter-review of #677: the type of a static field hid that its class has two copies.
+#[test]
+fn a_static_field_of_a_class_with_two_copies_proves_nothing() {
+    let of = |ty: &str| format!("package p; public class Settings {{ public static {ty} VALUE; }}");
+    let (text, number) = (of("String"), of("Integer"));
+    let uses = [
+        ("package q; class A { ", "p.Settings.VALUE"),
+        (
+            "package q; import static p.Settings.VALUE; class A { ",
+            "VALUE",
+        ),
+        ("package q; import static p.Settings.*; class A { ", "VALUE"),
+        ("package q; import p.*; class A { ", "Settings.VALUE"),
+    ];
+    for (head, value) in uses {
+        let source = format!("{head}void t() {{ pick({value}); }}\n void pick(String s) {{}}\n void pick(Integer i) {{}} }}");
+        let user = ("c/src/main/java/q/A.java", &*source);
+        let copies = [
+            ("a/src/main/java/p/Settings.java", &*text),
+            ("b/src/main/java/p/Settings.java", &*number),
+        ];
+        let two = bound(&[copies[0], copies[1], user]);
+        assert!(two[0].ends_with('?'), "{value}: {two:?}");
+        assert_eq!(bound(&[copies[0], user]), ["1 pick -> A.pick:2"], "{value}");
+    }
+}
+
+/// Review of #677: each module of a chain of parents walked all those above it.
+#[test]
+fn a_chain_of_parents_past_its_bound_says_no_class_path() {
+    let of = |count: usize| {
+        let mut files = vec![("util/pom.xml".to_owned(), pom("util", "up", ""))];
+        for it in 0..count {
+            let above = format!("p{}", it + 1);
+            files.push((format!("p{it}/pom.xml"), pom(&format!("p{it}"), &above, "")));
+        }
+        let on = "<dependencies><dependency><groupId>g</groupId><artifactId>util</artifactId><version>1</version></dependency></dependencies>";
+        files.push(("app/pom.xml".to_owned(), pom("app", "p0", on)));
+        let (user, item) = (
+            "app/src/main/java/p/Use.java",
+            "util/src/main/java/p/Item.java",
+        );
+        files.push((user.to_owned(), CLIENT.to_owned()));
+        files.push((item.to_owned(), ITEM.to_owned()));
+        files.push((item.replace("util", "other"), ITEM.to_owned()));
+        let all: Vec<(&str, &str)> = files.iter().map(|it| (&*it.0, &*it.1)).collect();
+        let (found, ..) = resolved(&all);
+        let mut all = found.answers[user].values();
+        all.all(|it| matches!(it, Answer::Node { certain: true, .. }))
+    };
+    assert_eq!([of(3), of(200)], [true, false]);
+}
+
+fn pom(name: &str, parent: &str, more: &str) -> String {
+    format!("<project><parent><groupId>g</groupId><artifactId>{parent}</artifactId><version>1</version></parent><artifactId>{name}</artifactId>{more}</project>")
 }
