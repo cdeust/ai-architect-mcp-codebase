@@ -49,7 +49,7 @@ pub(super) struct Facts<'a> {
     pub(super) signatures: OnceLock<Vec<Signature>>,
     pub(super) fields: OnceLock<Vec<Ty>>,
     pub(super) bounds: OnceLock<Vec<Vec<Ty>>>,
-    pub(super) function: OnceLock<Option<super::functions::Function>>,
+    pub(super) function: OnceLock<Option<super::functions::Functions>>,
 }
 
 pub(super) struct World<'a> {

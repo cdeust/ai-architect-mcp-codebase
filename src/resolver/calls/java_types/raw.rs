@@ -39,6 +39,39 @@ impl World<'_> {
             .collect()
     }
 
+    /// What a value of `class` gives where its class declares `ty`: as `with_args`, and the capture of `? super Integer` is
+    /// also below the bound that the class declares, as in `Num<T extends Number>` (JLS §5.1.10). Inside another type
+    /// nothing here holds both bounds.
+    pub(super) fn given(&self, ty: &Ty, class: ClassId, seen: &[Ty]) -> Ty {
+        let bounds = self.class_bounds(class).iter();
+        let bound = |it: &Vec<Ty>| it.first().filter(|it| **it != self.object).cloned();
+        let bounds: Vec<Option<Ty>> = bounds
+            .zip(seen)
+            .map(|(it, arg)| bound(it).filter(|_| matches!(arg, Ty::Super(_))))
+            .collect();
+        if bounds.iter().all(Option::is_none) {
+            return ty.with_args(class, seen);
+        }
+        let above = match ty {
+            Ty::Var(var) if var.class == class && var.method.is_none() => {
+                bounds.get(var.index as usize).cloned().flatten()
+            }
+            _ => None,
+        };
+        if let Some(above) = above {
+            let own = vec![Ty::Any; seen.len()];
+            return Ty::Extends(Arc::new(above.with_args(class, &own)));
+        }
+        let args = seen.iter().zip(&bounds);
+        let args: Vec<Ty> = args
+            .map(|(arg, bound)| match bound {
+                Some(_) => Ty::Unknown,
+                None => arg.clone(),
+            })
+            .collect();
+        ty.with_args(class, &args)
+    }
+
     /// The method as a member of a raw type (JLS §4.8).
     pub(super) fn without_arguments(&self, it: Candidate) -> Candidate {
         Candidate {

@@ -553,3 +553,20 @@ class A {
         &["9 ok -> K.ok:4", "10 ok -> K.ok:4", "11 m -> A.m:6"],
     );
 }
+
+/// Review of #677: `ext.Box<Integer>` is not `ext.Box<String>`, though no source shows `Box`. `javac` 21 chooses the second
+/// method in both calls, with a `Box` of one parameter on the class path.
+#[test]
+fn an_unread_type_keeps_its_arguments_inside_another() {
+    let found = bound(&[(
+        "p/A.java",
+        "package p;
+import java.util.*;
+import ext.Box;
+class A {
+  void on(List<Box<String>> it) {}
+  void on(Collection<Box<Integer>> it) {}
+  void t(List<Box<Integer>> a, Collection<Box<Integer>> b) { on(a); on(b); } }",
+    )]);
+    assert_eq!(found, ["7 on -> A.on:6", "7 on -> A.on:6"]);
+}

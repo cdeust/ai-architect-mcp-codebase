@@ -187,7 +187,7 @@ impl World<'_> {
                 ty.without_outer(*id)
             };
             let seen = self.seen_through(class, args);
-            let ty = ty.with_args(*id, its).with_args(class, &seen);
+            let ty = self.given(&ty.with_args(*id, its), class, &seen);
             let is_raw = is_raw && !self.decl(*id).params.is_empty() || self.is_raw(*id, its);
             let is_erased = is_raw && !is_own && !mods.has(Mods::STATIC);
             let ty = if is_erased { self.erased(&ty) } else { ty };
@@ -379,14 +379,15 @@ impl World<'_> {
     ) -> Option<Candidate> {
         let signature = self.signatures(id).get(index)?;
         let its = self.seen_through(id, its);
-        let through = |it: &Ty| {
+        let in_class = |it: &Ty| {
             let it = if is_own {
                 it.clone()
             } else {
                 it.without_outer(id)
             };
-            it.with_args(id, &its).with_args(class, seen)
+            it.with_args(id, &its)
         };
+        let through = |it: &Ty| in_class(it).with_args(class, seen);
         let captures = |it: &Ty| it.with_args(id, &its).names_a_capture(class, seen);
         let bounds = signature.bounds.iter();
         let at = MethodId {
@@ -397,7 +398,7 @@ impl World<'_> {
             id: at,
             params: signature.params.iter().map(through).collect(),
             captured: signature.params.iter().map(captures).collect(),
-            result: through(&signature.result),
+            result: self.given(&in_class(&signature.result), class, seen),
             bounds: bounds.map(|it| it.iter().map(through).collect()).collect(),
             varargs: self.decl(id).methods[index].mods.has(Mods::VARARGS),
             may_be_hidden: false,
@@ -431,6 +432,7 @@ impl World<'_> {
             Ty::Extends(it) => self.erased(it),
             Ty::Any | Ty::Super(_) => self.object.clone(),
             Ty::Array(it) => Ty::array_of(self.erased(it)),
+            Ty::Outside(name, _) => Ty::outside(name),
             _ => ty.clone(),
         }
     }

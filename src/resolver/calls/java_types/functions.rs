@@ -13,12 +13,24 @@ pub(super) struct Function {
     pub(super) sure: bool,
 }
 
+/// The function of a functional interface, and that of its raw type: the erasure of what the method declares where it is
+/// declared, a bound of a parameter included (JLS §4.6, §4.8, §9.9).
+#[derive(Debug)]
+pub(super) struct Functions {
+    own: Function,
+    raw: Function,
+}
+
 impl World<'_> {
     /// The function type of `ty`; none for a type that is no functional interface, or that no source shows.
     pub(super) fn function(&self, ty: &Ty) -> Option<Function> {
         match ty {
             Ty::Class(id, args) => {
                 let found = self.function_of(*id)?;
+                if self.is_raw(*id, args) {
+                    return Some(found.raw.clone());
+                }
+                let found = &found.own;
                 let args = self.without_wildcards(*id, args);
                 let through = |it: &Ty| self.opened(it.with_args(*id, &args));
                 Some(Function {
@@ -35,10 +47,6 @@ impl World<'_> {
 
     /// JLS §9.9: the parameterization that a wildcard stands for.
     fn without_wildcards(&self, id: ClassId, args: &[Ty]) -> Vec<Ty> {
-        if args.is_empty() {
-            let params = self.decl(id).params.len();
-            return vec![self.object.clone(); params];
-        }
         let bounds = self.class_bounds(id);
         let args = args.iter().enumerate();
         args.map(|(i, it)| match it {
@@ -52,7 +60,7 @@ impl World<'_> {
         .collect()
     }
 
-    fn function_of(&self, id: ClassId) -> Option<&Function> {
+    fn function_of(&self, id: ClassId) -> Option<&Functions> {
         let slot = &self.facts[id.0 as usize].function;
         if slot.get().is_none() {
             let _ = slot.set(self.find_function(id));
@@ -60,12 +68,12 @@ impl World<'_> {
         slot.get().and_then(Option::as_ref)
     }
 
-    fn find_function(&self, id: ClassId) -> Option<Function> {
+    fn find_function(&self, id: ClassId) -> Option<Functions> {
         let ancestry = self.ancestry(id);
         if !self.is_interface(id) || !ancestry.outside.is_empty() {
             return None;
         }
-        let mut found: Option<(&str, Function)> = None;
+        let mut found: Option<(&str, Functions)> = None;
         let mut concrete: HashMap<&str, Vec<Vec<Ty>>> = HashMap::new();
         for (class, args) in &ancestry.all {
             if Ty::plain(*class) == self.object {
@@ -84,7 +92,7 @@ impl World<'_> {
                 if self.is_of_object(name, &params)
                     || found
                         .as_ref()
-                        .is_some_and(|it| it.0 == name && same(&it.1.params))
+                        .is_some_and(|it| it.0 == name && same(&it.1.own.params))
                     || before.any(same)
                 {
                     continue;
@@ -97,13 +105,22 @@ impl World<'_> {
                 if found.is_some() {
                     return None;
                 }
-                let result = signature.result.with_args(*class, args);
-                let function = Function {
-                    params,
-                    result,
+                let raw = Function {
+                    params: signature.params.iter().map(|it| self.erased(it)).collect(),
+                    result: self.erased(&signature.result),
                     sure: true,
                 };
-                found = Some((name, function));
+                // An interface that extends the raw type has the function of it.
+                let own = if self.is_raw(*class, args) {
+                    raw.clone()
+                } else {
+                    Function {
+                        params,
+                        result: signature.result.with_args(*class, args),
+                        sure: true,
+                    }
+                };
+                found = Some((name, Functions { own, raw }));
             }
         }
         found.map(|it| it.1)

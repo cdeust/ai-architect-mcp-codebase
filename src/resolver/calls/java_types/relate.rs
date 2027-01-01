@@ -46,6 +46,8 @@ pub(super) struct Relation<'w, 'a> {
     /// (JLS §15.12.2.6).
     pub(super) is_unchecked: bool,
     depth: u8,
+    /// Between type arguments, where nothing is converted (JLS §4.5.1, §4.10.2).
+    pub(super) is_within: bool,
 }
 
 impl<'w, 'a> Relation<'w, 'a> {
@@ -58,6 +60,7 @@ impl<'w, 'a> Relation<'w, 'a> {
             is_shared: false,
             is_unchecked: false,
             depth: 0,
+            is_within: false,
         }
     }
 
@@ -223,8 +226,9 @@ impl<'w, 'a> Relation<'w, 'a> {
                 if raw || with.is_empty() {
                     // To `List<?>` nothing is left unchecked.
                     let is_any = |it: &Ty| matches!(it, Ty::Extends(it) if **it == world.object);
-                    self.is_unchecked |= wanted.iter().any(|it| *it != Ty::Any && !is_any(it));
-                    return sure(!self.is_strict);
+                    self.is_unchecked |=
+                        !self.is_within && wanted.iter().any(|it| *it != Ty::Any && !is_any(it));
+                    return sure(!self.is_strict && !self.is_within);
                 }
                 let with: Vec<Ty> = with.iter().map(|it| it.with_args(id, args)).collect();
                 self.contained_args(&with, wanted)
@@ -248,8 +252,10 @@ impl<'w, 'a> Relation<'w, 'a> {
 
     /// Whether the arguments of one type are contained by those of another of the same class.
     fn contained_args(&mut self, own: &[Ty], wanted: &[Ty]) -> Fit {
+        let around = std::mem::replace(&mut self.is_within, true);
         let pairs = own.iter().zip(wanted);
         let fit = pairs.map(|(a, b)| self.contained(a, b)).min();
+        self.is_within = around;
         self.softened(fit.unwrap_or(Fit::Yes))
     }
 
@@ -329,23 +335,17 @@ impl<'w, 'a> Relation<'w, 'a> {
                 if !self.world.is_same(*x, *y) {
                     return Fit::No;
                 }
-                if xs.is_empty() || ys.is_empty() {
-                    return Fit::Yes;
+                // `List` is not `List<String>` (JLS §4.3.4).
+                if xs.is_empty() != ys.is_empty() {
+                    return Fit::No;
                 }
-                let pairs = xs.iter().zip(ys.iter());
-                pairs
-                    .map(|(a, b)| {
-                        let fit = self.same(a, b);
-                        // JLS §18.2.4: a wildcard equals no variable; here it may be read for its capture.
-                        let (one, other) = (is_wildcard(a), is_wildcard(b));
-                        fit.min(if one != other { Fit::Maybe } else { Fit::Yes })
-                    })
-                    .min()
-                    .unwrap_or(Fit::Yes)
+                self.same_args(xs, ys)
             }
-            (Ty::Outside(x, _), Ty::Outside(y, _)) => {
-                if x == y {
-                    Fit::Yes
+            (Ty::Outside(x, xs), Ty::Outside(y, ys)) => {
+                if x == y && xs.len() != ys.len() {
+                    Fit::Maybe
+                } else if x == y {
+                    self.same_args(xs, ys)
                 } else if x.starts_with('?') || y.starts_with('?') {
                     Fit::Maybe
                 } else {
@@ -366,6 +366,16 @@ impl<'w, 'a> Relation<'w, 'a> {
             }
             _ => sure(a == b),
         }
+    }
+
+    fn same_args(&mut self, own: &[Ty], others: &[Ty]) -> Fit {
+        let pairs = own.iter().zip(others).map(|(a, b)| {
+            let fit = self.same(a, b);
+            // JLS §18.2.4: a wildcard equals no variable; here it may be read for its capture.
+            let (one, other) = (is_wildcard(a), is_wildcard(b));
+            fit.min(if one != other { Fit::Maybe } else { Fit::Yes })
+        });
+        pairs.min().unwrap_or(Fit::Yes)
     }
 }
 

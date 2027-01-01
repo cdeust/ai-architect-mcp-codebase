@@ -154,9 +154,17 @@ impl Relation<'_, '_> {
         holds: impl FnOnce(&mut Self, &Ty, &Ty) -> Fit,
     ) -> Fit {
         let before = std::mem::replace(&mut self.is_poly, a.is_poly || b.is_poly);
-        let fit = holds(self, &a.ty, &b.ty);
+        let fit = self.between_bounds(|it| holds(it, &a.ty, &b.ty));
         let fit = self.softened(fit);
         self.is_poly = before;
+        fit
+    }
+
+    /// `javac` 21 lets `List` be the `T extends List<String>` of a `List<T>`, for it converts between two bounds.
+    fn between_bounds(&mut self, holds: impl FnOnce(&mut Self) -> Fit) -> Fit {
+        let within = std::mem::replace(&mut self.is_within, false);
+        let fit = holds(self);
+        self.is_within = within;
         fit
     }
 
@@ -168,7 +176,7 @@ impl Relation<'_, '_> {
         let declared = self.var(var).declared.clone();
         let mut worst = Fit::Yes;
         for bound in declared {
-            let fit = self.sub(ty, &bound);
+            let fit = self.between_bounds(|it| it.sub(ty, &bound));
             // The arguments of a bound may name variables that later arguments fix.
             let fit = if fit == Fit::No && bound.has_infer() {
                 self.erased_sub(ty, &bound)
