@@ -368,6 +368,50 @@ fn a_dependency_of_a_dependency_takes_the_version_that_the_module_gives() {
     assert_eq!([of("1"), of("2")], [true, false]);
 }
 
+/// Review of #678: a list that was not read may give another version to what a dependency brings, whatever this one writes.
+/// That one counts before the version of the dependency (maven.apache.org, "Dependency Management").
+#[test]
+fn what_was_not_read_may_change_the_version_of_what_a_dependency_brings() {
+    let one = |name: &str, more: &str| {
+        format!("<dependency><groupId>g</groupId><artifactId>{name}</artifactId><version>1</version>{more}</dependency>")
+    };
+    let list = |name: &str| one(name, "<type>pom</type><scope>import</scope>");
+    let root = |name: &str, more: &str| {
+        format!("<project><groupId>g</groupId><artifactId>{name}</artifactId><version>1</version>{more}</project>")
+    };
+    let of = |managed: &[String], asked: &str| {
+        let managed = managed.concat();
+        let app = format!("<dependencyManagement><dependencies>{managed}</dependencies></dependencyManagement><dependencies>{}</dependencies>", one(asked, ""));
+        let mid = format!("<dependencies>{}</dependencies>", one("util", ""));
+        let util = format!(
+            "<dependencyManagement><dependencies>{}</dependencies></dependencyManagement>",
+            one("util", "")
+        );
+        let (found, ..) = resolved(&[
+            ("app/pom.xml", &root("app", &app)),
+            ("mid/pom.xml", &root("mid", &mid)),
+            ("known/pom.xml", &root("known", &util)),
+            ("util/pom.xml", &root("util", "")),
+            ("app/src/main/java/p/Use.java", CLIENT),
+            ("util/src/main/java/p/Item.java", ITEM),
+        ]);
+        let mut all = found.answers["app/src/main/java/p/Use.java"].values();
+        all.all(|it| matches!(it, Answer::Node { certain: true, .. }))
+    };
+    for (managed, is_sure) in [
+        (vec![], true),
+        (vec![list("known")], true),
+        (vec![list("absent")], false),
+        (vec![list("absent"), list("known")], false),
+        (vec![list("known"), list("absent")], true),
+        (vec![list("absent"), one("util", "")], true),
+    ] {
+        assert_eq!(of(&managed, "mid"), is_sure, "{managed:?}");
+        // A version that the module itself writes counts before all of them.
+        assert!(of(&managed, "util"), "{managed:?}");
+    }
+}
+
 /// Counter-review of #677: the type of a static field hid that its class has two copies.
 #[test]
 fn a_static_field_of_a_class_with_two_copies_proves_nothing() {

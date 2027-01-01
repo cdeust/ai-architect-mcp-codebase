@@ -59,8 +59,8 @@ pub(crate) struct Unit {
     pub(crate) types: Vec<TypeDecl>,
     pub(crate) exprs: Vec<Expr>,
     pub(crate) stmts: Vec<Stmt>,
-    /// The types that a class literal names inside an annotation.
-    pub(crate) named_by_annotations: Vec<TypeRef>,
+    /// The types that a class literal names inside an annotation, each with the type in whose body it stands.
+    pub(crate) named_by_annotations: Vec<(Option<TypeId>, TypeRef)>,
     /// The names that a part which was not read may call, or that an annotation of Lombok calls; empty for a file read in
     /// full.
     pub(crate) mentions: Vec<Name>,

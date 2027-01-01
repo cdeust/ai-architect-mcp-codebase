@@ -151,14 +151,14 @@ impl Doubts<'_, '_> {
     /// Every method of a class that an annotation names, except a private one, may be called by what reads the annotation.
     fn of_annotations(&mut self) {
         for (file, it) in self.world.files.iter().enumerate() {
-            let at = At {
-                file: Some(file as u32),
-                class: None,
-                method: None,
-                header_of: None,
-                locals: Locals::At(None),
-            };
-            for ty in &it.unit.named_by_annotations {
+            for (of, ty) in &it.unit.named_by_annotations {
+                let at = At {
+                    file: Some(file as u32),
+                    class: of.map(|it| ClassId(self.world.starts[file] + it)),
+                    method: None,
+                    header_of: None,
+                    locals: Locals::At(None),
+                };
                 let Ty::Class(class, _) = self.world.resolve(ty, &at) else {
                     continue;
                 };

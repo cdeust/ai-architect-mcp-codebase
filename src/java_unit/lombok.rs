@@ -35,7 +35,7 @@ impl Annotations {
     }
 
     pub(super) fn length(&self) -> usize {
-        self.0.iter().map(|it| it.1.len()).sum()
+        self.0.iter().map(|it| it.0.len() + it.1.len()).sum()
     }
 
     /// The strings of `name = {"a", "b"}`, or of `name = "a"`.

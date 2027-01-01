@@ -16,6 +16,7 @@ mod admission;
 mod ages;
 mod ancestry;
 mod calls;
+mod class_path;
 mod conditional;
 mod creation;
 mod doubts;
@@ -147,9 +148,12 @@ impl JavaTypes {
             store.replace_java_doubts(&BTreeMap::new())?;
             return Ok(Self::default());
         }
-        let lengths = in_parallel(rows.len(), |index| crate::java_unit::length(&rows[index].1))?;
-        let sizes = rows.iter().map(|it| it.1.len()).zip(lengths);
-        let files = in_parallel(crate::java_unit::within_all(sizes), |index| {
+        let sizes: Vec<usize> = rows.iter().map(|it| it.1.len()).collect();
+        let count = crate::java_unit::within_all(&sizes, |some| {
+            let length = |index: usize| crate::java_unit::length(&rows[some.start + index].1);
+            in_parallel(some.len(), length)
+        })?;
+        let files = in_parallel(count, |index| {
             let (path, bytes) = &rows[index];
             crate::java_unit::unpack(bytes).map(|unit| File {
                 path: path.clone(),

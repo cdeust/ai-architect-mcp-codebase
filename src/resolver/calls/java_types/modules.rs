@@ -1,7 +1,7 @@
 //! The modules of a build, and which of them a file sees (JLS §7.3; [`crate::java_unit::BuildFile`]).
+use super::class_path::{class_path, Asked, Doubt, Edge, Given, Managed, Seen};
 use super::world::File;
 use crate::java_unit::{is_gradle, module_key, of_gradle, of_maven, Artifact, BuildFile, Parent};
-use std::collections::hash_map::Entry;
 use std::collections::{HashMap, VecDeque};
 
 /// How a file sees another one, the nearest last.
@@ -27,27 +27,6 @@ pub(super) struct Modules {
     releases: Vec<u8>,
 }
 
-/// A module on the class path of another one.
-#[derive(Debug, Clone, Copy)]
-struct Seen {
-    place: u32,
-    doubt: Doubt,
-}
-
-/// What a build file leaves open of a dependency, the worst last.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Doubt {
-    None,
-    /// Only the tests of the module see it.
-    OfTests,
-    /// It may be an artifact that is none of the modules.
-    Other,
-}
-
-/// The most modules that one sees before its class path counts as unknown: each module keeps its own list.
-/// source: a policy value, far over what real builds have: at most 37 build files in one of twelve public applications
-/// (1 January 2027). Without a bound, a chain of 8,000 modules took 676 MB.
-const WIDEST: usize = 1_024;
 /// A policy value: how many build files one may inherit from, so that a cycle, which no build accepts, ends.
 const DEEPEST: usize = 32;
 
@@ -153,33 +132,6 @@ fn above(path: &str) -> impl Iterator<Item = &str> {
 
 fn parent(path: &str) -> Option<&str> {
     (!path.is_empty()).then(|| path.rsplit_once('/').map_or("", |it| it.0))
-}
-
-/// What a build file asks for, by module.
-#[derive(Debug, Clone, Copy)]
-struct Edge {
-    to: u32,
-    doubt: Doubt,
-    /// It does not go on to the modules that depend on this one.
-    is_kept: bool,
-}
-
-/// What a build file says of the version of a module that a dependency does not write.
-#[derive(Debug, Clone, Copy)]
-struct Given {
-    /// It may be another one than that of the module.
-    doubt: Doubt,
-    scope: Doubt,
-    is_kept: bool,
-    /// What was not read may give another one before it.
-    is_open: bool,
-}
-
-/// What one module asks for.
-#[derive(Default)]
-struct Asked {
-    edges: Vec<Edge>,
-    managed: HashMap<u32, Given>,
 }
 
 struct Index<'m, 'b> {
@@ -310,7 +262,7 @@ impl<'m, 'b> Index<'m, 'b> {
                 let Some((to, doubt)) = self.artifact(&it.of)? else {
                     continue;
                 };
-                let given = managed.get(&to);
+                let given = managed.given.get(&to);
                 // A version that the dependency writes counts before any other.
                 let is_sure = !it.of.version.is_empty()
                     || given.is_some_and(|it| !it.is_open && it.doubt != Doubt::Other);
@@ -334,22 +286,21 @@ impl<'m, 'b> Index<'m, 'b> {
     }
 
     /// The modules that these build files, what they inherit and the lists that they import give a version to.
-    fn managed(&self, own: &[&'b BuildFile]) -> Option<HashMap<u32, Given>> {
-        let (mut found, mut read) = (HashMap::new(), Vec::new());
-        self.manage(own, &mut false, &mut found, &mut read)?;
+    fn managed(&self, own: &[&'b BuildFile]) -> Option<Managed> {
+        let mut found = Managed::default();
+        self.manage(own, &mut found, &mut Vec::new())?;
         Some(found)
     }
 
     /// Adds what these build files manage and `found` has not. What one writes counts before what its parent does, that before
-    /// each list, and the first list before the next. `is_open`: something before them was not read.
+    /// each list, and the first list before the next.
     /// source: maven.apache.org, "Introduction to the Dependency Mechanism", "Importing Dependencies"; maven-model-builder
     /// 3.9, `DefaultModelBuilder.build`, which merges the parents before it imports the lists, and
     /// `DefaultDependencyManagementImporter`, which keeps the version that is already there.
     fn manage(
         &self,
         own: &[&'b BuildFile],
-        is_open: &mut bool,
-        found: &mut HashMap<u32, Given>,
+        found: &mut Managed,
         read: &mut Vec<&'b BuildFile>,
     ) -> Option<()> {
         let (chain, is_whole) = self.inherited(own)?;
@@ -364,19 +315,19 @@ impl<'m, 'b> Index<'m, 'b> {
                     doubt,
                     scope,
                     is_kept: it.is_kept,
-                    is_open: *is_open,
+                    is_open: found.is_open,
                 });
                 given.doubt = given.doubt.max(doubt);
             }
             for (to, given) in of_build {
-                found.entry(to).or_insert(given);
+                found.given.entry(to).or_insert(given);
             }
         }
-        *is_open |= !is_whole;
+        found.is_open |= !is_whole;
         for it in chain.iter().flat_map(|it| &it.lists) {
             let Some((list, Doubt::None)) = self.artifact(it)? else {
                 // The list of another version gives what is not read.
-                *is_open |= !is_of_spring(it);
+                found.is_open |= !is_of_spring(it);
                 continue;
             };
             for build in &self.modules[list as usize].builds {
@@ -387,7 +338,7 @@ impl<'m, 'b> Index<'m, 'b> {
                     return None;
                 }
                 read.push(build);
-                self.manage(&[build], is_open, found, read)?;
+                self.manage(&[build], found, read)?;
             }
         }
         Some(())
@@ -449,46 +400,4 @@ impl<'m, 'b> Index<'m, 'b> {
 fn is_of_spring(it: &Artifact) -> bool {
     let names = ["spring-boot-starter-parent", "spring-boot-dependencies"];
     &*it.group == "org.springframework.boot" && names.contains(&&*it.name)
-}
-
-/// The modules on the class path of one, by their place: its own dependencies first, then those that these bring.
-/// source: maven.apache.org, "Introduction to the Dependency Mechanism": the nearest definition, then the first
-fn class_path(module: u32, direct: &[Option<Asked>]) -> Option<HashMap<u32, Seen>> {
-    let own = Seen {
-        place: 0,
-        doubt: Doubt::None,
-    };
-    let managed = &direct[module as usize].as_ref()?.managed;
-    let mut seen = HashMap::from([(module, own)]);
-    let mut open = VecDeque::from([(module, Doubt::None)]);
-    while let Some((at, doubt)) = open.pop_front() {
-        // What a dependency brings that its build file does not say may be anything.
-        for it in &direct[at as usize].as_ref()?.edges {
-            let is_kept = it.is_kept && at != module;
-            let doubt = if is_kept {
-                Doubt::Other
-            } else {
-                it.doubt.max(doubt)
-            };
-            // The module gives their versions to the dependencies of its dependencies too (the same page, "Dependency
-            // Management").
-            let given = managed.get(&it.to).filter(|_| at != module);
-            let doubt = given.map_or(doubt, |it| doubt.max(it.doubt).max(it.scope));
-            let place = seen.len() as u32;
-            match seen.entry(it.to) {
-                Entry::Occupied(mut it) => {
-                    let before = it.get().doubt;
-                    it.get_mut().doubt = before.min(doubt);
-                }
-                Entry::Vacant(free) => {
-                    free.insert(Seen { place, doubt });
-                    open.push_back((it.to, doubt));
-                }
-            }
-        }
-        if seen.len() > WIDEST {
-            return None;
-        }
-    }
-    Some(seen)
 }

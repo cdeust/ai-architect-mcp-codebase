@@ -153,6 +153,27 @@ fn a_row_whose_indices_make_no_tree_is_refused() {
             }
         }
     });
+    // A local type that no code holds: a walk starts where there is no type around, and another one reads each method.
+    damaged(|it| {
+        let id = it.stmts.len() as u32;
+        it.stmts.push(Stmt::Block(vec![id]));
+        let mut alone = it.types[0].clone();
+        (alone.parent, alone.is_local) = (None, true);
+        alone.fields.clear();
+        alone.methods[0].body = Some(id);
+        it.types.push(alone);
+    });
+    damaged(|it| {
+        let mut alone = it.types[1].clone();
+        alone.is_local = true;
+        alone.methods = it.types[0].methods.clone();
+        alone.methods[0].body = Some(99);
+        it.types.push(alone);
+    });
+    damaged(|it| {
+        let ty = it.types[1].extends[0].clone();
+        it.named_by_annotations.push((Some(99), ty));
+    });
     damaged(|it| {
         // Each holds the one before: no source nests so deep.
         let first = it.exprs.len() as u32;
@@ -200,9 +221,17 @@ fn the_deepest_source_that_the_parser_accepts_is_whole() {
 #[test]
 fn the_rows_of_a_graph_have_a_bound_together() {
     const MB: usize = 1 << 20;
+    let expanded = std::cell::Cell::new(0);
     let read = |rows: &[(usize, usize)], count: usize| {
-        let all = rows.iter().cycle().take(rows.len() * count);
-        within_all(all.map(|it| (it.0, it.1 as u64)))
+        let all: Vec<_> = rows.iter().cycle().take(rows.len() * count).collect();
+        let sizes: Vec<usize> = all.iter().map(|it| it.0).collect();
+        expanded.set(0);
+        let lengths = |some: std::ops::Range<usize>| {
+            let some: Vec<u64> = all[some].iter().map(|it| it.1 as u64).collect();
+            expanded.set(expanded.get() + some.iter().sum::<u64>());
+            Ok(some)
+        };
+        within_all(&sizes, lengths).expect("no row fails")
     };
     // Rows as those of real sources: 13 times their size at most.
     assert_eq!(read(&[(10_000, 130_000), (500, 4_000)], 50_000), 100_000);
@@ -211,6 +240,8 @@ fn the_rows_of_a_graph_have_a_bound_together() {
     // 128 KB that expand to 32 MB, four hundred times: 12.5 GB.
     let most = read(&[(128 * 1024, 32 * MB)], 400);
     assert_eq!(most, (512 + 32 * 400 / 8) / 32);
+    // Those past the bound are not expanded to learn that they are.
+    assert!(expanded.get() <= ((most + 16) * 32 * MB) as u64);
     let row = pack("p/A.java", &unit("class A { }")).expect("a row");
     assert!(length(&row) > 100 && length(&repeated(b' ', 8 << 20)) == 0);
 }

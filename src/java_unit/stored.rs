@@ -2,6 +2,7 @@
 use super::Unit;
 use crate::parser::MAX_PARSE_BYTES;
 use std::io::{Read, Write};
+use std::ops::Range;
 
 /// The bytes that the graph keeps. JSON, because the crate already reads and writes it, and because a field that a later
 /// release adds makes an old row unreadable, never misread; compressed, because the names of a file repeat.
@@ -79,7 +80,7 @@ fn expanded(bytes: &[u8]) -> Option<Vec<u8>> {
 
 /// How many bytes it writes; none when that is more than a row may have.
 fn expand(bytes: &[u8], to: &mut impl Write) -> Option<u64> {
-    let most = MAX_ROW.min(MAX_RATIO * bytes.len() as u64);
+    let most = most_of(bytes.len());
     let mut frames = zstd::stream::read::Decoder::with_buffer(bytes).ok()?;
     frames.window_log_max(MAX_WINDOW_LOG).ok()?;
     let length = std::io::copy(&mut frames.take(most + 1), to).ok()?;
@@ -91,17 +92,38 @@ pub(crate) fn length(bytes: &[u8]) -> u64 {
     expand(bytes, &mut std::io::sink()).unwrap_or(0)
 }
 
-/// The rows that are read, of all those of a graph in their order, each given by its size and by its [`length`]: they are
-/// in memory together, so they have a bound together. Past it a row is not read, and its file proves nothing.
-pub(crate) fn within_all(rows: impl Iterator<Item = (usize, u64)> + Clone) -> usize {
-    let size: u64 = rows.clone().map(|it| it.0 as u64).sum();
+/// How many rows are read, of all those of a graph in their order, given by their sizes: they are in memory together, so
+/// they have a bound together. Past it a row is not read, and its file proves nothing. `lengths` gives the [`length`] of
+/// some of them, which costs the time to expand them: it is asked for as many at once as `ALL_ROWS` holds at most, and for
+/// none once the bound is passed.
+pub(crate) fn within_all(
+    sizes: &[usize],
+    mut lengths: impl FnMut(Range<usize>) -> Result<Vec<u64>, String>,
+) -> Result<usize, String> {
+    let size: u64 = sizes.iter().map(|it| *it as u64).sum();
     let most = ALL_ROWS + MAX_RATIO_OF_ALL * size;
-    let mut length = 0;
-    rows.take_while(|it| {
-        length += it.1;
-        length <= most
-    })
-    .count()
+    let (mut start, mut all) = (0, 0);
+    while start < sizes.len() {
+        let mut asked = 0;
+        let next = sizes[start..].iter().take_while(|it| {
+            asked += most_of(**it);
+            asked <= ALL_ROWS
+        });
+        let end = start + next.count();
+        for (index, length) in (start..end).zip(lengths(start..end)?) {
+            all += length;
+            if all > most {
+                return Ok(index);
+            }
+        }
+        start = end;
+    }
+    Ok(start)
+}
+
+/// The most that a row of this size may expand to.
+fn most_of(size: usize) -> u64 {
+    MAX_ROW.min(MAX_RATIO * size as u64)
 }
 
 /// A text that never grows past `MAX_ROW`.

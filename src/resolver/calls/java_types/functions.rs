@@ -1,4 +1,5 @@
 //! Functional interfaces (JLS §9.8, §9.9).
+use super::relate::{Fit, Relation};
 use super::types::{ClassId, Ty};
 use super::world::World;
 use crate::java_unit::Mods;
@@ -21,6 +22,24 @@ pub(super) struct Functions {
     raw: Function,
 }
 
+impl Functions {
+    /// Takes the result of another declaration of the same method when it is the more specific of the two: the function has
+    /// the one that may stand for all the others (JLS §8.4.5, §9.9).
+    fn narrow(&mut self, world: &World, result: Ty, declared: &Ty) {
+        let below = |a: &Ty, b: &Ty| Relation::new(world).sub(a, b);
+        let (down, up) = (
+            below(&result, &self.own.result),
+            below(&self.own.result, &result),
+        );
+        if down == Fit::Yes && up != Fit::Yes {
+            self.own.result = result;
+            self.raw.result = world.erased(declared);
+        } else if down.max(up) != Fit::Yes && result != self.own.result {
+            (self.own.sure, self.raw.sure) = (false, false);
+        }
+    }
+}
+
 impl World<'_> {
     /// The function type of `ty`; none for a type that is no functional interface, or that no source shows.
     pub(super) fn function(&self, ty: &Ty) -> Option<Function> {
@@ -36,7 +55,7 @@ impl World<'_> {
                 Some(Function {
                     params: found.params.iter().map(through).collect(),
                     result: through(&found.result),
-                    sure: true,
+                    sure: found.sure,
                 })
             }
             Ty::All(list) => list.iter().find_map(|it| self.function(it)),
@@ -89,12 +108,18 @@ impl World<'_> {
                 let params: Vec<Ty> = params.map(|it| it.with_args(*class, args)).collect();
                 let same = |other: &Vec<Ty>| self.same_erasure(other, &params);
                 let mut before = concrete.get(name).into_iter().flatten();
-                if self.is_of_object(name, &params)
-                    || found
-                        .as_ref()
-                        .is_some_and(|it| it.0 == name && same(&it.1.own.params))
-                    || before.any(same)
-                {
+                if self.is_of_object(name, &params) || before.any(same) {
+                    continue;
+                }
+                let again = found.as_mut().filter(|it| it.0 == name);
+                if let Some((_, it)) = again.filter(|it| same(&it.1.own.params)) {
+                    if method.mods.has(Mods::ABSTRACT) {
+                        it.narrow(
+                            self,
+                            signature.result.with_args(*class, args),
+                            &signature.result,
+                        );
+                    }
                     continue;
                 }
                 if !method.mods.has(Mods::ABSTRACT) {

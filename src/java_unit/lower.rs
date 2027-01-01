@@ -23,6 +23,8 @@ pub(super) struct Lower<'a> {
     pub(super) ids: &'a GraphIds,
     pub(super) unit: Unit,
     pub(super) place: Place,
+    /// The type of each body, by node of the tree.
+    pub(super) bodies: HashMap<usize, TypeId>,
     /// The methods that the source gives a type to which a processor adds some, by their names in lower case.
     pub(super) written: HashMap<TypeId, HashSet<String>>,
     /// What the annotations ask of the imports, which a file may have as many of.
@@ -46,6 +48,7 @@ pub(crate) fn lower(source: &str, root: Node, ids: &GraphIds) -> Unit {
         ids,
         unit: Unit::default(),
         place: Place::default(),
+        bodies: HashMap::new(),
         written: HashMap::new(),
         imported: Imported::default(),
     };

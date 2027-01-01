@@ -57,7 +57,8 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
    to no other method.
 6. **A method that may have a caller without a call site carries a doubt** (`JavaDoubt`), and its answers are
    `lower-bound` with the reason in words. Five causes: an annotation that a framework or a code generator may read;
-   a call that the compiler inserts (`super()`, a `for` over an `Iterable`, a resource of a `try`); a file that no Java
+   a call that the compiler inserts (`super()`, a `for` over an `Iterable`, a resource of a `try`, the `toString()` of
+   what `+` joins to a string, JLS §5.1.11); a file that no Java
    parser reads in full, and that holds its name; a site that is only likely to mean another method of its name; a file
    of settings or a row of the graph that could not be read, which makes every method of Java doubtful. The doubts are
    facts that `graph_boundary` of `rattle/` already asks for.
@@ -73,8 +74,10 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
    graph of an earlier release that is opened as it is gains no `exact` answer; and in a graph of this form each method
    of Java has a doubt.
    A graph can come from somebody else. A row of `JavaUnit` is read as a stream, up to 32 MiB and 256 times its size in
-   the graph, and each index that it holds is checked before the resolver follows it. All the rows together have a budget
-   too, since they are in memory at once: 512 MiB plus 32 times their compressed size. It counts the serialized text that
+   the graph, and each index that it holds is checked before the resolver follows it, in a type that no code of the file
+   holds too. All the rows together have a budget
+   too, since they are in memory at once: 512 MiB plus 32 times their compressed size. Once it is spent, no
+   other row is expanded, be it to learn its length. It counts the serialized text that
    they expand to, not the memory of the process, which holds more than that for the same facts. A row that fails is a
    file that was not read. The index writes no row that it could not read back, and lengthens the one of a source that
    repeats itself, which compresses further than that.
@@ -92,7 +95,11 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
     the repository gives it one: its parents and the lists of versions that they import (`<scope>import</scope>`) are
     read when the repository holds them. The first that gives a version counts, in the order of Maven: the file itself,
     its parents, then each list. So a parent or a list that the repository does not hold leaves a doubt on what comes
-    after it, and none on what comes before. Those of Spring Boot are published, and give no version to a module. What
+    after it, and none on what comes before. The same holds of what a dependency brings, for a version that the module
+    gives counts before the one that the dependency writes. That costs certain answers and not one call: 279 of 4,093 on
+    the twelve tuning repositories, nearly all in one whose first list is not in it. The parent and the list of Spring
+    Boot are published, and are taken to give no version to a module: it is so unless a repository holds a library that
+    Spring Boot lists beside an application that uses it. What
     a file manages for another type or classifier says nothing of the classes of the module. The files are read as
     text; no build is run.
 12. **What was not read is a doubt, before it is a rule.** Two rounds of review found calls that were certain and wrong in

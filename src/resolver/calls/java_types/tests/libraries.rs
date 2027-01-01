@@ -274,6 +274,56 @@ class E {
     assert_eq!(doubts(&sources), named(&expected));
 }
 
+/// Review of #678: an annotation that names a class as the code around it may left no doubt.
+#[test]
+fn a_class_named_by_an_annotation_is_found_from_where_it_stands() {
+    let of = |name: &str| {
+        let text = format!(
+            "package p;
+class Outer {{
+  @org.lib.Mapper(uses = {name}.class) interface Maps {{ }}
+  static class Helpers {{ String day(Long at) {{ return null; }} }}
+}}"
+        );
+        doubts(&[("p/Outer.java", &text)])
+    };
+    let expected = named(&[("Outer::Helpers::day", Doubt::Annotated)]);
+    assert_eq!(of("Outer.Helpers"), expected);
+    assert_eq!(of("Helpers"), expected);
+}
+
+/// Review of #678: `+` calls the `toString` of what it joins to a string (JLS §5.1.11).
+#[test]
+fn a_string_joined_to_an_object_calls_its_to_string() {
+    let of = |code: &str| {
+        let text = format!(
+            "package p;
+class A {{ public String toString() {{ return null; }} }}
+class B extends A {{ }}
+class C {{ void t(A a, B b, String s, int i, Object o) {{ {code} }} }}"
+        );
+        doubts(&[("p/A.java", &text)])
+    };
+    let expected = named(&[("A::toString", Doubt::Inserted)]);
+    for code in [
+        "s = \"x\" + a;",
+        "s = b + s;",
+        "s += a;",
+        "s = s + 1 + a + 2;",
+    ] {
+        assert_eq!(of(code), expected, "{code}");
+    }
+    for code in [
+        "s = s + i;",
+        "s += s;",
+        "s = s + null;",
+        "s = s + o;",
+        "i = i + 1;",
+    ] {
+        assert_eq!(of(code), [], "{code}");
+    }
+}
+
 #[test]
 fn a_java_file_with_an_error_leaves_a_doubt_on_what_it_names_alone() {
     let sources = [

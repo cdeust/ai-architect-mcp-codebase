@@ -137,6 +137,9 @@ impl<'a> Walk<'_, 'a> {
             Expr::Binary(op, left, right) => {
                 let left = self.eval(*left, None);
                 let right = self.eval(*right, None);
+                if *op == Op::Plus {
+                    self.joins(&left.ty, &right.ty);
+                }
                 self.binary(*op, left, right)
             }
             Expr::Unary(it) => {
@@ -149,7 +152,11 @@ impl<'a> Walk<'_, 'a> {
             Expr::Assign(left, right) => {
                 let left = self.eval(*left, None);
                 let want = Some(&left.ty).filter(|it| it.is_known());
-                self.eval(*right, want);
+                let right = self.eval(*right, want);
+                // A string takes another object by `+=` alone.
+                if left.ty == self.world.string {
+                    self.joins(&left.ty, &right.ty);
+                }
                 left
             }
             Expr::Index(array, index) => {
@@ -162,6 +169,16 @@ impl<'a> Walk<'_, 'a> {
                 Value { ty, ..array }
             }
             _ => Value::unknown(),
+        }
+    }
+
+    /// A string and another object are joined by the `toString` of this one (JLS §5.1.11, §15.18.1).
+    fn joins(&mut self, left: &Ty, right: &Ty) {
+        let string = self.world.string.clone();
+        for (one, other) in [(left, right), (right, left)] {
+            if *one == string && *other != string {
+                self.insert(other, "toString");
+            }
         }
     }
 

@@ -212,3 +212,26 @@ class B {
         ],
     );
 }
+
+/// Review of #678: of two declarations of the same method, the function has the more specific result (JLS §8.4.5, §9.9).
+#[test]
+fn a_function_declared_twice_gives_the_more_specific_result() {
+    for (first, second) in [("I", "J"), ("J", "I")] {
+        check(
+            &format!(
+                "package p;
+import java.util.function.Consumer;
+class A {{
+  interface I {{ Object get(); }}
+  interface J {{ String get(); }}
+  interface F extends {first}, {second} {{ }}
+  <T> T make(Consumer<T> it) {{ return null; }}
+  void pick(Object o) {{ }}
+  void pick(String s) {{ }}
+  void t() {{ F f = () -> make(x -> pick(x)); }}
+}}"
+            ),
+            &["10 make -> A.make:7", "10 pick -> A.pick:9"],
+        );
+    }
+}
