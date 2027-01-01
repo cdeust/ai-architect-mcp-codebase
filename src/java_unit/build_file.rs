@@ -2,6 +2,7 @@
 //! are observable (JLS §7.3): with Maven or Gradle, those of the module and of its dependencies.
 //! source: maven.apache.org/pom.html, "Dependencies" and "Inheritance"; docs.gradle.org, "Declaring dependencies between
 //! projects", "Type-safe project accessors" and "Sharing build logic".
+use super::gradle_release::read_gradle;
 use super::java_release::{self, JavaRelease};
 use super::Name;
 use serde::{Deserialize, Serialize};
@@ -157,7 +158,7 @@ fn dependency(text: &str, places: (&Artifact, &Artifact)) -> Use {
 
 fn gradle(text: &str) -> BuildFile {
     let mut found = BuildFile {
-        java: java_release::read_gradle(text),
+        java: read_gradle(text),
         ..BuildFile::default()
     };
     let is_path = |c: char| c.is_alphanumeric() || matches!(c, ':' | '-' | '_' | '.' | '/');

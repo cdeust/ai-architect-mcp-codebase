@@ -15,6 +15,7 @@ mod completion;
 mod declarations;
 mod expressions;
 mod generated;
+mod gradle_release;
 mod java_release;
 mod lombok;
 mod lombok_builder;
@@ -428,6 +429,7 @@ impl TypeRef {
     }
 
     pub(crate) fn array(self, dimensions: usize) -> TypeRef {
-        (0..dimensions.min(type_refs::MOST_DIMENSIONS)).fold(self, |ty, _| TypeRef::Array(Box::new(ty)))
+        (0..dimensions.min(type_refs::MOST_DIMENSIONS))
+            .fold(self, |ty, _| TypeRef::Array(Box::new(ty)))
     }
 }

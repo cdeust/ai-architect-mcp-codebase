@@ -41,7 +41,7 @@ const READ_BY_TESTS: [&str; 3] = [
 ];
 
 /// `17`, `"17"` and `1.8`.
-fn number(text: &str) -> Option<u8> {
+pub(super) fn number(text: &str) -> Option<u8> {
     let text = text.trim().trim_matches(['"', '\'']);
     let text = text.strip_prefix("1.").unwrap_or(text);
     let found: u8 = text.strip_suffix(".0").unwrap_or(text).parse().ok()?;
@@ -72,8 +72,9 @@ pub(crate) fn of_maven(chain: &[&JavaRelease], parent: Parent) -> Option<u8> {
     }
     let spring = (parent == Parent::Spring).then_some("java.version");
     for name in READ.into_iter().chain(spring) {
-        if let Some(text) = property(chain, name) {
-            asked.push(value(chain, text, 0)?);
+        if property(chain, name).is_some() {
+            // By its name, so that a profile that gives it another value counts too.
+            asked.push(value(chain, &format!("${{{name}}}"), 0)?);
         }
     }
     let mut decides = [READ[0]].into_iter().chain(spring);
@@ -206,149 +207,9 @@ fn elements(text: &str) -> impl Iterator<Item = (&str, &str)> {
         })
 }
 
-/// What stands before a value in a build file of Gradle.
-const KEYS: [&str; 6] = [
-    "sourceCompatibility",
-    "targetCompatibility",
-    "JavaLanguageVersion.of",
-    "jvmToolchain",
-    "options.release",
-    "--release",
-];
-/// The blocks whose settings are those of every source of a module.
-const WHOLE: [&str; 15] = [
-    "java",
-    "kotlin",
-    "toolchain",
-    "options",
-    "project",
-    "tasks",
-    "compileJava",
-    "tasks.compileJava",
-    "tasks.withType(JavaCompile)",
-    "tasks.withType<JavaCompile>",
-    "plugins.withId(java)",
-    "pluginManager.withPlugin(java)",
-    "configure<JavaPluginExtension>",
-    "extensions.configure<JavaPluginExtension>",
-    "extensions.configure(JavaPluginExtension)",
-];
-/// What may stand before one of [`KEYS`] in its statement, when that is for every source of a module.
-const BEFORE_A_KEY: [&str; 7] = [
-    "",
-    "java.",
-    "project.",
-    "compileJava.",
-    "tasks.compileJava.",
-    "languageVersion=",
-    "languageVersion.set(",
-];
-/// Those whose settings are also those of the modules below; of the second, only those.
-const ALL: &str = "allprojects";
-const BELOW: &str = "subprojects";
-
-pub(super) fn read_gradle(text: &str) -> JavaRelease {
-    let text = without(text, "/*", "*/");
-    let code = |line: &'_ str| -> String {
-        // `https://` starts no comment.
-        let mut starts = line.match_indices("//");
-        let end = starts.find(|it| !line[..it.0].ends_with(':'));
-        line[..end.map_or(line.len(), |it| it.0)].to_owned() + "\n"
-    };
-    let text: String = text.lines().map(code).collect();
-    // The API of Android is another one, whatever the language.
-    let mut found = JavaRelease {
-        is_open: text.contains("android"),
-        ..JavaRelease::default()
-    };
-    let mut blocks: Vec<String> = Vec::new();
-    let mut from = 0;
-    for (at, it) in text.match_indices(ends_a_statement) {
-        let statement = &text[from..at];
-        found.of_statement(statement, &blocks);
-        from = at + 1;
-        match it {
-            "{" => blocks.push(head(statement)),
-            "}" => drop(blocks.pop()),
-            _ => {}
-        }
-    }
-    found.of_statement(&text[from..], &blocks);
-    found
-}
-
-fn ends_a_statement(it: char) -> bool {
-    "{};\n".contains(it)
-}
-
-/// The head of a block in the one form that [`WHOLE`] has.
-fn head(text: &str) -> String {
-    let kept = text.trim().chars();
-    let kept: String = kept
-        .filter(|it| !it.is_whitespace() && !matches!(it, '"' | '\''))
-        .collect();
-    let kept = kept.trim_end_matches(".configureEach");
-    kept.trim_end_matches(".all")
-        .trim_end_matches("()")
-        .to_owned()
-}
-
-impl JavaRelease {
-    fn of_statement(&mut self, text: &str, blocks: &[String]) {
-        let is_of_options = blocks.last().is_some_and(|it| it.ends_with("options"));
-        let of_options = text.trim_start().strip_prefix("release");
-        let of_options = of_options.filter(|_| is_of_options);
-        let keyed = KEYS.iter().filter_map(|it| Some(text.split_once(it)?.1));
-        // A launcher runs what another compiler has made.
-        let is_run = |it: &str| it.contains("launcherFor") || it.contains("Launcher");
-        if is_run(text) || blocks.iter().any(|it| is_run(it)) {
-            return;
-        }
-        let is_below = |it: &String| it == ALL || it == BELOW;
-        let below = blocks.iter().find(|it| is_below(it));
-        let mut around = blocks.iter();
-        let is_whole = around.all(|it| is_below(it) || WHOLE.contains(&&**it));
-        let start = KEYS.iter().filter_map(|it| text.find(it)).min();
-        let before = head(&text[..start.unwrap_or(0)]);
-        let is_whole = is_whole && BEFORE_A_KEY.contains(&&*before);
-        for value in keyed.chain(of_options) {
-            let Some(value) = gradle_value(value) else {
-                self.is_open = true;
-                continue;
-            };
-            match below {
-                _ if !is_whole => self.in_part.push(value),
-                Some(it) => {
-                    self.below.push(value.clone());
-                    if it == ALL {
-                        self.asked.push(value);
-                    }
-                }
-                None => self.asked.push(value),
-            }
-        }
-    }
-}
-
-/// `= JavaVersion.VERSION_1_8`, `.set(17)`, `('11')`.
-fn gradle_value(text: &str) -> Option<Name> {
-    let text = text.trim_start_matches(|c: char| c.is_whitespace() || matches!(c, '=' | '(' | ','));
-    let text = text.strip_prefix(".set(").unwrap_or(text);
-    let text = ["JavaVersion.toVersion(", "JavaVersion.", "VERSION_"]
-        .iter()
-        .fold(text, |text, it| text.strip_prefix(it).unwrap_or(text));
-    let text = text.trim_start_matches(['"', '\'']);
-    let end = text.find(|c: char| !c.is_ascii_digit() && !matches!(c, '_' | '.'));
-    let (value, rest) = text.split_at(end.unwrap_or(text.len()));
-    let value = value.replace('_', ".");
-    number(&value)?;
-    let rest = rest.trim_start_matches(['"', '\'', ')', ' ', '\t', '\r', ';', ']', ',']);
-    // An expression goes on after it.
-    rest.is_empty().then(|| value.as_str().into())
-}
-
 #[cfg(test)]
 mod tests {
+    use super::super::gradle_release::read_gradle;
     use super::*;
 
     fn maven(pom: &str) -> Option<u8> {
@@ -407,6 +268,9 @@ mod tests {
         let boot = read_maven("<properties><java.version>21</java.version></properties>");
         assert_eq!(of_maven(&[&boot], Parent::Spring), Some(21));
         assert_eq!(of_maven(&[&boot], Parent::Unread), None);
+        // Maven gives `java.version` of the active profile to the same `release`.
+        let profile = "<properties><java.version>21</java.version></properties><profiles><profile><properties><java.version>17</java.version></properties></profile></profiles>";
+        assert_eq!(of_maven(&[&read_maven(profile)], Parent::Spring), Some(17));
     }
 
     /// Maven 3 with `spring-boot-starter-parent` 3: `release` is 17 there when no one writes `java.version`, and `javac`
@@ -446,6 +310,8 @@ mod tests {
             ("tasks.withType(JavaCompile) { options { release = 11 } }", 11),
             ("sourceCompatibility = 17\ncompileTestJava { options.release = 11 }", 11),
             ("allprojects { sourceCompatibility = 17 }", 17),
+            ("include '**/*.java'\nsourceCompatibility = 17\nexclude '**/*.kt'\ntasks.withType(JavaCompile) { options.release = 11 } /* 8 */", 11),
+            ("/* it's */ sourceCompatibility = 17 // it's\ndef a = \"\\\"/*\"\ncompileTestJava { options.release = 11 }", 11),
         ] {
             assert_eq!(gradle(text), Some(release), "{text}");
         }
@@ -465,6 +331,20 @@ mod tests {
         ] {
             assert_eq!(gradle(text), None, "{text}");
         }
+    }
+
+    /// Review of #677: each statement asked every block around it, and a glob in quotes started a comment.
+    #[test]
+    fn a_script_of_many_blocks_is_read_once() {
+        let deep = "java {\n".repeat(200_000);
+        assert_eq!(
+            gradle(&format!("{deep} sourceCompatibility = 17")),
+            Some(17)
+        );
+        assert_eq!(
+            gradle(&format!("x {{ {deep} sourceCompatibility = 17")),
+            None
+        );
     }
 
     #[test]
