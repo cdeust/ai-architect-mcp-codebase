@@ -57,7 +57,8 @@ impl Walk<'_, '_> {
     }
 
     /// Whether `it` is applicable whenever `rival` is: wherever an argument leaves a doubt, the parameter of `rival` is a
-    /// subtype of its own. The program compiles, so that one of the two is.
+    /// subtype of its own, or each one is, whatever the arguments say of the type parameters: what those of `rival` stand
+    /// for suits `it` then. The program compiles, so that one of the two is.
     fn is_implied(
         &self,
         (all, args, written): (&Candidates, &[Arg], &Written),
@@ -66,11 +67,17 @@ impl Walk<'_, '_> {
     ) -> bool {
         let mut open = self.open(&all.list[it], written);
         let rival = self.closed_params(&all.list[rival]);
-        args.iter().enumerate().all(|(i, arg)| {
+        let by_argument = args.iter().enumerate().all(|(i, arg)| {
             let param = open.param(i, phase);
             self.arg_fits(&mut open.relation, arg, (&param, phase)) == Fit::Yes
                 || passes(&mut open.relation, &rival.param(i, at), &param) == Fit::Yes
-        })
+        });
+        let mut open = self.open(&all.list[it], written);
+        by_argument
+            || (0..args.len()).all(|i| {
+                let param = open.param(i, phase);
+                passes(&mut open.relation, &rival.param(i, at), &param) == Fit::Yes
+            })
     }
 
     /// Among methods that nothing tells apart for certain, the one that most arguments are known to fit; of two, the one

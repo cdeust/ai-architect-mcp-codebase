@@ -141,3 +141,41 @@ class A {
         &["9 m -> A.m:5?", "9 c -> A.c:7?"],
     );
 }
+
+/// `javac` 21 with a `lib` whose `E.getId()` gives a `Long`: lines 7, 10 and 14 take three arguments, and 18 takes the
+/// variable number, since `L` is no `Number`. Nothing in these sources shows what `L::getId` is, so that only the first
+/// two are certain: there, what suits one of the methods suits the other.
+#[test]
+fn a_reference_that_no_source_shows_leaves_the_overload_that_takes_whatever_the_other_takes() {
+    check(
+        "package p;
+import java.util.function.Function;
+class L extends lib.E {}
+class A {
+  static <T> void same(lib.M<T> m, String s, Function<T, Long> f) {}
+  static <T> void same(lib.M<T> m, String s, Function<T, Long> f, String... c) {}
+  static void t(lib.M<L> m) { same(m, \"\", L::getId); }
+  static <T> void back(lib.M<T> m, Function<T, Long> f, String... c) {}
+  static <T> void back(lib.M<T> m, Function<T, Long> f) {}
+  static void u(lib.M<L> m) { back(m, L::getId); }
+  static <T> void other(lib.M<T> m, Function<T, Long> f) {}
+  static <T> void other(lib.M<T> m, Function<T, String> f, String... c) {}
+  static void v(lib.M<L> m) {
+    other(m, L::getId);
+  }
+  static <T extends Number> void less(lib.M<? super T> m, Function<T, Long> f) {}
+  static <T> void less(lib.M<? super T> m, Function<T, Long> f, String... c) {}
+  static void w(lib.M<L> m) { less(m, L::getId); }
+}",
+        &[
+            "7 same -> A.same:5",
+            "7 getId -> -?",
+            "10 back -> A.back:9",
+            "10 getId -> -?",
+            "14 other -> A.other:11?",
+            "14 getId -> -?",
+            "18 less -> A.less:16?",
+            "18 getId -> -?",
+        ],
+    );
+}
