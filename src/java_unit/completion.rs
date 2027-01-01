@@ -15,15 +15,22 @@ struct Jump<'u> {
 /// The jumps out of a statement, each once in the order of the text. Every statement is read once: one that asked again what
 /// is inside it at each level of a nest would take 2^levels steps.
 #[derive(Debug, Default)]
-struct Jumps<'u>(Vec<Jump<'u>>);
+struct Jumps<'u> {
+    all: Vec<Jump<'u>>,
+    /// The question is which `break` is reachable. `javac` 21 then goes on after a `break` as if it were no jump, and ends no
+    /// statement by one: what follows `while (true) { break; }` is not reached (found with it on 48 statements; JLS
+    /// §14.22 says the contrary).
+    for_breaks: bool,
+}
 
 impl<'u> Jumps<'u> {
     /// Takes those since `start` that name this statement, and says whether one comes to it.
     fn take(&mut self, start: usize, names: impl Fn(&Jump<'u>) -> bool) -> bool {
-        let since = self.0.split_off(start);
+        let since = self.all.split_off(start);
         let (taken, left): (Vec<_>, Vec<_>) = since.into_iter().partition(names);
-        self.0.extend(left);
-        taken.iter().any(|it| !it.is_stopped)
+        self.all.extend(left);
+        let mut taken = taken.iter().filter(|it| !it.is_stopped);
+        taken.any(|it| it.is_continue || !self.for_breaks)
     }
 }
 
@@ -35,18 +42,18 @@ impl Unit {
     /// Whether the statement can complete normally. `name`: the label right before it, which a
     /// `continue` may give to a loop (JLS §14.16). `jumps`: gets those that leave it.
     fn ends<'u>(&'u self, id: StmtId, name: Option<&'u str>, jumps: &mut Jumps<'u>) -> bool {
-        let start = jumps.0.len();
+        let start = jumps.all.len();
         match self.stmt(id) {
             Stmt::Return(_) | Stmt::Yield(_) | Stmt::Throw(_) => false,
             it @ (Stmt::Break(label) | Stmt::Continue(label)) => {
                 let label = label.as_deref();
                 let is_continue = matches!(it, Stmt::Continue(_));
-                jumps.0.push(Jump {
+                jumps.all.push(Jump {
                     is_continue,
                     label,
                     is_stopped: false,
                 });
-                false
+                jumps.for_breaks && !is_continue
             }
             Stmt::Block(list) | Stmt::Parts(_, list) => self.end(list, jumps),
             Stmt::Labeled(label, body) => {
@@ -86,11 +93,11 @@ impl Unit {
                 let Some(block) = it.finally else {
                     return ends;
                 };
-                let inside = jumps.0.len();
+                let inside = jumps.all.len();
                 let is_passed = self.ends(block, None, jumps);
                 if !is_passed {
                     // What it throws or returns comes in place of each jump out of the blocks before it.
-                    let before = jumps.0[start..inside].iter_mut();
+                    let before = jumps.all[start..inside].iter_mut();
                     before.for_each(|it| it.is_stopped = true);
                 }
                 ends && is_passed
@@ -116,7 +123,7 @@ impl Unit {
         name: Option<&'u str>,
         jumps: &mut Jumps<'u>,
     ) -> (bool, bool) {
-        let start = jumps.0.len();
+        let start = jumps.all.len();
         let ends = self.ends(body, None, jumps);
         let again = jumps.take(start, |it| {
             it.is_continue && (it.label.is_none() || it.label == name)
@@ -126,12 +133,18 @@ impl Unit {
     }
 
     fn switch_ends<'u>(&'u self, arms: &'u [Arm], jumps: &mut Jumps<'u>) -> bool {
-        let start = jumps.0.len();
+        let start = jumps.all.len();
         let ends: Vec<bool> = arms.iter().map(|it| self.end(&it.body, jumps)).collect();
         let left = jumps.take(start, |it| !it.is_continue && it.label.is_none());
-        let last = ends.last().is_none_or(|it| *it);
-        let mut arrows = arms.iter().zip(&ends).filter(|it| it.0.arrow);
-        left || last || !arms.iter().any(|it| it.is_default) || arrows.any(|it| *it.1)
+        let mut arms = arms.iter().zip(ends).peekable();
+        // The body of an arrow ends with a `break` that no one writes.
+        let passes = |it: &(&Arm, bool)| it.1 && !(it.0.arrow && jumps.for_breaks);
+        let (mut has_default, mut ends) = (false, arms.peek().is_none());
+        while let Some(it) = arms.next() {
+            has_default |= it.0.is_default;
+            ends |= passes(&it) && (it.0.arrow || arms.peek().is_none());
+        }
+        left || ends || !has_default
     }
 
     fn is_true(&self, id: ExprId) -> bool {
@@ -150,9 +163,12 @@ impl Unit {
     }
 
     fn breaks_of(&self, id: StmtId) -> Vec<Option<&str>> {
-        let mut jumps = Jumps::default();
+        let mut jumps = Jumps {
+            for_breaks: true,
+            ..Jumps::default()
+        };
         self.ends(id, None, &mut jumps);
-        let breaks = jumps.0.iter().filter(|it| !it.is_continue);
+        let breaks = jumps.all.iter().filter(|it| !it.is_continue);
         breaks.map(|it| it.label).collect()
     }
 

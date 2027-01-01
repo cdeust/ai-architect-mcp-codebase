@@ -271,3 +271,20 @@ fn a_site_past_the_last_step_of_its_file_has_no_answer_by_its_name() {
     };
     assert_eq!([of(2), of(600)], [(false, false), (true, true)]);
 }
+
+/// Third review of #678: every class that a signature names asked each method of its superclass whether another one of them
+/// gives the object itself, which is the cube of the text.
+#[test]
+fn the_doubts_on_generated_code_ask_each_class_once() {
+    let many = |count: usize, of: &dyn Fn(usize) -> String| (0..count).map(of).collect::<String>();
+    let base = many(10_000, &|it| {
+        format!("int m{it}() {{ return {it}; }} int getM{it}() {{ return 0; }} ")
+    });
+    let below = many(1_000, &|it| format!("class C{it} extends Base {{ }} "));
+    let asks = many(1_000, &|it| format!("void f{it}(C{it} it); "));
+    let text =
+        format!("package p; class Base {{ {base} }} {below} @x.Gen interface M {{ {asks} }}");
+    let found = super::libraries::doubts(&[("p/A.java", &text)]);
+    let getters = found.iter().filter(|it| it.0.starts_with("Base::getM"));
+    assert_eq!(getters.count(), 10_000);
+}

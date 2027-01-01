@@ -6,6 +6,7 @@ use super::walk::{Mixed, Results, Slot, Value, Walk};
 use crate::java_unit::{
     Arm, Expr, ExprId, For, ForEach, Name, Op, Pattern, Stmt, StmtId, Switch, Try, TypeRef,
 };
+use std::collections::HashSet;
 
 /// The pattern variables that a condition introduces (JLS §6.3.1).
 #[derive(Default)]
@@ -395,8 +396,8 @@ impl<'a> Walk<'_, 'a> {
     }
 
     /// The variables that these statements declare themselves.
-    fn declared_by(&self, body: &[StmtId]) -> Vec<&'a str> {
-        let mut found = Vec::new();
+    fn declared_by(&self, body: &[StmtId]) -> HashSet<&'a str> {
+        let mut found = HashSet::new();
         for it in body {
             if let Stmt::Local(_, list) = self.unit.stmt(*it) {
                 found.extend(list.iter().map(|it| &*it.name));

@@ -140,12 +140,14 @@ that these sets rarely hold. The corrected program was run again on each set:
 
 | Run again with the corrected program | Calls found | Edges that are right | `exact` answers that are wrong |
 |---|---:|---:|---:|
-| the 268 repositories | 586,368 of 591,211 (99.18 %) | 589,548 of 590,663 (99.81 %) | 67 of 90,012 (0.07 %) |
+| the 268 repositories | 586,368 of 591,211 (99.18 %) | 589,548 of 590,663 (99.81 %) | 67 of 90,006 (0.07 %) |
 | the last 25 repositories | 84,386 of 85,429 (98.78 %) | 84,805 of 84,839 (99.96 %) | 0 of 7,472 |
 | the other 25 repositories | 113,626 of 114,043 (99.63 %) | 113,800 of 114,283 (99.58 %) | 37 of 11,115 (0.33 %) |
 
 These are second runs, so they are not a final test: they show that the
-corrections lost nothing there. The 67 are in 14 repositories, and the upper
+corrections lost nothing there. The row of the 268 is the program of `62d1dd3`.
+The commits after it bound what a hostile file may cost and correct one rule on
+`break`; the twelve repositories keep their figures with them. The 67 are in 14 repositories, and the upper
 bound of their rate at 95 % is 0.29 %, or 0.13 % with the correlation that these
 repositories show. No correction was chosen from these sets. The
 twelve repositories have the figures of the first table, which had 4,104 right
@@ -159,11 +161,13 @@ the program was corrected, and each of those is a test. The program was then run
 on nineteen new batches: 61,580 programs held 2,731,854 answers that it called
 certain, and 5 were wrong, about 2 in a million. After the corrections of the last
 review it was run on nine more: 29,424 programs, 1,355,362 certain answers, none
-wrong. No correction was made for the five, so they are open:
+wrong; and with `62d1dd3` on six more: 21,136 programs, 994,431 certain answers,
+one wrong. That one and the first of the five had the same cause, a `break` that
+`javac` does not hold reachable where the specification does. It is corrected, and
+48 statements that `javac` 21 compiled are the test. The other four are open:
 
 | What the source writes | The program takes | `javac` takes |
 |---|---|---|
-| `while (!(o instanceof String s)) { .. }` with a `break` at the end of a `catch`, then `pick(s)` | the field `s`, an `Integer` | the variable of the pattern |
 | `h6(c ? () -> { } : b ? () -> h0(s) : () -> { })` | `h0(Object)` | `h0(X)`, `X extends CharSequence` |
 | `f(n())` after an anonymous class on one line | `<X> f(X)` | `f(C2)` |
 | `h1(i, cmp(null))` | `h1(Integer, UnaryOperator<String>)` | `h1(int, Number)` |

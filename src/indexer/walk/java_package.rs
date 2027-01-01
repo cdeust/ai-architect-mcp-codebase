@@ -133,6 +133,8 @@ fn declared(text: &str) -> Option<String> {
     let mut rest = text;
     while let Some(at) = rest.find('/') {
         code.push_str(&rest[..at]);
+        // What a comment holds ends nothing, and `code` is read once.
+        let is_declared = rest[..at].contains(';');
         let end = match rest.as_bytes().get(at + 1) {
             Some(b'*') => rest[at + 2..].find("*/").map(|it| at + it + 4),
             Some(b'/') => rest[at..].find('\n').map(|it| at + it),
@@ -140,7 +142,7 @@ fn declared(text: &str) -> Option<String> {
         };
         code.push(' ');
         rest = end.map_or("", |it| &rest[it..]);
-        if code.contains(';') {
+        if is_declared {
             break;
         }
     }

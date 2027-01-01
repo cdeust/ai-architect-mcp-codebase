@@ -121,9 +121,7 @@ const MOST_PARAMETERS: usize = 64;
 
 /// Adds to the type `id`, which `node` declares, the members that its annotations write.
 pub(super) fn apply(lower: &mut Lower, id: TypeId, node: Node) {
-    let uses = |path: &str| path == "lombok" || path.starts_with("lombok.");
-    let is_imported = lower.unit.imports.iter().any(|it| uses(&it.path));
-    if !is_imported && !lower.source.contains("@lombok.") {
+    if !lower.imported.any_of_lombok && !lower.imported.in_full {
         return;
     }
     let marks = lower.annotations(node);
@@ -212,6 +210,12 @@ impl Lower<'_> {
     /// Adds `method` unless the source declares one of that name (GetterSetter: "no method is generated if any method
     /// already exists with the same name, case insensitive").
     pub(super) fn add_generated(&mut self, id: TypeId, method: Method) {
+        let params = method.params.iter().map(|it| 1 + it.1.size());
+        let bounds = method.type_params.iter().map(TypeParam::size);
+        let size = method.result.size() + params.chain(bounds).sum::<usize>();
+        if !self.may_copy(id, size) {
+            return;
+        }
         let methods = &mut self.unit.types[id as usize].methods;
         let written = self.written.entry(id).or_insert_with(|| {
             let methods = methods.iter().filter(|it| !it.mods.has(Mods::GENERATED));

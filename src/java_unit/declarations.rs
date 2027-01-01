@@ -174,7 +174,16 @@ impl Lower<'_> {
         let compact = node.kind() == "compact_constructor_declaration";
         let method = if compact {
             // JLS §8.10.4.2: its parameters are those of the record header.
-            let params = self.components(id);
+            let components = self.components(id);
+            let size = components.map(|it| 1 + it.ty.size()).sum();
+            let params = if self.may_copy(id, size) {
+                let components = self.components(id);
+                components
+                    .map(|it| (it.name.clone(), it.ty.clone()))
+                    .collect()
+            } else {
+                Vec::new()
+            };
             Method { params, ..method }
         } else {
             method
@@ -182,12 +191,9 @@ impl Lower<'_> {
         self.with_body(id, method, node);
     }
 
-    fn components(&self, id: TypeId) -> Vec<(Name, TypeRef)> {
+    fn components(&self, id: TypeId) -> impl Iterator<Item = &Field> {
         let fields = self.unit.types[id as usize].fields.iter();
-        fields
-            .filter(|it| it.mods.has(Mods::GENERATED))
-            .map(|it| (it.name.clone(), it.ty.clone()))
-            .collect()
+        fields.filter(|it| it.mods.has(Mods::GENERATED))
     }
 
     fn header(&self, id: TypeId, node: Node) -> Method {

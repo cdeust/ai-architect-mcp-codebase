@@ -137,7 +137,7 @@ from `e6d6a2f`: 99.17 % of the calls found (586,279 of 591,211), 99.80 % of the 
 93,867 `exact` answers wrong (0.07 %, in 15 repositories; at most 0.29 % at 95 %). 54 of the 69 miss a caller that only
 generated code holds. On 25 more, also run once: 98.78 % (84,386 of 85,429), 99.96 % and 0 of 7,474. Reviews of the
 pull request and generated programs then corrected the program. Run again, it finds 99.18 % on the 268, with 67 wrong `exact`
-answers of 90,012, and gives the same counts of calls found on those 25 and on the twelve. The tables and the
+answers of 90,006, and gives the same counts of calls found on those 25 and on the twelve. The tables and the
 counts of 0.17.0 are in [the evaluation](../evaluation.md#calls-of-java-compared-with-a-compiler).
 
 - **Each rule of doubt has a price, and a case that was run.** Of the methods that the judge asks about, these would
@@ -166,6 +166,11 @@ counts of 0.17.0 are in [the evaluation](../evaluation.md#calls-of-java-compared
   of more than 256 parts is unknown (the most is 13 in the twelve repositories), and the walk of a file ends after a
   number of steps that grows with the file. A module sees at most 1,024 others.
   Past each of these the answer is a doubt, and no rule by the name alone answers in its place.
+- **A file has a limit for what it makes others write.** A compact constructor has every component of its record, and a
+  builder every type parameter of its class: a text of 200 KB could ask for hundreds of millions of them. Past 1,048,576 in
+  a file, a type is one whose members are not all known. What a superclass, an annotation or a signature says of a class is
+  asked once, and an `import static .. .*` costs steps of the file. Thirty-five kinds of sources near the limit of 1 MiB,
+  each timed at two sizes, found two of these that no review had.
 - **What one line writes is held once.** A `pom.xml` of one megabyte held its group of 400,000 letters in each of
   thousands of dependencies, a property of a few profiles was asked again at each use, and each setter that Lombok writes
   held all the type parameters of its class. Names are shared, a property is asked once, and a type that each variable of

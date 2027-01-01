@@ -211,6 +211,25 @@ pub(crate) enum TypeRef {
     Inferred,
 }
 
+impl TypeParam {
+    fn size(&self) -> usize {
+        1 + self.bounds.iter().map(TypeRef::size).sum::<usize>()
+    }
+}
+
+impl TypeRef {
+    /// How many types and names it is made of.
+    fn size(&self) -> usize {
+        let all = |list: &[TypeRef]| list.iter().map(Self::size).sum::<usize>();
+        1 + match self {
+            Self::Named(parts) => parts.iter().map(|it| 1 + all(&it.1)).sum(),
+            Self::Array(it) | Self::Super(it) | Self::Extends(Some(it)) => it.size(),
+            Self::All(list) | Self::OneOf(list) => all(list),
+            Self::Prim(_) | Self::Extends(None) | Self::Inferred => 0,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Op {
     And,

@@ -402,7 +402,7 @@ fn named(expected: &[(&str, Doubt)]) -> Vec<(String, Doubt)> {
 }
 
 /// The doubts on the methods of these files, by name.
-fn doubts(sources: &[(&str, &str)]) -> Vec<(String, Doubt)> {
+pub(super) fn doubts(sources: &[(&str, &str)]) -> Vec<(String, Doubt)> {
     let mut found = Vec::new();
     for (id, doubt) in resolved(sources).0.doubts {
         let name = id.split_once(".java::").map_or("", |it| it.1);

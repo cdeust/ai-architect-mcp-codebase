@@ -108,6 +108,11 @@ fn on_member(lower: &mut Lower, id: TypeId, node: Node) {
         })
         .collect();
     let params = if is_constructor {
+        let params = &lower.unit.types[id as usize].params;
+        let size = params.iter().map(TypeParam::size).sum();
+        if !lower.may_copy(id, size) {
+            return;
+        }
         lower.unit.types[id as usize].params.clone()
     } else {
         lower.type_params(node)

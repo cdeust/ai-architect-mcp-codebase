@@ -1,5 +1,5 @@
 //! The entry of the reader, and what each part of it shares.
-use super::{Expr, ExprId, Name, Stmt, StmtId, TypeId, Unit};
+use super::{Expr, ExprId, Mods, Name, Stmt, StmtId, TypeId, Unit};
 use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
@@ -29,13 +29,24 @@ pub(super) struct Lower<'a> {
     pub(super) written: HashMap<TypeId, HashSet<String>>,
     /// What the annotations ask of the imports, which a file may have as many of.
     pub(super) imported: Imported,
+    /// How many names and types stand in members that no text writes.
+    copied: usize,
 }
+
+/// How many names and types a file may have in members that it does not write: a compact constructor has every component of
+/// its record, and a builder every type parameter of its class, so a short text can ask for the square of its length. A
+/// type that asks for more has members that are not all known.
+/// source: a policy value: twice what a class of 40,000 fields asks under `@Data` and `@Builder`.
+const MOST_COPIED: usize = 1 << 20;
 
 #[derive(Default)]
 pub(super) struct Imported {
     /// The names that an import takes from Lombok.
     pub(super) of_lombok: HashSet<String>,
     pub(super) all_of_lombok: bool,
+    /// An import names something of Lombok, or the text does so in full.
+    pub(super) any_of_lombok: bool,
+    pub(super) in_full: bool,
     /// An `Immutable` that is not the one of the library Immutables.
     pub(super) immutable: bool,
 }
@@ -50,7 +61,11 @@ pub(crate) fn lower(source: &str, root: Node, ids: &GraphIds) -> Unit {
         place: Place::default(),
         bodies: HashMap::new(),
         written: HashMap::new(),
-        imported: Imported::default(),
+        imported: Imported {
+            in_full: source.contains("@lombok."),
+            ..Imported::default()
+        },
+        copied: 0,
     };
     for child in children(root) {
         match child.kind() {
@@ -134,6 +149,18 @@ impl Lower<'_> {
         }
     }
 
+    /// Whether the type may have `count` more names and types that no text writes; the members of one that may not are not
+    /// all known.
+    pub(super) fn may_copy(&mut self, id: TypeId, count: usize) -> bool {
+        self.copied = self.copied.saturating_add(count);
+        let may = self.copied <= MOST_COPIED;
+        if !may {
+            let mods = &mut self.unit.types[id as usize].mods;
+            *mods = mods.with(Mods::BROKEN);
+        }
+        may
+    }
+
     fn import(&mut self, node: Node) {
         let named = |it: &Node| matches!(it.kind(), "identifier" | "scoped_identifier");
         let Some(name) = children(node).into_iter().find(named) else {
@@ -146,6 +173,7 @@ impl Lower<'_> {
         };
         let is_lombok = |it: &str| it == "lombok" || it.starts_with("lombok.");
         let (path, seen) = (&*import.path, &mut self.imported);
+        seen.any_of_lombok |= is_lombok(path);
         match path.rsplit_once('.') {
             _ if import.on_demand => seen.all_of_lombok |= is_lombok(path),
             Some((package, name)) if is_lombok(package) => {

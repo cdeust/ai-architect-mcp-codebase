@@ -6,7 +6,6 @@
 //! factories and the properties of their classes (JavaBeans 1.01 §8.3), and so on for the class of each property. The
 //! same holds of a framework that does so when the program runs. No source shows these calls.
 use super::doubts::Doubts;
-use super::members::Asked;
 use super::types::{ClassId, MethodId, Ty};
 use crate::graph_store::java_units::Doubt;
 use crate::java_unit::{Method, Mods, Prim, TypeDecl, TypeKind, TypeRef, CONSTRUCTOR};
@@ -101,15 +100,16 @@ impl Doubts<'_, '_> {
             }
             let decl = world.decl(*above);
             // A field that is not private is a property too, and Lombok may write the accessors of any other.
-            for it in decl.fields.iter().filter(|it| !it.mods.has(Mods::STATIC)) {
-                let asked = Asked::of_itself(&it.name, *above);
-                if let Some(field) = world.field(*above, &std::sync::Arc::from([]), asked) {
-                    classes_of(&field.ty, &mut found);
-                }
-            }
+            let fields = decl.fields.iter().zip(world.field_types(*above));
+            let of_values = fields.filter(|it| !it.0.mods.has(Mods::STATIC));
+            of_values.for_each(|it| classes_of(it.1, &mut found));
+            let is_a_builder = by == Use::Named && is_a_builder(decl);
             let methods = decl.methods.iter().zip(world.signatures(*above));
             for (index, (method, signature)) in methods.enumerate() {
-                if !serves(decl, method, by) || is_maker(method) && !is_own {
+                let is_field = world.own(*above, &method.name).field.is_some();
+                if !serves(decl, method, (by, is_field, is_a_builder))
+                    || is_maker(method) && !is_own
+                {
                     continue;
                 }
                 let id = MethodId {
@@ -135,8 +135,12 @@ fn is_maker(method: &Method) -> bool {
     *method.name == *CONSTRUCTOR || method.mods.has(Mods::STATIC)
 }
 
-/// Whether the values of a class are read, set or made by this method.
-fn serves(decl: &TypeDecl, method: &Method, by: Use) -> bool {
+/// Whether the values of a class are read, set or made by this method. `is_field`: the class has a field of its name.
+fn serves(
+    decl: &TypeDecl,
+    method: &Method,
+    (by, is_field, is_a_builder): (Use, bool, bool),
+) -> bool {
     if method.mods.has(Mods::PRIVATE) || decl.kind == TypeKind::Enum {
         return false;
     }
@@ -150,11 +154,10 @@ fn serves(decl: &TypeDecl, method: &Method, by: Use) -> bool {
             .is_some_and(|it: &str| !it.starts_with(char::is_lowercase))
     };
     let gives_nothing = method.result == TypeRef::Prim(Prim::Void);
-    let is_field = decl.fields.iter().any(|it| it.name == method.name);
     match (method.mods.has(Mods::STATIC), method.params.len()) {
         (true, 0) => by == Use::Named && !gives_nothing,
         (true, _) => false,
-        (false, 0) if by == Use::Named && is_a_builder(decl) => !gives_nothing,
+        (false, 0) if is_a_builder => !gives_nothing,
         (false, 0) => {
             !gives_nothing && (after("get") || after("is") || after("has") || is_field)
                 || by == Use::Named && OF_ALL.contains(&&*method.name)

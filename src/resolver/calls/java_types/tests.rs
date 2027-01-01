@@ -147,6 +147,7 @@ fn a_case_of_the_review_is_bound_as_the_compiler_binds_it() {
         "access",
         "bounds",
         "captures",
+        "breaks",
         "copies",
         "get_class",
         "groups",

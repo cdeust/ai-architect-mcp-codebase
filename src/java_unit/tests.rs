@@ -59,6 +59,30 @@ fn a_builder_of_many_values_has_a_setter_for_each() {
     assert_eq!(marked.map(|it| &*it.name).collect::<Vec<_>>(), ["c7"]);
 }
 
+/// Third review of #678: each of these short texts asks for a list as long as it is, as many times.
+#[test]
+fn a_member_that_no_text_writes_is_held_within_a_limit() {
+    let many = |of: &dyn Fn(usize) -> String| (0..10_000).map(of).collect::<String>();
+    let list = many(&|it| format!(",int c{it}"));
+    let record = format!("record A(int c{list}) {{ {} }}", many(&|_| "A { } ".into()));
+    let list = many(&|it| format!(",T{it}"));
+    let builders = many(&|_| "@Builder A() { } ".into());
+    let builder = format!("import lombok.Builder; class A<T{list}> {{ {builders} }}");
+    for text in [record, builder] {
+        let found = unit(&text);
+        let held = |it: &Method| it.params.len() + it.type_params.len();
+        let methods = found.types.iter().flat_map(|it| &it.methods);
+        assert!(methods.map(held).sum::<usize>() < 2_000_000);
+        assert!(found.types[0].mods.has(Mods::BROKEN));
+    }
+    let one = unit("record A(int a, int b) { A { } }");
+    assert_eq!(
+        one.types[0].methods.first().map(|it| it.params.len()),
+        Some(2)
+    );
+    assert!(!one.types[0].mods.has(Mods::BROKEN));
+}
+
 #[test]
 fn a_record_and_an_enum_have_the_members_that_the_language_writes() {
     let unit = unit(
