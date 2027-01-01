@@ -268,3 +268,67 @@ class A {
         ],
     );
 }
+
+/// Review of #678: what an instance of an anonymous class has is what this class declares (JLS §15.9.5). `javac` 21 gives
+/// these answers; a method of an anonymous class has no node, so a call of one is open.
+#[test]
+fn an_anonymous_class_has_the_results_that_it_declares() {
+    check(
+        "package p;
+class A {
+  static class Base { Object value() { return null; } void plain() { } }
+  interface Get<T> { T get(); }
+  void pick(Object o) { }
+  void pick(String s) { }
+  void of(Base b) { }
+  void t() {
+    pick(new Base() { public String value() { return null; } }.value());
+    new Base() { void more() { } }.plain();
+    of(new Base() { });
+    pick(new Get<String>() { public String get() { return null; } }.get());
+    var v = new Base() { String extra() { return null; } };
+    pick(v.extra()); v.plain(); pick(v.value());
+  }
+}",
+        &[
+            "9 pick -> A.pick:6",
+            "9 value -> -?",
+            "9 Base -> A.Base:3",
+            "10 plain -> A.Base.plain:3",
+            "10 Base -> A.Base:3",
+            "11 of -> A.of:7",
+            "11 Base -> A.Base:3",
+            "12 pick -> A.pick:6",
+            "12 get -> -?",
+            "12 Get -> A.Get:4",
+            "13 Base -> A.Base:3",
+            "14 pick -> A.pick:6",
+            "14 extra -> -?",
+            "14 plain -> A.Base.plain:3",
+            "14 pick -> A.pick:5",
+            "14 value -> A.Base.value:3",
+        ],
+    );
+}
+
+/// Review of #678: a lambda for two interfaces at once has the more specific result of both.
+#[test]
+fn a_lambda_for_an_intersection_gives_what_both_ask() {
+    for both in ["I & J", "J & I"] {
+        check(
+            &format!(
+                "package p;
+import java.util.function.Consumer;
+class A {{
+  interface I {{ Object get(); }}
+  interface J {{ String get(); }}
+  <T> T make(Consumer<T> it) {{ return null; }}
+  void pick(Object o) {{ }}
+  void pick(String s) {{ }}
+  void t() {{ Object f = ({both}) () -> make(x -> pick(x)); }}
+}}"
+            ),
+            &["9 make -> A.make:6", "9 pick -> A.pick:8"],
+        );
+    }
+}

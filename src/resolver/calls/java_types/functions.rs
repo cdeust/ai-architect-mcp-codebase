@@ -22,20 +22,45 @@ pub(super) struct Functions {
     raw: Function,
 }
 
-impl Functions {
-    /// Takes the result of another declaration of the same method when it is the more specific of the two: the function has
-    /// the one that may stand for all the others (JLS §8.4.5, §9.9).
-    fn narrow(&mut self, world: &World, result: Ty, declared: &Ty) {
+/// What the result of another declaration of the same method makes of the one that a function has.
+enum Narrowed {
+    Kept,
+    Taken,
+    /// Neither is known to stand for the other.
+    Open,
+}
+
+impl Function {
+    /// Takes the other result when it is the more specific of the two: the function has the one that may stand for all the
+    /// others (JLS §8.4.5, §9.9).
+    fn narrow(&mut self, world: &World, result: Ty) -> Narrowed {
         let below = |a: &Ty, b: &Ty| Relation::new(world).sub(a, b);
-        let (down, up) = (
-            below(&result, &self.own.result),
-            below(&self.own.result, &result),
-        );
-        if down == Fit::Yes && up != Fit::Yes {
-            self.own.result = result;
-            self.raw.result = world.erased(declared);
-        } else if down.max(up) != Fit::Yes && result != self.own.result {
-            (self.own.sure, self.raw.sure) = (false, false);
+        let (down, up) = (below(&result, &self.result), below(&self.result, &result));
+        if up == Fit::Yes || result == self.result {
+            return Narrowed::Kept;
+        }
+        if down == Fit::Yes {
+            self.result = result;
+            return Narrowed::Taken;
+        }
+        self.sure = false;
+        Narrowed::Open
+    }
+
+    /// The function of two interfaces together, `(I & J) () -> ..`.
+    fn with(mut self, world: &World, other: Self) -> Self {
+        self.sure &= other.sure && world.same_erasure(&self.params, &other.params);
+        self.narrow(world, other.result);
+        self
+    }
+}
+
+impl Functions {
+    fn narrow(&mut self, world: &World, result: Ty, declared: &Ty) {
+        match self.own.narrow(world, result) {
+            Narrowed::Kept => {}
+            Narrowed::Taken => self.raw.result = world.erased(declared),
+            Narrowed::Open => self.raw.sure = false,
         }
     }
 }
@@ -58,7 +83,10 @@ impl World<'_> {
                     sure: found.sure,
                 })
             }
-            Ty::All(list) => list.iter().find_map(|it| self.function(it)),
+            Ty::All(list) => {
+                let all = list.iter().filter_map(|it| self.function(it));
+                all.reduce(|one, other| one.with(self, other))
+            }
             Ty::Extends(it) | Ty::Super(it) => self.function(it),
             _ => None,
         }

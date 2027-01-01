@@ -61,7 +61,16 @@ impl<'a> Walk<'_, 'a> {
         let value = self.created(new, &ty, want);
         if let Some(body) = new.body {
             let start = self.world.starts[self.file as usize];
-            self.class_body(ClassId(start + body));
+            let own = ClassId(start + body);
+            self.class_body(own);
+            // The expression has the type of this class (JLS §15.9.5), which may give a method a result of its own. That of
+            // `new T<>() {..}` stays the one of `T`, whose arguments no source writes.
+            if !new.diamond && matches!(value.ty, Ty::Class(..)) {
+                return Value {
+                    ty: Ty::Class(own, std::sync::Arc::from([])),
+                    ..value
+                };
+            }
         }
         value
     }

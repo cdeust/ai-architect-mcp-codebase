@@ -328,6 +328,23 @@ class A {{
     assert_eq!(of_lombok, named(&[("A::toString", Doubt::Annotated)]));
 }
 
+/// Review of #678: a pattern of a record asks its accessors (JLS §14.30.2).
+#[test]
+fn a_pattern_of_a_record_calls_its_accessors() {
+    let text = "package p;
+record R(int x, S s) { public int x() { return x; } public S s() { return s; } void other() { } }
+record S(int y) { public int y() { return y; } }
+class A {
+  boolean t(Object o) { return o instanceof R(int a, S(var b)); }
+}";
+    let expected = [
+        ("R::s", Doubt::Inserted),
+        ("R::x", Doubt::Inserted),
+        ("S::y", Doubt::Inserted),
+    ];
+    assert_eq!(doubts(&[("p/A.java", text)]), named(&expected));
+}
+
 /// Review of #678: `+` calls the `toString` of what it joins to a string (JLS §5.1.11).
 #[test]
 fn a_string_joined_to_an_object_calls_its_to_string() {

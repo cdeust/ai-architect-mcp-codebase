@@ -330,8 +330,19 @@ impl<'a> Walk<'_, 'a> {
                 let ty = self.world.resolve(ty, &self.at());
                 for (i, it) in inner.iter().enumerate() {
                     let component = self.component(&ty, i);
+                    self.read_component(&ty, i);
                     self.pattern(it, &component, into);
                 }
+            }
+        }
+    }
+
+    /// A pattern asks the accessor for the value (JLS §14.30.2).
+    fn read_component(&mut self, ty: &Ty, index: usize) {
+        if let Ty::Class(id, _) = ty {
+            let world = self.world;
+            if let Some(field) = world.decl(*id).fields.get(index) {
+                self.insert(ty, &field.name);
             }
         }
     }
