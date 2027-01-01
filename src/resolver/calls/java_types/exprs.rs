@@ -89,7 +89,10 @@ impl<'a> Walk<'_, 'a> {
             }
             Expr::Cast(ty, value) => {
                 let ty = self.world.resolve(ty, &self.at());
-                self.eval(*value, Some(&ty));
+                // JLS §15.12, §15.25: a cast gives no target to a call or to a choice, unlike an assignment. `javac` gives it
+                // to a lambda and to a method reference alone.
+                let want = Some(&ty).filter(|_| self.is_function(*value));
+                self.eval(*value, want);
                 Value::of(ty)
             }
             Expr::Conditional(condition, then, other) => {
@@ -170,6 +173,13 @@ impl<'a> Walk<'_, 'a> {
             }
             _ => Value::unknown(),
         }
+    }
+
+    fn is_function(&self, mut id: ExprId) -> bool {
+        while let Expr::Grouped(it) = self.unit.expr(id) {
+            id = *it;
+        }
+        matches!(self.unit.expr(id), Expr::Lambda(_) | Expr::MethodRef(_))
     }
 
     /// A string and another object are joined by the `toString` of this one (JLS §5.1.11, §15.18.1).

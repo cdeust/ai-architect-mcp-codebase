@@ -143,7 +143,7 @@ impl World<'_> {
         slot.get().map_or(&[], Vec::as_slice)
     }
 
-    fn field_types(&self, class: ClassId) -> &[Ty] {
+    pub(super) fn field_types(&self, class: ClassId) -> &[Ty] {
         let slot = &self.facts[class.0 as usize].fields;
         if let Some(found) = slot.get() {
             return found;

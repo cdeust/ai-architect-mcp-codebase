@@ -17,10 +17,10 @@ use std::collections::{BTreeSet, HashMap};
 // bulk call internally.
 pub(super) const SYMBOL_FLUSH_THRESHOLD: usize = 5_000;
 
-/// Flush once the names read as values hold this many bytes: a file has up to 1 MiB of them, and 5,000 files wait for
-/// the threshold above.
+/// Flush once the names read as values and the facts of the Java files hold this many bytes: a file has up to 1 MiB of
+/// them, and 5,000 files wait for the threshold above.
 /// source: chosen, not tuned: a few times the 1 to 2 MB that the rows hold at their own threshold.
-const VALUE_READ_FLUSH_BYTES: usize = 8 * 1024 * 1024;
+const FACT_FLUSH_BYTES: usize = 8 * 1024 * 1024;
 
 /// What a name costs in its set beside its text: the string, its allocation and its place in a node of the tree.
 /// source: `size_of::<String>()` is 24 on a 64-bit machine; the rest is rounded up.
@@ -43,6 +43,7 @@ pub(super) struct SymbolBatch {
     value_read_bytes: usize,
     /// The file and the packed facts of each Java file (ADR-0067).
     java_units: Vec<(String, Vec<u8>)>,
+    java_unit_bytes: usize,
     pub(super) node_row_count: usize,
 }
 
@@ -63,13 +64,14 @@ impl SymbolBatch {
     }
 
     pub(super) fn push_java_unit(&mut self, rel: &str, packed: Vec<u8>) {
+        self.java_unit_bytes += packed.len();
         self.java_units.push((rel.to_owned(), packed));
     }
 
     pub(super) fn reaches_flush_threshold(&self) -> bool {
-        let facts = self.ts_module_imports.len() + self.value_reads.len();
+        let facts = self.ts_module_imports.len() + self.value_reads.len() + self.java_units.len();
         self.node_row_count + facts >= SYMBOL_FLUSH_THRESHOLD
-            || self.value_read_bytes >= VALUE_READ_FLUSH_BYTES
+            || self.value_read_bytes + self.java_unit_bytes >= FACT_FLUSH_BYTES
     }
 
     pub(super) fn push_edge(
@@ -101,6 +103,7 @@ impl SymbolBatch {
         self.value_reads.clear();
         self.value_read_bytes = 0;
         store.write_java_units(&mut self.java_units)?;
+        self.java_unit_bytes = 0;
         self.node_row_count = 0;
         Ok(())
     }
@@ -127,5 +130,13 @@ mod tests {
         store.create_schema().expect("schema");
         batch.flush(&store).expect("flush");
         assert!(!batch.reaches_flush_threshold());
+
+        // Review of #678: a file that no Java parser reads has a row of facts, and no other.
+        for file in 0..100 {
+            batch.push_java_unit(&format!("small{file}.xml"), vec![0; 1_000]);
+        }
+        assert!(!batch.reaches_flush_threshold());
+        batch.push_java_unit("large.xml", vec![0; FACT_FLUSH_BYTES]);
+        assert!(batch.reaches_flush_threshold());
     }
 }

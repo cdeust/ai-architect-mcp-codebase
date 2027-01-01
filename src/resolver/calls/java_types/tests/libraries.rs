@@ -292,6 +292,42 @@ class Outer {{
     assert_eq!(of("Helpers"), expected);
 }
 
+/// Review of #678: what a record does not write calls the method of its components (JLS §8.10.3).
+#[test]
+fn a_record_compares_and_prints_its_components() {
+    let of = |record: &str| {
+        let text = format!(
+            "package p;
+class A {{
+  public boolean equals(Object o) {{ return true; }}
+  public boolean equals(A a, A b) {{ return true; }}
+  public int hashCode() {{ return 1; }}
+  public String toString() {{ return null; }}
+  void other() {{ }}
+}}
+{record}"
+        );
+        let all = doubts(&[("p/A.java", &text)]);
+        all.into_iter()
+            .filter(|it| it.0.starts_with("A::"))
+            .collect::<Vec<_>>()
+    };
+    let equals = ("A::equals", Doubt::Inserted);
+    let hash = ("A::hashCode", Doubt::Inserted);
+    let print = ("A::toString", Doubt::Inserted);
+    // The name alone is asked for, so an overload counts as well.
+    assert_eq!(
+        of("record R(A value) { }"),
+        named(&[equals, equals, hash, print])
+    );
+    let written = "record R(A value) { public String toString() { return null; } }";
+    assert_eq!(of(written), named(&[equals, equals, hash]));
+    assert_eq!(of("record R(int value) { static A a; }"), []);
+    assert_eq!(of("class R { A value; }"), []);
+    let of_lombok = of("@lombok.ToString class R { A value; }");
+    assert_eq!(of_lombok, named(&[("A::toString", Doubt::Annotated)]));
+}
+
 /// Review of #678: `+` calls the `toString` of what it joins to a string (JLS §5.1.11).
 #[test]
 fn a_string_joined_to_an_object_calls_its_to_string() {

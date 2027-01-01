@@ -205,7 +205,8 @@ call site:
 - An update changed the graph, and its calls were not resolved again. Every
   method of Java is then a `lower-bound`.
 - The compiler inserts the call: `super()`, the iterator of a `for`, the
-  `close()` of a `try`, the `toString()` of what `+` joins to a string.
+  `close()` of a `try`, the `toString()` of what `+` joins to a string, and the
+  `equals`, `hashCode` and `toString` of the components of a record.
 - A file that no Java parser reads in full holds its name: Kotlin, Groovy or
   Scala, a grammar, a server page, a template of sources, the full name of a
   class in an XML file, a source with a syntax error. One of these that is

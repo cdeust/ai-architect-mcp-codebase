@@ -235,3 +235,36 @@ class A {{
         );
     }
 }
+
+/// Review of #678: a cast gives no target to a call (JLS §15.12). `javac` 21 takes `m(Object)` on lines 8, 10 and 11, where
+/// the parameter of the lambda is `Object` for want of a bound: the resolver leaves it open, and its answer is likely.
+#[test]
+fn a_cast_types_a_lambda_and_no_call() {
+    check(
+        "package p;
+import java.util.function.Function;
+class A {
+  <T> T id(Function<T, T> f) { return null; }
+  void m(Object o) { }
+  void m(String s) { }
+  void t(boolean c) {
+    Object a = (String) id(x -> { m(x); return x; });
+    Object b = (Function<String, String>) (x -> { m(x); return x; });
+    Object d = (String) (id(x -> { m(x); return x; }));
+    Object e = (String) (c ? id(x -> { m(x); return x; }) : \"\");
+    String f = id(x -> { m(x); return x; });
+  }
+}",
+        &[
+            "8 id -> A.id:4",
+            "8 m -> A.m:6?",
+            "9 m -> A.m:6",
+            "10 id -> A.id:4",
+            "10 m -> A.m:6?",
+            "11 id -> A.id:4",
+            "11 m -> A.m:6?",
+            "12 id -> A.id:4",
+            "12 m -> A.m:6",
+        ],
+    );
+}

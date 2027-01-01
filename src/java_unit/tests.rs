@@ -154,6 +154,14 @@ fn settings_name_a_class_in_full() {
     let unit = unread("src/beans.xml", Some(text));
     let names: Vec<&str> = unit.mentions.iter().map(AsRef::as_ref).collect();
     assert_eq!(names, ["Dates", "Final", "open"]);
+    for spaced in [
+        "init-method = \"open\"",
+        "init-method=\n'open'",
+        "method =\"open\"",
+    ] {
+        let unit = unread("src/beans.xml", Some(spaced));
+        assert!(unit.mentions.iter().any(|it| **it == *"open"), "{spaced}");
+    }
     assert!(is_kept("a/Api.java.ftl") && is_kept("build.gradle.kts") && is_kept("pom.xml"));
 }
 

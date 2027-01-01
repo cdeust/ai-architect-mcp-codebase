@@ -347,7 +347,7 @@ impl<'w, 'a> Walk<'w, 'a> {
         }
         // No target says anything of the result of an unchecked conversion.
         if let Some(want) = passed.want.filter(|_| !open.relation.is_unchecked) {
-            // A cast is a target too, and asks for less than an assignment (JLS §5.5): it refutes nothing.
+            // The method was chosen before the target counts (JLS §18.5.1): it refutes nothing.
             open.relation.is_poly = true;
             let is_unchecked = open.relation.is_unchecked;
             let result = open.result.clone();
