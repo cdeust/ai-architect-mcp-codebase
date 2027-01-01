@@ -112,7 +112,7 @@ impl Relation<'_, '_> {
     fn have_a_lowest(&self, above: &[&Ty]) -> bool {
         let fits = |a: &Ty, b: &Ty| a == b || Relation::new(self.world).sub(a, b) == Fit::Yes;
         let is_lowest = |low: &&Ty| above.iter().all(|it| fits(low, it));
-        above.is_empty() || above.iter().any(|it| is_lowest(it))
+        above.is_empty() || above.iter().any(is_lowest)
     }
 }
 
