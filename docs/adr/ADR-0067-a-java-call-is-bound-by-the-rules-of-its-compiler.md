@@ -87,8 +87,8 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
     shows. A build file that computes its dependencies decides nothing, and the nearest path does, as a likely target.
     A dependency of Maven is a module by its group and its name. Where the version, the classifier, the type or the scope
     may mean another artifact, the copy is a likely target. So it is where the dependency has no version and no file of
-    the repository gives it one: it then comes from a parent or a list of versions (`<scope>import</scope>`) that is not
-    there. The files are read as text; no build is run.
+    the repository gives it one: its parents and the lists of versions that they import (`<scope>import</scope>`) are
+    read when the repository holds them. The files are read as text; no build is run.
 12. **What was not read is a doubt, before it is a rule.** Two rounds of review found calls that were certain and wrong in
     forms that the twelve repositories do not hold. Where a rule of the JLS is long and its case rare, the engine does not
     write the rule: it says that the choice is likely. So it is for a type of which two copies exist, a type argument that

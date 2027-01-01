@@ -207,6 +207,41 @@ fn a_dependency_is_a_module_by_all_of_its_coordinates() {
     assert_eq!(of(""), "likely likely");
 }
 
+/// A project may keep its versions in a module of its own, which a `pom.xml` imports.
+#[test]
+fn a_list_of_versions_of_the_project_gives_them() {
+    let one = |name: &str, version: &str, more: &str| {
+        format!("<dependency><groupId>g</groupId><artifactId>{name}</artifactId>{version}{more}</dependency>")
+    };
+    let managed = |it: &str| {
+        format!("<dependencyManagement><dependencies>{it}</dependencies></dependencyManagement>")
+    };
+    let imported = "<type>pom</type><scope>import</scope>";
+    let of = |list: &str, version: &str| {
+        let import = one("bom", &format!("<version>{version}</version>"), imported);
+        let app =
+            managed(&import) + &format!("<dependencies>{}</dependencies>", one("util", "", ""));
+        let (app, bom) = (pom("app", "up", &app), pom("bom", "up", &managed(list)));
+        let (found, ..) = resolved(&[
+            ("app/pom.xml", &app),
+            ("bom/pom.xml", &bom),
+            ("util/pom.xml", &pom("util", "up", "")),
+            ("app/src/main/java/p/Use.java", CLIENT),
+            ("util/src/main/java/p/Item.java", ITEM),
+        ]);
+        let mut all = found.answers["app/src/main/java/p/Use.java"].values();
+        all.all(|it| matches!(it, Answer::Node { certain: true, .. }))
+    };
+    let (own, other) = (
+        "<version>${project.version}</version>",
+        "<version>2</version>",
+    );
+    assert!(of(&one("util", own, ""), "1"));
+    assert!(!of(&one("util", other, ""), "1"));
+    assert!(!of(&one("util", own, ""), "2"));
+    assert!(!of("", "1"));
+}
+
 /// Counter-review of #677: the type of a static field hid that its class has two copies.
 #[test]
 fn a_static_field_of_a_class_with_two_copies_proves_nothing() {

@@ -18,6 +18,9 @@ pub(crate) struct BuildFile {
     pub(crate) uses: Vec<Use>,
     /// The artifacts of which it gives the version to the dependencies that write none.
     pub(crate) managed: Vec<Artifact>,
+    /// The lists of versions that it imports: what one of them manages counts here too.
+    /// source: maven.apache.org, "Introduction to the Dependency Mechanism", "Importing Dependencies"
+    pub(crate) lists: Vec<Artifact>,
     /// It may ask for others: it adds sources of its own choice, or computes a name.
     pub(crate) is_open: bool,
     /// The release of Java that it asks for.
@@ -88,6 +91,12 @@ fn maven(text: &str) -> BuildFile {
         name: found.name,
     };
     let places = (&artifact, &parent);
+    let (lists, managed): (Vec<_>, Vec<_>) =
+        managed.partition(|it| between(it, "<scope>", "</scope>").map(str::trim) == Some("import"));
+    let read = |it: Vec<&str>| {
+        let each = it.into_iter();
+        each.map(|it| self::artifact(it, Some(places))).collect()
+    };
     let mut uses: Vec<Use> = dependencies(&own)
         .map(|it| dependency(it, places))
         .collect();
@@ -98,7 +107,8 @@ fn maven(text: &str) -> BuildFile {
     BuildFile {
         java: java_release::read_maven(&text),
         is_open: is_open || uses.iter().any(|it| it.of.name.contains('$')),
-        managed: managed.map(|it| self::artifact(it, Some(places))).collect(),
+        managed: read(managed),
+        lists: read(lists),
         uses,
         artifact,
         parent,

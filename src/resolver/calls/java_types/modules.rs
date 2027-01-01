@@ -2,7 +2,7 @@
 use super::world::File;
 use crate::java_unit::{is_gradle, module_key, of_gradle, of_maven, Artifact, BuildFile, Parent};
 use std::collections::hash_map::Entry;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 
 /// How a file sees another one, the nearest last.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -279,51 +279,77 @@ impl<'m, 'b> Index<'m, 'b> {
     }
 
     fn of_maven(&self, own: &[&'b BuildFile]) -> Option<Vec<Edge>> {
-        let (mut found, mut managed) = (Vec::new(), HashMap::new());
-        let mut builds: VecDeque<&BuildFile> = own.iter().copied().collect();
-        let mut read: HashSet<*const BuildFile> = HashSet::new();
-        while let Some(build) = builds.pop_front() {
-            if !read.insert(build) {
-                continue;
-            }
-            if build.is_open || read.len() > DEEPEST {
+        let managed = self.managed(own)?;
+        let mut found = Vec::new();
+        for build in self.inherited(own, false)? {
+            if build.is_open {
                 return None;
             }
             for it in &build.uses {
                 let Some((to, doubt)) = self.artifact(&it.of)? else {
                     continue;
                 };
-                let doubt = match (it.is_special, it.is_of_tests) {
+                // A version that no file of the project gives comes from a parent or a list of versions that is not read.
+                let given = managed.get(&to).copied();
+                let is_given = given.is_some() || !it.of.version.is_empty();
+                let doubt = match (it.is_special || !is_given, it.is_of_tests) {
                     (true, _) => Doubt::Other,
                     (_, true) => doubt.max(Doubt::OfTests),
                     _ => doubt,
                 };
-                let is_kept = it.is_kept;
-                let has_version = !it.of.version.is_empty();
-                found.push((Edge { to, doubt, is_kept }, has_version));
+                found.push(Edge {
+                    to,
+                    doubt: doubt.max(given.unwrap_or(Doubt::None)),
+                    is_kept: it.is_kept,
+                });
             }
+        }
+        Some(found)
+    }
+
+    /// The modules that these build files, what they inherit and the lists that they import give a version to.
+    fn managed(&self, own: &[&'b BuildFile]) -> Option<HashMap<u32, Doubt>> {
+        let mut found = HashMap::new();
+        for build in self.inherited(own, true)? {
             for it in &build.managed {
                 if let Some((to, doubt)) = self.artifact(it)? {
-                    let most = managed.entry(to).or_insert(doubt);
+                    let most = found.entry(to).or_insert(doubt);
                     *most = doubt.max(*most);
                 }
             }
+        }
+        Some(found)
+    }
+
+    /// These build files and those that they inherit from, the nearest first; with the lists of versions that they import,
+    /// if asked. None when one of another version than the one of the project may be meant, or when there are too many.
+    fn inherited(&self, own: &[&'b BuildFile], with_lists: bool) -> Option<Vec<&'b BuildFile>> {
+        let mut found: Vec<&BuildFile> = Vec::new();
+        let mut next: VecDeque<&BuildFile> = own.iter().copied().collect();
+        while let Some(build) = next.pop_front() {
+            if found.iter().any(|it| std::ptr::eq(*it, build)) {
+                continue;
+            }
+            if found.len() >= DEEPEST {
+                return None;
+            }
+            found.push(build);
             if let Some((parent, doubt)) = self.artifact(&build.parent)? {
                 if doubt == Doubt::Other {
                     return None;
                 }
-                builds.extend(self.modules[parent as usize].builds.iter().copied());
+                next.extend(self.modules[parent as usize].builds.iter().copied());
+            }
+            for it in build.lists.iter().filter(|_| with_lists) {
+                // The list of another version gives what is not read.
+                let list = self.artifact(it)?.filter(|it| it.1 == Doubt::None);
+                let list = list
+                    .iter()
+                    .flat_map(|it| &self.modules[it.0 as usize].builds);
+                next.extend(list.copied());
             }
         }
-        // A version that no file of the project gives comes from a parent or a list of versions that is not read.
-        let doubted = found.into_iter().map(|(mut it, has_version)| {
-            let given = managed.get(&it.to).copied();
-            if given == Some(Doubt::Other) || given.is_none() && !has_version {
-                it.doubt = Doubt::Other;
-            }
-            it
-        });
-        Some(doubted.collect())
+        Some(found)
     }
 
     /// The module of that key: the directory of that path, else the nearest to `from` that ends so, as in a build inside
