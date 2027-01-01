@@ -304,7 +304,12 @@ impl<'a> Walk<'_, 'a> {
             values.push(self.operand(side, want));
             self.env.truncate(mark);
         }
-        self.joined(values).unwrap_or_else(|| Value::of(Ty::Null))
+        let value = self.joined(values).unwrap_or_else(|| Value::of(Ty::Null));
+        // `javac` asks whether both sides are numbers before it knows the variables of the condition, and then finds none
+        // in `o instanceof Integer i ? i : 1L`: each side has to fit the target (JLS §15.25.3).
+        let is_early = !scope.when_true.is_empty() || !scope.when_false.is_empty();
+        let is_known = !(is_early && matches!(value.ty, Ty::Prim(_)));
+        value.doubted(is_known)
     }
 
     fn pattern(&mut self, pattern: &'a Pattern, on: &Ty, into: &mut Vec<(&'a str, Value)>) {

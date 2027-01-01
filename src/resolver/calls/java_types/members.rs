@@ -194,14 +194,21 @@ impl World<'_> {
         asked: Asked,
     ) -> Option<FieldFound> {
         let ancestry = self.ancestry(class);
+        let is_raw = self.is_raw(class, args);
+        // A field hides those of the supertypes of its class, also where the call cannot reach it (JLS §8.3).
+        let mut hiding: Vec<ClassId> = Vec::new();
         for (id, its) in &ancestry.all {
             let Some(index) = self.own(*id, asked.name).field else {
                 continue;
             };
+            if hiding.iter().any(|it| self.ancestor(*it, *id).is_some()) {
+                continue;
+            }
             let index = index as usize;
             let mods = self.decl(*id).fields[index].mods;
             let access = self.reaches((*id, mods), class, asked);
             if access == Fit::No {
+                hiding.push(*id);
                 continue;
             }
             let ty = self.field_types(*id).get(index)?;
@@ -213,7 +220,7 @@ impl World<'_> {
             };
             let seen = self.seen_through(class, args);
             let ty = ty.with_args(*id, its).with_args(class, &seen);
-            let is_raw = self.is_raw(class, args) || self.is_raw(*id, its);
+            let is_raw = is_raw && !self.decl(*id).params.is_empty() || self.is_raw(*id, its);
             let is_erased = is_raw && !is_own && !mods.has(Mods::STATIC);
             let ty = if is_erased { self.erased(&ty) } else { ty };
             return Some(FieldFound {
@@ -345,7 +352,7 @@ impl World<'_> {
         };
         let mut seen: Option<Arc<[Ty]>> = None;
         let is_raw = self.is_raw(class, args);
-        // The supertypes of a raw type are raw too (JLS §4.8).
+        // The supertypes of a raw type are raw too, and what one without parameters declares keeps its own (JLS §4.8).
         let raw: Arc<[Ty]> = Arc::from([]);
         let mut is_hidden = false;
         for (id, its) in &ancestry.all {
@@ -368,7 +375,8 @@ impl World<'_> {
                 let Some(mut it) = self.candidate((*id, index), is_own, (its, class, seen)) else {
                     continue;
                 };
-                if (is_raw || self.is_raw(*id, its)) && !method.mods.has(Mods::STATIC) {
+                let is_erased = is_raw && *id == class || self.is_raw(*id, its);
+                if is_erased && !method.mods.has(Mods::STATIC) {
                     it = self.without_arguments(it);
                 }
                 it.may_be_hidden =
@@ -376,7 +384,9 @@ impl World<'_> {
                 it.may_be_hidden |= found.list.iter().any(|other| self.is_split(other, &it));
                 let mut before = found.list.iter_mut();
                 match before.find(|other| self.overrides(other, &it)) {
-                    Some(other) if self.is_later(other, &it) => found.list.push(it),
+                    Some(other) if self.is_later(other, &it) || self.is_compared(other, &it) => {
+                        found.list.push(it);
+                    }
                     Some(other) => other.may_be_hidden |= self.may_prefer(other, &it),
                     None => found.list.push(it),
                 }

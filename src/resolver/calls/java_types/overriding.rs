@@ -3,6 +3,7 @@ use super::members::Candidate;
 use super::relate::{Fit, Relation};
 use super::types::{MethodId, Ty};
 use super::world::World;
+use crate::java_unit::Mods;
 
 impl World<'_> {
     /// Whether `a`, found first, overrides or hides `b` (JLS §8.4.2, §8.4.8.1).
@@ -26,6 +27,18 @@ impl World<'_> {
         let is_erased =
             |x: &Ty, y: &Ty| a.bounds.is_empty() && x.is_known() && *x == self.erased(y);
         pairs.all(|((x, named), y)| same((x, &named)) || is_erased(x, y))
+    }
+
+    /// Whether `javac` still compares `a` with `b`, which it hides: two static methods whose parameters are written in two
+    /// ways. It then calls the more specific one, and `st(List<String>)` of a parent is more so than `st(List)`.
+    /// source: `javac` 21 calls `Object a(List<X>)` of the parent in tests/cases/hidden_static.java
+    pub(super) fn is_compared(&self, a: &Candidate, b: &Candidate) -> bool {
+        let is_static = |it: &Candidate| {
+            let methods = &self.decl(it.id.class).methods;
+            methods[it.id.index as usize].mods.has(Mods::STATIC)
+        };
+        let named = |it: &Ty| it.map(&|it| renamed(it, b.id, a.id));
+        is_static(a) && is_static(b) && a.params.iter().zip(&b.params).any(|(x, y)| *x != named(y))
     }
 
     /// Whether a compiler may prefer `b` to `a`, found first, of which neither overrides the other: two interfaces without
