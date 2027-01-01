@@ -96,6 +96,14 @@ impl<'a> Walk<'_, 'a> {
                 self.conditional((*condition, *then, *other), want)
             }
             Expr::Switch(it) => self.switch(it, want),
+            Expr::Grouped(it) => {
+                let value = self.eval(*it, want);
+                let is_number = matches!(value.ty, Ty::Prim(_));
+                let mixed = value
+                    .mixed
+                    .max(if is_number { Mixed::Open } else { Mixed::No });
+                Value { mixed, ..value }
+            }
             Expr::Unread(list) => {
                 self.each(list, None);
                 Value::unknown()

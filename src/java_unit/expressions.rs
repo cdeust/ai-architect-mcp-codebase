@@ -21,6 +21,16 @@ impl Lower<'_> {
         self.add(expr)
     }
 
+    /// What a `return` or a lambda gives.
+    pub(super) fn result(&mut self, node: Node) -> ExprId {
+        let value = self.expr(node);
+        let is_grouped = node.kind() == "parenthesized_expression";
+        if is_grouped && matches!(self.unit.expr(value), Expr::Call(_)) {
+            return self.add(Expr::Grouped(value));
+        }
+        value
+    }
+
     pub(super) fn field_expr(&mut self, node: Node, field: &str) -> ExprId {
         match node.child_by_field_name(field) {
             Some(it) => self.expr(it),
@@ -341,7 +351,7 @@ impl Lower<'_> {
             let block = self.stmt(body);
             (LambdaBody::Block(block), self.unit.block_gives(block))
         } else {
-            let value = self.expr(body);
+            let value = self.result(body);
             // JLS §15.27.2: void-compatible when a statement can be made of the expression.
             let nothing = matches!(
                 self.unit.expr(value),

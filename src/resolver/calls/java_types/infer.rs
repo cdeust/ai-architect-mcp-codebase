@@ -2,25 +2,24 @@
 use super::fuel;
 use super::relate::{Fit, Relation};
 use super::types::{ClassId, Ty, VarId};
-use super::walk::Mixed;
 use super::world::World;
 use std::sync::Arc;
 
 /// A type that an argument or the target sets against a variable.
 #[derive(Debug, Clone, PartialEq)]
-struct Bound {
-    ty: Ty,
+pub(super) struct Bound {
+    pub(super) ty: Ty,
     /// It comes from a generic call, whose own target may still change it (JLS §15.12.2.6).
-    is_poly: bool,
+    pub(super) is_poly: bool,
 }
 
 #[derive(Debug, Default, Clone)]
 pub(super) struct Bounds {
-    equal: Vec<Bound>,
-    lower: Vec<Bound>,
-    upper: Vec<Bound>,
+    pub(super) equal: Vec<Bound>,
+    pub(super) lower: Vec<Bound>,
+    pub(super) upper: Vec<Bound>,
     /// The wildcards whose capture the variable is: each is a type of its own (JLS §5.1.10).
-    captured: Vec<Bound>,
+    pub(super) captured: Vec<Bound>,
     /// The bounds that the declaration writes.
     pub(super) declared: Vec<Ty>,
 }
@@ -277,117 +276,6 @@ impl Relation<'_, '_> {
             _ => Ty::Free,
         }
     }
-}
-
-impl Relation<'_, '_> {
-    /// Whether the bounds of the variables leave no question that is not asked here (JLS §18.3, §18.4). Then a method whose
-    /// arguments were found to fit has type arguments indeed.
-    pub(super) fn is_settled(&self) -> bool {
-        (0..self.vars.len() as u32).all(|it| self.is_settled_var(it))
-    }
-
-    /// Whether the declared bound of a variable names one (`T extends Comparable<T>`).
-    pub(super) fn is_tied(&self) -> bool {
-        let mut declared = self.vars.iter().flat_map(|it| &it.declared);
-        declared.any(Ty::has_infer)
-    }
-
-    /// Whether `ty` names a variable that stands for the least upper bound of several types: each of these has to fit the
-    /// parameter that takes the value (JLS §18.5.2.1).
-    fn is_joined(&self, ty: &Ty) -> bool {
-        ty.any(&|it| match it {
-            Ty::Infer(var) => self.vars.get(*var as usize).is_some_and(|it| {
-                let lower = it.lower.iter().filter(|it| !is_open(&it.ty));
-                it.equal.is_empty() && lower.count() > 1
-            }),
-            _ => false,
-        })
-    }
-
-    /// What the variables that `ty` names leave to ask of it as an argument.
-    pub(super) fn leaves(&self, ty: &Ty) -> (Mixed, bool) {
-        let joined = self.is_joined(ty).then_some(Mixed::Joined);
-        (joined.unwrap_or(Mixed::No), self.leaves_tied(ty))
-    }
-
-    /// Whether `ty` names a variable without a solution that is not free to be what a target asks: it declares a bound, or
-    /// `ty` names it twice (JLS §18.5.2.1).
-    fn leaves_tied(&self, ty: &Ty) -> bool {
-        (0..self.vars.len() as u32).any(|var| {
-            let count = std::cell::Cell::new(0_u32);
-            ty.any(&|it| {
-                count.set(count.get() + u32::from(*it == Ty::Infer(var)));
-                count.get() > 1
-            });
-            let is_tied = count.get() > 1 || count.get() == 1 && self.has_bound(var);
-            is_tied && self.solution(var).is_none()
-        })
-    }
-
-    fn has_bound(&self, var: u32) -> bool {
-        let mut declared = self.vars[var as usize].declared.iter();
-        declared.any(|it| *it != self.world.object)
-    }
-
-    /// Whether `to` asks nothing of the type arguments of a value.
-    pub(super) fn is_any_of_its_class(&self, to: &Ty) -> bool {
-        match to {
-            Ty::Infer(var) => !self.has_bound(*var),
-            _ => to.parts().is_empty(),
-        }
-    }
-
-    /// Whether `ty` is within each of the bounds that the variable declares, when it stands for it.
-    fn keeps(&self, var: u32, ty: &Ty) -> bool {
-        let named = |it: &Ty| (*it == Ty::Infer(var)).then(|| ty.clone());
-        let mut declared = self.vars[var as usize].declared.iter();
-        declared.all(|it| {
-            let bound = it.map(&named);
-            !bound.has_infer() && Relation::new(self.world).sub(ty, &bound) == Fit::Yes
-        })
-    }
-
-    fn is_settled_var(&self, var: u32) -> bool {
-        let of = &self.vars[var as usize];
-        let mut others = of.equal.iter().chain(&of.lower).chain(&of.upper);
-        let refers = of.declared.iter().any(Ty::has_infer);
-        // The capture of a wildcard is like no other type: `T extends Comparable<T>` and it never agree.
-        if !of.captured.is_empty() {
-            return !refers
-                && of.captured.len() == 1
-                && !others.any(|it| it.ty != self.world.object);
-        }
-        if refers {
-            // What a generic call in the argument leaves open meets a bound that names the variable itself.
-            if others.clone().any(|it| it.is_poly) {
-                return false;
-            }
-            // Only a type above it is known: that one has to keep the bounds itself, or what is below is not looked for.
-            let is_below = of.equal.is_empty() && !of.upper.is_empty();
-            if is_below && !of.upper.iter().any(|it| self.keeps(var, &it.ty)) {
-                return false;
-            }
-            let is_fixed = others.clone().next().is_none() || self.solution(var).is_some();
-            let lower = of.lower.iter().filter(|it| !is_open(&it.ty));
-            return is_fixed && (lower.count() < 2 || !of.equal.is_empty());
-        }
-        // No class is below two that are not below one another (JLS §5.1.10). An open type is below each, and says nothing.
-        let declared = of.declared.iter().filter(|it| **it != self.world.object);
-        let upper = of.upper.iter().map(|it| &it.ty);
-        let mut above: Vec<&Ty> = upper.filter(|it| !is_open(it)).collect();
-        let is_free = above.is_empty();
-        above.extend(declared);
-        let fits = |a: &Ty, b: &Ty| Relation::new(self.world).sub(a, b) == Fit::Yes;
-        is_free
-            || above
-                .iter()
-                .any(|low| above.iter().all(|it| it == low || fits(low, it)))
-    }
-}
-
-/// Whether a type is below each other one, and so says nothing as a bound.
-fn is_open(ty: &Ty) -> bool {
-    matches!(ty, Ty::Null | Ty::Free)
 }
 
 /// Adds a bound, unless it is there.

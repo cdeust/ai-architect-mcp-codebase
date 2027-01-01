@@ -98,7 +98,7 @@ fn of_expr(expr: &Expr, to: &mut Vec<Part>) {
         Expr::Typed(_) | Expr::Small | Expr::True | Expr::Null | Expr::Name(_) => {}
         Expr::This(_) | Expr::Super(_) | Expr::ClassOf(_) => {}
         Expr::Field(on, _) | Expr::Cast(_, on) | Expr::Is(on, _) => to.push(E(*on)),
-        Expr::Not(on) | Expr::Unary(on) | Expr::Step(on) => to.push(E(*on)),
+        Expr::Not(on) | Expr::Unary(on) | Expr::Step(on) | Expr::Grouped(on) => to.push(E(*on)),
         Expr::Call(it) => to.extend(it.on.iter().chain(&it.args).copied().map(E)),
         Expr::New(it) => {
             to.extend(it.outer.iter().chain(&it.args).copied().map(E));

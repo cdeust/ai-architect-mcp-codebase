@@ -36,6 +36,7 @@ mod raw;
 mod refs;
 mod relate;
 mod select;
+mod settled;
 mod stmts;
 mod types;
 mod unread;

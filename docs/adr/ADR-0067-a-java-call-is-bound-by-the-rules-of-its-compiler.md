@@ -92,7 +92,8 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
     write the rule: it says that the choice is likely. So it is for a type of which two copies exist, a type argument that
     only a target fixes, a static import without source, several values of different types that go to one type parameter,
     the capture of a wildcard under a bound that names its own variable, a member of an inner class of a generic class,
-    two interfaces without a link that declare one method, and a conditional on a variable of its own condition.
+    two interfaces without a link that declare one method, a conditional on a variable of its own condition, and a call in
+    parentheses as the result of a lambda.
     The compiled program is what the graph tells, so where `javac` and the JLS differ, the engine follows `javac` or says
     that the call is likely. `javac` 21 calls `static a(List<X>)` of a parent, which `static a(List)` of the class hides.
 

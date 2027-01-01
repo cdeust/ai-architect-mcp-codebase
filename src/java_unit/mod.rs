@@ -258,6 +258,8 @@ pub(crate) enum Expr {
     Assign(ExprId, ExprId),
     Index(ExprId, ExprId),
     Switch(Box<Switch>),
+    /// `(m())` as a result: no statement is made of it, and `javac` chooses another function for it than for `m()`.
+    Grouped(ExprId),
     /// What this reader does not know, with the expressions found in it.
     Unread(Vec<ExprId>),
 }
