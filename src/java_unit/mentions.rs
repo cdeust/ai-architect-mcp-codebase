@@ -135,10 +135,14 @@ pub(crate) fn unread(path: &str, text: Option<&str>) -> Unit {
     if WITH_OPERATORS.contains(&extension) {
         mentions.extend(OPERATORS.map(Name::from));
     }
-    let build = text.filter(|_| super::build_file::is_one(path));
+    let build = super::build_file::is_one(path).then(|| {
+        text.map_or_else(super::BuildFile::of_any, |it| {
+            super::build_file::read(path, it)
+        })
+    });
     Unit {
         mentions,
-        build: build.map(|it| super::build_file::read(path, it)),
+        build,
         ..Unit::default()
     }
 }

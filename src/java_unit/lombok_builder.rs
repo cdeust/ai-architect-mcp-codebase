@@ -1,6 +1,6 @@
 //! The builder classes of Lombok (`@Builder`, `@SuperBuilder`).
 use super::generated::method;
-use super::lombok::{capitalized, Annotations, Read};
+use super::lombok::{capitalized, with_parameters, Annotations, Read, MOST_OF_A_CLASS};
 use super::lower::{children, Lower, Place};
 use super::{Method, Mods, Name, TypeId, TypeKind, TypeParam, TypeRef};
 use tree_sitter::Node;
@@ -140,17 +140,20 @@ impl Lower<'_> {
 
 /// Writes the builder class, and the method that gives one.
 fn write(lower: &mut Lower, id: TypeId, asked: &Asked) {
+    // Each setter may have the same prefix.
+    if asked.marks.length().saturating_mul(asked.parts.len()) > MOST_OF_A_CLASS {
+        let mods = &mut lower.unit.types[id as usize].mods;
+        *mods = mods.with(Mods::BROKEN);
+        return;
+    }
     let text = |name| asked.marks.text(asked.annotation, name);
     let class =
         text("builderClassName").map_or_else(|| asked.name.clone() + "Builder", str::to_owned);
     let is_super = asked.annotation == "SuperBuilder";
     let builder = builder_class(lower, id, asked, &class);
-    let args = asked.params.iter().map(|it| TypeRef::named(&it.name));
-    let mut args: Vec<TypeRef> = args.collect();
-    if is_super {
-        args.extend([TypeRef::Extends(None), TypeRef::Extends(None)]);
-    }
-    let ty = TypeRef::Named(vec![(class.as_str().into(), args)]);
+    let more = [TypeRef::Extends(None), TypeRef::Extends(None)];
+    let more = if is_super { &more[..] } else { &[] };
+    let ty = with_parameters(&class.as_str().into(), &asked.params, more);
     let start = text("builderMethodName").unwrap_or("builder");
     if !start.is_empty() {
         let mut found = method(start, Vec::new(), ty.clone());

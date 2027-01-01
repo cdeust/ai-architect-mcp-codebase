@@ -41,7 +41,6 @@ impl<'a> Walk<'_, 'a> {
         self.env.truncate(mark);
     }
 
-    /// One statement of a block. What it declares for the statements after it stays in scope.
     /// It introduces what the statement in it does (JLS §6.3.2.5), unless a `break` comes to its end (§14.22).
     fn labeled(&mut self, label: &'a Name, body: StmtId) {
         let mark = self.env.len();
@@ -52,6 +51,7 @@ impl<'a> Walk<'_, 'a> {
         }
     }
 
+    /// One statement of a block. What it declares for the statements after it stays in scope.
     fn step(&mut self, id: StmtId) {
         let label = self.label.take();
         match self.unit.stmt(id) {
@@ -80,7 +80,7 @@ impl<'a> Walk<'_, 'a> {
             Stmt::Try(it) => self.try_catch(it),
             Stmt::Return(value) => self.give(*value, false),
             Stmt::Yield(value) => self.give(Some(*value), true),
-            Stmt::Break(_) | Stmt::Continue => {}
+            Stmt::Break(_) | Stmt::Continue(_) => {}
             Stmt::Labeled(label, body) => self.labeled(label, *body),
             Stmt::Type(index) => {
                 let start = self.world.starts[self.file as usize];

@@ -6,6 +6,7 @@
 use super::lombok::{prefixed, Annotations, Read};
 use super::lower::{child, children, Lower};
 use super::{Method, Mods, TypeId, TypeRef, CONSTRUCTOR};
+use std::collections::HashSet;
 use tree_sitter::Node;
 
 /// The annotations that write `equals`, `hashCode` or `toString`, which read each field by its getter.
@@ -21,16 +22,16 @@ pub(super) fn mark(lower: &mut Lower, id: TypeId, node: Node, marks: &Annotation
     } else {
         Vec::new()
     };
-    let names: Vec<String> = named.iter().flat_map(|it| getters(it, marks)).collect();
+    let names: HashSet<String> = named.iter().flat_map(|it| getters(it, marks)).collect();
     let is_made = marks.any(&MAKERS) || read.iter().any(|it| it.marks.any(&MAKERS));
     let count = read.iter().filter(|it| it.is_a_parameter(marks)).count();
-    let nodes: Vec<_> = written
+    let nodes: HashSet<_> = written
         .iter()
         .filter(|it| lower.annotations(**it).any(&["Include", "Builder"]))
         .filter_map(|it| lower.ids.declarations.get(&it.id()).cloned())
         .collect();
     let is_called = |it: &Method| {
-        let is_getter = it.params.is_empty() && names.iter().any(|name| **name == *it.name);
+        let is_getter = it.params.is_empty() && names.contains(&*it.name);
         let is_maker = is_made && *it.name == *CONSTRUCTOR && it.params.len() == count;
         is_getter || is_maker || it.node.as_ref().is_some_and(|it| nodes.contains(it))
     };

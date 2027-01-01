@@ -308,7 +308,7 @@ fn is_told_as_a_value(impact: &ImpactResult) -> bool {
 
 #[test]
 fn a_function_that_a_call_reaches_unnamed_is_never_exact() {
-    let mut wrong = Vec::new();
+    let (mut wrong, mut bound) = (Vec::new(), 0);
     for case in cases() {
         let dir = tempfile::tempdir().expect("tempdir");
         let store = index(dir.path(), case.file, case.source);
@@ -326,12 +326,14 @@ fn a_function_that_a_call_reaches_unnamed_is_never_exact() {
             let is_bound = case.file == "A.java" && forms.iter().any(|it| case.source.contains(it));
             let is_start = |it: &ImpactNode| is_bound && it.id.contains("::start#");
             assert!(found.callers.iter().all(is_start), "{}: {name}", case.file);
+            bound += found.callers.len();
             if found.epistemic != Boundary::LowerBound || !is_told_as_a_value(&found) {
                 wrong.push((case.file, name));
             }
         }
     }
     assert_eq!(wrong, []);
+    assert!(bound > 0, "no reference of Java is bound");
 }
 
 /// A parameter, a local variable, a field or a key of the same name is another thing.

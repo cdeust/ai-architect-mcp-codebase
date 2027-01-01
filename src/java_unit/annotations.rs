@@ -48,11 +48,7 @@ impl Lower<'_> {
     /// Whether the annotation `name` only documents. An `Immutable` that no import takes from elsewhere is the one of the
     /// library Immutables, whose processor writes the class.
     fn is_inert(&self, simple: &str, name: &str) -> bool {
-        let is_generator = simple == "Immutable" && {
-            let mut imports = self.unit.imports.iter();
-            let documents = |path: &str| path.ends_with(".Immutable") && !path.contains(".Value.");
-            name != simple || !imports.any(|it| documents(&it.path))
-        };
+        let is_generator = simple == "Immutable" && (name != simple || !self.imported.immutable);
         INERT.contains(&simple) && !is_generator
     }
 

@@ -1,6 +1,6 @@
 //! The entry of the reader, and what each part of it shares.
 use super::{Expr, ExprId, Name, Stmt, StmtId, TypeId, Unit};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
 /// The ids that the walk of the same tree gave to its declarations and its call sites, by node of the tree. A site is
@@ -23,6 +23,19 @@ pub(super) struct Lower<'a> {
     pub(super) ids: &'a GraphIds,
     pub(super) unit: Unit,
     pub(super) place: Place,
+    /// The methods that the source gives a type to which a processor adds some, by their names in lower case.
+    pub(super) written: HashMap<TypeId, HashSet<String>>,
+    /// What the annotations ask of the imports, which a file may have as many of.
+    pub(super) imported: Imported,
+}
+
+#[derive(Default)]
+pub(super) struct Imported {
+    /// The names that an import takes from Lombok.
+    pub(super) of_lombok: HashSet<String>,
+    pub(super) all_of_lombok: bool,
+    /// An `Immutable` that is not the one of the library Immutables.
+    pub(super) immutable: bool,
 }
 
 /// Reads one file. precondition: `root` is the root of the Java tree of `source`, within the depth limit of the parser,
@@ -33,6 +46,8 @@ pub(crate) fn lower(source: &str, root: Node, ids: &GraphIds) -> Unit {
         ids,
         unit: Unit::default(),
         place: Place::default(),
+        written: HashMap::new(),
+        imported: Imported::default(),
     };
     for child in children(root) {
         match child.kind() {
@@ -103,7 +118,7 @@ impl Lower<'_> {
     /// A dotted name without the space and the comments that may stand in it.
     fn path(&self, node: Node) -> String {
         if node.kind() == "identifier" {
-            return self.text(node).into();
+            return self.text(node).to_string();
         }
         let parts: Vec<String> = children(node).into_iter().map(|it| self.path(it)).collect();
         parts.join(".")
@@ -126,6 +141,16 @@ impl Lower<'_> {
             is_static: child(node, "static").is_some(),
             on_demand: child(node, "asterisk").is_some(),
         };
+        let is_lombok = |it: &str| it == "lombok" || it.starts_with("lombok.");
+        let (path, seen) = (&*import.path, &mut self.imported);
+        match path.rsplit_once('.') {
+            _ if import.on_demand => seen.all_of_lombok |= is_lombok(path),
+            Some((package, name)) if is_lombok(package) => {
+                seen.of_lombok.insert(name.to_owned());
+            }
+            _ => {}
+        }
+        seen.immutable |= path.ends_with(".Immutable") && !path.contains(".Value.");
         self.unit.imports.push(import);
     }
 }

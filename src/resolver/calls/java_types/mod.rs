@@ -79,6 +79,8 @@ enum Answer {
 pub(super) struct JavaTypes {
     /// By file, then by the number of the site in it.
     answers: HashMap<String, HashMap<u32, Answer>>,
+    /// The files whose walk ended before their last site (see [`fuel`]).
+    cut: HashSet<String>,
     /// The methods that may have a caller which no site shows, by the id of the node.
     doubts: BTreeMap<String, Doubt>,
     /// Every row of the graph was read.
@@ -172,12 +174,15 @@ impl JavaTypes {
         let world = World::new(files, library, Modules::new(&around.builds, files));
         let found = in_parallel(files.len(), |index| walk_file(&world, index as u32))?;
         let mut answers = HashMap::new();
+        let cut = files.iter().zip(&found).filter(|it| it.1.is_cut);
+        let cut = cut.map(|it| it.0.path.clone()).collect();
         for (file, it) in files.iter().zip(&found) {
             let of_file = it.bound.iter().map(|it| (it.site, answer(&world, *it)));
             answers.insert(file.path.clone(), of_file.collect());
         }
         Ok(Self {
             answers,
+            cut,
             doubts: doubts::all(&world, &found, around),
             is_whole: false,
         })
@@ -190,7 +195,11 @@ impl JavaTypes {
         caller_file: &str,
     ) -> Option<Gated> {
         let number = site.cs_id.rsplit_once('#')?.1.parse().ok()?;
-        let answer = self.answers.get(caller_file)?.get(&number)?;
+        let answer = match self.answers.get(caller_file)?.get(&number) {
+            // No rule by the name alone may answer in its place.
+            None if self.cut.contains(caller_file) => &Answer::Unknown,
+            it => it?,
+        };
         let decline = match answer {
             Answer::Node { id, certain, .. } => {
                 if let Some(target) = ctx.idx.by_qn.get(id) {

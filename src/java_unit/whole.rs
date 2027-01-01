@@ -133,7 +133,7 @@ fn of_expr(expr: &Expr, to: &mut Vec<Part>) {
 fn of_stmt(stmt: &Stmt, to: &mut Vec<Part>) {
     use Part::{Expr as E, Stmt as S};
     match stmt {
-        Stmt::Break(_) | Stmt::Continue => {}
+        Stmt::Break(_) | Stmt::Continue(_) => {}
         Stmt::Local(_, list) => to.extend(list.iter().filter_map(|it| it.init).map(E)),
         Stmt::Expr(id) | Stmt::Yield(id) | Stmt::Throw(id) => to.push(E(*id)),
         Stmt::Return(id) => to.extend(id.map(E)),

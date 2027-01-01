@@ -16,8 +16,9 @@ pub(crate) struct BuildFile {
     pub(crate) parent: Artifact,
     /// What it asks for, in the order of the text.
     pub(crate) uses: Vec<Use>,
-    /// The artifacts of which it gives the version to the dependencies that write none.
-    pub(crate) managed: Vec<Artifact>,
+    /// The artifacts of which it gives the version to the dependencies that write none. Maven tells them by their type and
+    /// their classifier too: those that are not the classes of a module are left out, as they give no version to one.
+    pub(crate) managed: Vec<Use>,
     /// The lists of versions that it imports: what one of them manages counts here too.
     /// source: maven.apache.org, "Introduction to the Dependency Mechanism", "Importing Dependencies"
     pub(crate) lists: Vec<Artifact>,
@@ -25,6 +26,20 @@ pub(crate) struct BuildFile {
     pub(crate) is_open: bool,
     /// The release of Java that it asks for.
     pub(crate) java: JavaRelease,
+}
+
+impl BuildFile {
+    /// What stands for a file that was not read: it may ask for anything.
+    pub(super) fn of_any() -> Self {
+        BuildFile {
+            is_open: true,
+            java: JavaRelease {
+                is_open: true,
+                ..JavaRelease::default()
+            },
+            ..Self::default()
+        }
+    }
 }
 
 /// The coordinates of an artifact, each empty when it is not written.
@@ -93,10 +108,8 @@ fn maven(text: &str) -> BuildFile {
     let places = (&artifact, &parent);
     let (lists, managed): (Vec<_>, Vec<_>) =
         managed.partition(|it| between(it, "<scope>", "</scope>").map(str::trim) == Some("import"));
-    let read = |it: Vec<&str>| {
-        let each = it.into_iter();
-        each.map(|it| self::artifact(it, Some(places))).collect()
-    };
+    let managed = managed.into_iter().map(|it| dependency(it, places));
+    let lists = lists.into_iter().map(|it| self::artifact(it, Some(places)));
     let mut uses: Vec<Use> = dependencies(&own)
         .map(|it| dependency(it, places))
         .collect();
@@ -107,8 +120,8 @@ fn maven(text: &str) -> BuildFile {
     BuildFile {
         java: java_release::read_maven(&text),
         is_open: is_open || uses.iter().any(|it| it.of.name.contains('$')),
-        managed: read(managed),
-        lists: read(lists),
+        managed: managed.filter(|it| !it.is_special).collect(),
+        lists: lists.collect(),
         uses,
         artifact,
         parent,
@@ -243,6 +256,34 @@ pub(super) fn without(text: &str, start: &str, end: &str) -> String {
 mod tests {
     use super::*;
 
+    /// Review of #678: a file of one megabyte made gigabytes of copies of its own group.
+    #[test]
+    fn a_long_group_is_kept_once_whatever_the_dependencies() {
+        let group = "g".repeat(400_000);
+        let one = "<dependency><groupId>${groupId}</groupId><artifactId>a</artifactId><version>${parent}</version></dependency>";
+        let all = one
+            .repeat(5_000)
+            .replace("${parent}", "${project.parent.version}");
+        let text = format!(
+            "<project><parent><groupId>{group}</groupId><artifactId>up</artifactId><version>{group}</version></parent>\
+             <artifactId>a</artifactId><dependencies>{all}</dependencies></project>"
+        );
+        let found = read("pom.xml", &text);
+        assert_eq!(found.uses.len(), 5_000);
+        for it in &found.uses {
+            assert!(Name::ptr_eq(&it.of.group, &found.artifact.group));
+            assert!(Name::ptr_eq(&it.of.version, &found.parent.version));
+        }
+        // The row of the graph would write each of them: the file then proves nothing.
+        let unit = super::super::Unit {
+            build: Some(found),
+            ..super::super::Unit::default()
+        };
+        let row = super::super::pack("pom.xml", &unit).expect("a row stands for it");
+        let kept = super::super::unpack(&row).expect("the row is read");
+        assert_eq!(kept.build, Some(BuildFile::of_any()));
+    }
+
     #[test]
     fn a_build_file_names_the_modules_that_it_asks_for() {
         let pom = "<project><!-- <dependency><artifactId>old</artifactId></dependency> --><parent><artifactId>root</artifactId></parent>
@@ -280,7 +321,7 @@ mod tests {
         let found = read("pom.xml", pom);
         let text = |it: &Artifact| format!("{}:{}:{}", it.group, it.name, it.version);
         assert_eq!(text(&found.artifact), "org.up:shop:2");
-        assert_eq!(text(&found.managed[0]), "g:m:7");
+        assert_eq!(text(&found.managed[0].of), "g:m:7");
         let uses = found.uses.iter().map(|it| {
             let marks = (it.is_of_tests, it.is_kept, it.is_special);
             (text(&it.of), marks)

@@ -38,7 +38,8 @@ pub(crate) use mentions::{
 };
 pub(crate) use stored::{length, pack, unpack, within_all};
 
-pub(crate) type Name = Box<str>;
+/// Shared: a name that one declaration writes can stand in each of thousands of others.
+pub(crate) type Name = std::sync::Arc<str>;
 /// An index in [`Unit::exprs`].
 pub(crate) type ExprId = u32;
 /// An index in [`Unit::stmts`].
@@ -368,7 +369,7 @@ pub(crate) enum Stmt {
     Throw(ExprId),
     /// With its label.
     Break(Option<Name>),
-    Continue,
+    Continue(Option<Name>),
     Type(TypeId),
     Labeled(Name, StmtId),
     /// An assertion, `synchronized`, and what this reader does not know: its parts, in order.

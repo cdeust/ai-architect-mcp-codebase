@@ -188,3 +188,55 @@ fn an_array_has_no_more_dimensions_than_a_class_file_allows() {
         assert_eq!(depth, 255);
     }
 }
+
+/// Hostile classes, found on 1 January 2027 after the review of #678: each member held or read the whole of what its class
+/// writes, so that one megabyte of source took gigabytes or minutes.
+#[test]
+fn what_a_class_writes_once_is_not_held_by_each_of_its_members() {
+    let many = |count: usize, one: &dyn Fn(usize) -> String| -> String {
+        (0..count).map(one).collect::<Vec<_>>().join(",")
+    };
+    let setters = |params: usize| {
+        let params = many(params, &|it| format!("T{it}"));
+        let source = format!("package p; import lombok.*; import lombok.experimental.*; @Setter @Accessors(chain = true) class A<{params}> {{ int a, b; }}");
+        let unit = unit(&source);
+        let setters = unit.types[0].methods.iter().filter(|it| is_generated(it));
+        let of = |it: &Method| matches!(&it.result, TypeRef::Named(it) if it[0].1.len() > 1);
+        setters.map(of).collect::<Vec<_>>()
+    };
+    assert_eq!([setters(64), setters(65)], [[true; 2], [false; 2]]);
+
+    let prefixed = |size: usize| {
+        let names = many(1_000, &|it| format!("int a{it}"));
+        let prefix = "s".repeat(size);
+        let fields = names.replace(',', "; ");
+        let source = format!("package p; import lombok.*; import lombok.experimental.*;\n@Data @Accessors(prefix = {{\"{prefix}\", \"\"}}) class A {{ {fields}; }}\nclass B {{ @Builder(setterPrefix = \"{prefix}\") B({names}) {{ }} }}");
+        let unit = unit(&source);
+        let of = |name: &str| {
+            let mut all = unit.types.iter();
+            let found = all.find(|it| &*it.name == name).expect("a class");
+            let generated = found.methods.iter().filter(|it| is_generated(it)).count();
+            (generated > 0, found.mods.has(Mods::BROKEN))
+        };
+        [of("A"), of("B")]
+    };
+    assert_eq!(prefixed(10), [(true, false); 2]);
+    assert_eq!(prefixed(70_000), [(false, true); 2]);
+
+    let wide = |count: usize| {
+        let (args, names) = (
+            many(count, &|_| "T".to_owned()),
+            many(count, &|it| format!("a{it}")),
+        );
+        let unit = unit(&format!(
+            "package p; class A {{ M<{args}> {names}; void f() {{ M<{args}> {names}; }} }}"
+        ));
+        let in_body = unit.stmts.iter().find_map(|it| match it {
+            Stmt::Local(ty, _) => Some(ty.clone()),
+            _ => None,
+        });
+        [Some(unit.types[0].fields[0].ty.clone()), in_body]
+            .map(|it| it == Some(TypeRef::Named(Vec::new())))
+    };
+    assert_eq!([wide(1_000), wide(3_000)], [[false; 2], [true; 2]]);
+}

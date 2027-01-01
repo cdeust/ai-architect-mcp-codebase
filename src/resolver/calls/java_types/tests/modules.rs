@@ -222,7 +222,9 @@ fn a_list_of_versions_of_the_project_gives_them() {
         let app =
             managed(&import) + &format!("<dependencies>{}</dependencies>", one("util", "", ""));
         let (app, bom) = (pom("app", "up", &app), pom("bom", "up", &managed(list)));
+        let up = "<project><groupId>g</groupId><artifactId>up</artifactId><version>1</version></project>";
         let (found, ..) = resolved(&[
+            ("pom.xml", up),
             ("app/pom.xml", &app),
             ("bom/pom.xml", &bom),
             ("util/pom.xml", &pom("util", "up", "")),
@@ -240,6 +242,130 @@ fn a_list_of_versions_of_the_project_gives_them() {
     assert!(!of(&one("util", other, ""), "1"));
     assert!(!of(&one("util", own, ""), "2"));
     assert!(!of("", "1"));
+}
+
+/// Which version a dependency without one takes. The version that Maven 3.9 gives to each was read on 1 January 2027 in the
+/// output of `mvn help:effective-pom`, with each file in a repository (`one` gives 1, `two` gives 2); where a file is not
+/// in the project, it may be either of the two.
+#[test]
+fn the_first_that_gives_a_version_counts() {
+    let one = |name: &str, version: &str, more: &str| {
+        let version = Some(version).filter(|it| !it.is_empty());
+        let version = version.map_or(String::new(), |it| format!("<version>{it}</version>"));
+        format!("<dependency><groupId>g</groupId><artifactId>{name}</artifactId>{version}{more}</dependency>")
+    };
+    let managed = |all: &[String]| {
+        let all = all.concat();
+        format!("<dependencyManagement><dependencies>{all}</dependencies></dependencyManagement>")
+    };
+    let list = |name: &str| one(name, "1", "<type>pom</type><scope>import</scope>");
+    let util = |version: &str, more: &str| one("util", version, more);
+    let root = |name: &str, more: &str| {
+        format!("<project><groupId>g</groupId><artifactId>{name}</artifactId><version>1</version>{more}</project>")
+    };
+    let of = |parent: &str, more: &[String], asked: &str| {
+        let more = managed(more) + &format!("<dependencies>{asked}</dependencies>");
+        let app = match parent {
+            "" => root("app", &more),
+            _ => pom("app", parent, &more),
+        };
+        let others = [
+            ("one", root("one", &managed(&[util("1", "")]))),
+            ("two", root("two", &managed(&[util("2", "")]))),
+            ("lists_two", root("lists_two", &managed(&[list("two")]))),
+            (
+                "below_one",
+                pom("below_one", "one", &managed(&[list("two")])),
+            ),
+            (
+                "below_unread",
+                pom("below_unread", "absent", &managed(&[util("1", "")])),
+            ),
+            (
+                "of_tests",
+                root("of_tests", &managed(&[util("1", "<scope>test</scope>")])),
+            ),
+            (
+                "kinds",
+                root(
+                    "kinds",
+                    &managed(&[
+                        util("2", "<type>test-jar</type>"),
+                        util("2", "<classifier>x</classifier>"),
+                    ]),
+                ),
+            ),
+            ("util", root("util", "")),
+        ];
+        let mut files = vec![("app/pom.xml".to_owned(), app)];
+        files.extend(others.map(|(name, text)| (format!("{name}/pom.xml"), text)));
+        files.push(("app/src/main/java/p/Use.java".to_owned(), CLIENT.to_owned()));
+        files.push(("util/src/main/java/p/Item.java".to_owned(), ITEM.to_owned()));
+        let all: Vec<(&str, &str)> = files.iter().map(|it| (&*it.0, &*it.1)).collect();
+        let (found, ..) = resolved(&all);
+        let mut all = found.answers["app/src/main/java/p/Use.java"].values();
+        all.all(|it| matches!(it, Answer::Node { certain: true, .. }))
+    };
+    let asked = util("", "");
+    for (parent, more, is_sure) in [
+        ("", vec![list("one"), list("two")], true),
+        ("", vec![list("two"), list("one")], false),
+        ("", vec![list("two"), util("1", "")], true),
+        ("two", vec![list("one")], false),
+        ("two", vec![util("1", "")], true),
+        ("lists_two", vec![list("one")], true),
+        ("", vec![list("below_one")], true),
+        ("", vec![list("kinds"), list("one")], true),
+        (
+            "",
+            vec![util("2", "<type>test-jar</type>"), list("one")],
+            true,
+        ),
+        ("", vec![list("kinds")], false),
+        ("", vec![list("of_tests")], false),
+        // What is not in the project counts where it stands.
+        ("", vec![list("one"), list("absent")], true),
+        ("", vec![list("absent"), list("one")], false),
+        ("", vec![list("absent"), util("1", "")], true),
+        ("absent", vec![list("one")], false),
+        ("absent", vec![util("1", "")], true),
+        ("", vec![list("below_unread")], true),
+    ] {
+        assert_eq!(of(parent, &more, &asked), is_sure, "{parent} {more:?}");
+    }
+    // That of Spring Boot is known to give none to a module.
+    let spring = list("spring-boot-dependencies")
+        .replace("<groupId>g<", "<groupId>org.springframework.boot<");
+    assert!(of("", &[spring, list("one")], &asked));
+    // A version that the dependency writes counts before all of them.
+    for first in ["absent", "two"] {
+        assert!(of("", &[list(first)], &util("1", "")), "{first}");
+        assert!(!of("", &[list(first)], &util("2", "")), "{first}");
+    }
+}
+
+/// A module gives their versions to what its dependencies bring too.
+#[test]
+fn a_dependency_of_a_dependency_takes_the_version_that_the_module_gives() {
+    let one = |name: &str, version: &str| {
+        format!("<dependency><groupId>g</groupId><artifactId>{name}</artifactId><version>{version}</version></dependency>")
+    };
+    let of = |version: &str| {
+        let managed = one("util", version);
+        let app = format!("<dependencyManagement><dependencies>{managed}</dependencies></dependencyManagement><dependencies>{}</dependencies>", one("mid", "1"));
+        let mid = format!("<dependencies>{}</dependencies>", one("util", "1"));
+        let (app, mid) = (pom("app", "up", &app), pom("mid", "up", &mid));
+        let (found, ..) = resolved(&[
+            ("app/pom.xml", &app),
+            ("mid/pom.xml", &mid),
+            ("util/pom.xml", &pom("util", "up", "")),
+            ("app/src/main/java/p/Use.java", CLIENT),
+            ("util/src/main/java/p/Item.java", ITEM),
+        ]);
+        let mut all = found.answers["app/src/main/java/p/Use.java"].values();
+        all.all(|it| matches!(it, Answer::Node { certain: true, .. }))
+    };
+    assert_eq!([of("1"), of("2")], [true, false]);
 }
 
 /// Counter-review of #677: the type of a static field hid that its class has two copies.

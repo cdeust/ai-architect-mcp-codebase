@@ -102,6 +102,8 @@ pub(super) struct Found {
     pub(super) bound: Vec<Bound>,
     /// The methods that the compiler calls without a call in the source (JLS §14.14.2, §14.20.3).
     pub(super) inserted: Vec<MethodId>,
+    /// The walk had no more to spend, and a site without an answer was not read.
+    pub(super) is_cut: bool,
 }
 
 pub(super) enum Slot<'a> {
@@ -180,6 +182,7 @@ pub(super) fn walk_file(world: &World, file: u32) -> Found {
                 walk.class_body(ClassId(start + index as u32));
             }
         }
+        walk.found.is_cut = fuel::is_out();
     };
     let release = world.modules.oldest_release(file);
     ages::with(release, || fuel::with(unit.exprs.len(), &mut all));

@@ -39,9 +39,9 @@ impl Lower<'_> {
             }
             "yield_statement" => Stmt::Yield(self.only_expr(node)),
             "throw_statement" => Stmt::Throw(self.only_expr(node)),
-            "break_statement" => Stmt::Break(child(node, "identifier").map(|it| self.text(it))),
+            "break_statement" => Stmt::Break(self.target(node)),
             "labeled_statement" => self.labeled(node),
-            "continue_statement" => Stmt::Continue,
+            "continue_statement" => Stmt::Continue(self.target(node)),
             "switch_expression" => Stmt::Expr(self.expr(node)),
             _ => match self.local_type(node) {
                 Some(found) => found,
@@ -49,6 +49,10 @@ impl Lower<'_> {
             },
         };
         self.add_stmt(stmt)
+    }
+
+    fn target(&self, jump: Node) -> Option<Name> {
+        child(jump, "identifier").map(|it| self.text(it))
     }
 
     fn stmts(&mut self, nodes: Vec<Node>) -> Vec<StmtId> {
@@ -98,9 +102,12 @@ impl Lower<'_> {
     fn local(&mut self, node: Node) -> Stmt {
         self.cleanup(node);
         let ty = node.child_by_field_name("type");
-        let ty = ty.map_or(TypeRef::Inferred, |it| self.type_ref(it));
+        let declared = fields(node, "declarator");
+        let ty = ty.map_or(TypeRef::Inferred, |it| {
+            self.type_of_each(it, declared.len())
+        });
         let mut variables = Vec::new();
-        for it in fields(node, "declarator") {
+        for it in declared {
             let init = it.child_by_field_name("value");
             variables.push(Declarator {
                 name: self.field_text(it, "name"),

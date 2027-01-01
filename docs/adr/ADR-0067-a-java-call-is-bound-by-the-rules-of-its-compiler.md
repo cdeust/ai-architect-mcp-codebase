@@ -73,9 +73,11 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
    graph of an earlier release that is opened as it is gains no `exact` answer; and in a graph of this form each method
    of Java has a doubt.
    A graph can come from somebody else. A row of `JavaUnit` is read as a stream, up to 32 MiB and 256 times its size in
-   the graph, and each index that it holds is checked before the resolver follows it. All the rows together have a bound
-   too, 512 MiB and 32 times their size, since they are in memory at once. A row that fails is a file that was not read. The index writes no row that it could not read back, and lengthens the one of a source that repeats itself,
-   which compresses further than that.
+   the graph, and each index that it holds is checked before the resolver follows it. All the rows together have a budget
+   too, since they are in memory at once: 512 MiB plus 32 times their compressed size. It counts the serialized text that
+   they expand to, not the memory of the process, which holds more than that for the same facts. A row that fails is a
+   file that was not read. The index writes no row that it could not read back, and lengthens the one of a source that
+   repeats itself, which compresses further than that.
 10. **What a tool can call and the graph cannot read is a doubt, by rule and not by library.** Code that a processor
     writes reads the properties of the types that it is given, asks `hasX()`, and compares, hashes and prints their
     values. Kotlin and Groovy write `it.name` for `getName()` and `it[0]` for `get(0)`. An XML file names a class in full.
@@ -88,7 +90,11 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
     A dependency of Maven is a module by its group and its name. Where the version, the classifier, the type or the scope
     may mean another artifact, the copy is a likely target. So it is where the dependency has no version and no file of
     the repository gives it one: its parents and the lists of versions that they import (`<scope>import</scope>`) are
-    read when the repository holds them. The files are read as text; no build is run.
+    read when the repository holds them. The first that gives a version counts, in the order of Maven: the file itself,
+    its parents, then each list. So a parent or a list that the repository does not hold leaves a doubt on what comes
+    after it, and none on what comes before. Those of Spring Boot are published, and give no version to a module. What
+    a file manages for another type or classifier says nothing of the classes of the module. The files are read as
+    text; no build is run.
 12. **What was not read is a doubt, before it is a rule.** Two rounds of review found calls that were certain and wrong in
     forms that the twelve repositories do not hold. Where a rule of the JLS is long and its case rare, the engine does not
     write the rule: it says that the choice is likely. So it is for a type of which two copies exist, a type argument that
@@ -152,7 +158,12 @@ counts of 0.17.0 are in [the evaluation](../evaluation.md#calls-of-java-compared
 - **A type and a file have a bound.** `var b = Map.of(a, a)` doubles a type, so that thirty such lines never ended. A type
   of more than 256 parts is unknown (the most is 13 in the twelve repositories), and the walk of a file ends after a
   number of steps that grows with the file. A module sees at most 1,024 others.
-  Past each of these the answer is a doubt.
+  Past each of these the answer is a doubt, and no rule by the name alone answers in its place.
+- **What one line writes is held once.** A `pom.xml` of one megabyte held its group of 400,000 letters in each of
+  thousands of dependencies, a property of a few profiles was asked again at each use, and each setter that Lombok writes
+  held all the type parameters of its class. Names are shared, a property is asked once, and a type that each variable of
+  one declaration or each generated method would hold has a bound. Twelve hostile projects of one file each end in 1 to 16
+  seconds with at most 500 MB, on four cores (1 January 2027).
 
 ## What it does not do
 

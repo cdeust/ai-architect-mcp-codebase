@@ -2,90 +2,150 @@
 //! `if (!(o instanceof T t)) return;` (JLS §6.3.2.2), and the shape of a lambda block (JLS §15.27.2).
 use super::{Arm, Expr, ExprId, Gives, Stmt, StmtId, Unit};
 
+/// A `break` or a `continue` that no statement read so far takes.
+#[derive(Debug)]
+struct Jump<'u> {
+    is_continue: bool,
+    label: Option<&'u str>,
+}
+
+/// The jumps out of a statement, each once in the order of the text. Every statement is read once: one that asked again what
+/// is inside it at each level of a nest would take 2^levels steps.
+#[derive(Debug, Default)]
+struct Jumps<'u>(Vec<Jump<'u>>);
+
+impl<'u> Jumps<'u> {
+    /// Takes those since `start` that come to this statement, and says whether there was one.
+    fn take(&mut self, start: usize, comes: impl Fn(&Jump<'u>) -> bool) -> bool {
+        let since = self.0.split_off(start);
+        let count = since.len();
+        self.0.extend(since.into_iter().filter(|it| !comes(it)));
+        self.0.len() < start + count
+    }
+}
+
 impl Unit {
     pub(crate) fn completes(&self, id: StmtId) -> bool {
+        self.ends(id, None, &mut Jumps::default())
+    }
+
+    /// Whether the statement can complete normally. `name`: the label right before it, which a
+    /// `continue` may give to a loop (JLS §14.16). `jumps`: gets those that leave it.
+    fn ends<'u>(&'u self, id: StmtId, name: Option<&'u str>, jumps: &mut Jumps<'u>) -> bool {
+        let start = jumps.0.len();
         match self.stmt(id) {
-            Stmt::Return(_) | Stmt::Yield(_) | Stmt::Throw(_) | Stmt::Break(_) | Stmt::Continue => {
+            Stmt::Return(_) | Stmt::Yield(_) | Stmt::Throw(_) => false,
+            it @ (Stmt::Break(label) | Stmt::Continue(label)) => {
+                let label = label.as_deref();
+                let is_continue = matches!(it, Stmt::Continue(_));
+                jumps.0.push(Jump { is_continue, label });
                 false
             }
-            Stmt::Block(list) | Stmt::Parts(_, list) => list.iter().all(|it| self.completes(*it)),
-            Stmt::Labeled(label, body) => self.completes(*body) || self.breaks_to(*body, label),
-            Stmt::If(_, then, Some(other)) => self.completes(*then) || self.completes(*other),
-            Stmt::While(condition, body) => !self.is_true(*condition) || self.leaves(*body, None),
+            Stmt::Block(list) | Stmt::Parts(_, list) => self.end(list, jumps),
+            Stmt::Labeled(label, body) => {
+                let label = &**label;
+                let ends = self.ends(*body, Some(label), jumps);
+                jumps.take(start, |it| !it.is_continue && it.label == Some(label)) || ends
+            }
+            Stmt::If(_, then, Some(other)) => {
+                let ends = self.ends(*then, None, jumps);
+                self.ends(*other, None, jumps) || ends
+            }
+            Stmt::If(_, then, None) => {
+                self.ends(*then, None, jumps);
+                true
+            }
+            Stmt::While(condition, body) => {
+                self.loop_ends(*body, name, jumps).1 || !self.is_true(*condition)
+            }
+            // The one loop whose end asks for that of its body.
             Stmt::DoWhile(body, condition) => {
-                !self.is_true(*condition) && self.completes(*body) || self.leaves(*body, None)
+                let (again, left) = self.loop_ends(*body, name, jumps);
+                left || again && !self.is_true(*condition)
             }
             Stmt::For(it) => {
-                it.condition.is_some_and(|it| !self.is_true(it)) || self.leaves(it.body, None)
+                let left = self.loop_ends(it.body, name, jumps).1;
+                left || it.condition.is_some_and(|it| !self.is_true(it))
+            }
+            Stmt::ForEach(it) => {
+                self.loop_ends(it.body, name, jumps);
+                true
             }
             Stmt::Try(it) => {
-                it.finally.is_none_or(|it| self.completes(it))
-                    && (self.completes(it.body) || it.catches.iter().any(|it| self.completes(it.2)))
+                let mut ends = self.ends(it.body, None, jumps);
+                for (.., block) in &it.catches {
+                    ends |= self.ends(*block, None, jumps);
+                }
+                let Some(block) = it.finally else {
+                    return ends;
+                };
+                let inside = jumps.0.len();
+                let is_passed = self.ends(block, None, jumps);
+                if !is_passed {
+                    // What it throws or returns comes in place of each jump out of the blocks before it.
+                    jumps.0.drain(start..inside);
+                }
+                ends && is_passed
             }
             Stmt::Expr(id) => match self.expr(*id) {
-                Expr::Switch(it) => self.switch_completes(&it.arms),
+                Expr::Switch(it) => self.switch_ends(&it.arms, jumps),
                 _ => true,
             },
-            Stmt::Local(..) | Stmt::If(..) | Stmt::ForEach(_) | Stmt::Type(_) => true,
+            Stmt::Local(..) | Stmt::Type(_) => true,
         }
     }
 
-    fn switch_completes(&self, arms: &[Arm]) -> bool {
-        let ends = |arm: &Arm| arm.body.iter().all(|it| self.completes(*it));
-        let breaks = |arm: &Arm| arm.body.iter().any(|it| self.leaves(*it, None));
-        // Each arm is asked once: twice at each level of a nest would be 2^levels.
-        let Some((last, before)) = arms.split_last() else {
-            return true;
-        };
-        !arms.iter().any(|it| it.is_default)
-            || arms.iter().any(breaks)
-            || ends(last)
-            || before.iter().any(|it| it.arrow && ends(it))
+    /// Whether a list of statements completes: what follows one that does not is in no program.
+    fn end<'u>(&'u self, list: &[StmtId], jumps: &mut Jumps<'u>) -> bool {
+        list.iter().all(|it| self.ends(*it, None, jumps))
+    }
+
+    /// Whether the body of a loop comes to its condition, by its end or by a `continue`, and whether a `break` leaves the
+    /// loop.
+    fn loop_ends<'u>(
+        &'u self,
+        body: StmtId,
+        name: Option<&'u str>,
+        jumps: &mut Jumps<'u>,
+    ) -> (bool, bool) {
+        let start = jumps.0.len();
+        let ends = self.ends(body, None, jumps);
+        let again = jumps.take(start, |it| {
+            it.is_continue && (it.label.is_none() || it.label == name)
+        });
+        let left = jumps.take(start, |it| !it.is_continue && it.label.is_none());
+        (ends || again, left)
+    }
+
+    fn switch_ends<'u>(&'u self, arms: &'u [Arm], jumps: &mut Jumps<'u>) -> bool {
+        let start = jumps.0.len();
+        let ends: Vec<bool> = arms.iter().map(|it| self.end(&it.body, jumps)).collect();
+        let left = jumps.take(start, |it| !it.is_continue && it.label.is_none());
+        let last = ends.last().is_none_or(|it| *it);
+        let mut arrows = arms.iter().zip(&ends).filter(|it| it.0.arrow);
+        left || last || !arms.iter().any(|it| it.is_default) || arrows.any(|it| *it.1)
     }
 
     fn is_true(&self, id: ExprId) -> bool {
         matches!(self.expr(id), Expr::True)
     }
 
-    /// Whether a `break` in the body of a loop or of a switch leaves it. `label`: that of the loop (JLS §14.15).
+    /// Whether a `break` in the body of a loop leaves it. `label`: that of the loop (JLS §14.15).
     pub(crate) fn leaves(&self, body: StmtId, label: Option<&str>) -> bool {
-        self.has_break(body, (label, false))
+        let breaks = self.breaks_of(body);
+        breaks.iter().any(|it| it.is_none() || *it == label)
     }
 
     /// Whether a `break` in the statement with this label leaves it.
     pub(crate) fn breaks_to(&self, body: StmtId, label: &str) -> bool {
-        self.has_break(body, (Some(label), true))
+        self.breaks_of(body).contains(&Some(label))
     }
 
-    /// Whether `id` holds a `break` with this label, or one without any that no loop and no switch in `id` takes.
-    /// `nested`: `id` is in one that does.
-    fn has_break(&self, id: StmtId, (label, nested): (Option<&str>, bool)) -> bool {
-        let breaks = |id: StmtId, nested: bool| self.has_break(id, (label, nested));
-        match self.stmt(id) {
-            Stmt::Break(Some(it)) => Some(&**it) == label,
-            Stmt::Break(None) => !nested,
-            Stmt::Block(list) | Stmt::Parts(_, list) => list.iter().any(|it| breaks(*it, nested)),
-            Stmt::Labeled(_, body) => breaks(*body, nested),
-            Stmt::If(_, then, other) => {
-                breaks(*then, nested) || other.is_some_and(|it| breaks(it, nested))
-            }
-            Stmt::While(_, body) | Stmt::DoWhile(body, _) => breaks(*body, true),
-            Stmt::For(it) => breaks(it.body, true),
-            Stmt::ForEach(it) => breaks(it.body, true),
-            Stmt::Try(it) => {
-                breaks(it.body, nested)
-                    || it.catches.iter().any(|it| breaks(it.2, nested))
-                    || it.finally.is_some_and(|it| breaks(it, nested))
-            }
-            Stmt::Expr(id) => match self.expr(*id) {
-                Expr::Switch(it) => {
-                    let mut body = it.arms.iter().flat_map(|it| &it.body);
-                    body.any(|it| breaks(*it, true))
-                }
-                _ => false,
-            },
-            _ => false,
-        }
+    fn breaks_of(&self, id: StmtId) -> Vec<Option<&str>> {
+        let mut jumps = Jumps::default();
+        self.ends(id, None, &mut jumps);
+        let breaks = jumps.0.iter().filter(|it| !it.is_continue);
+        breaks.map(|it| it.label).collect()
     }
 
     /// The shape of a lambda block.

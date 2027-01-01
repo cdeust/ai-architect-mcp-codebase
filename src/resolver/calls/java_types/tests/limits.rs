@@ -254,3 +254,20 @@ fn a_class_of_many_members_is_read_by_their_names() {
     assert_eq!(sites.len(), COUNT);
     assert!(!sites.iter().any(|it| it.ends_with('?')));
 }
+
+/// Review of #678: a file that has no more steps left its last sites to the rule by the name alone, which says no doubt.
+#[test]
+fn a_site_past_the_last_step_of_its_file_has_no_answer_by_its_name() {
+    let of = |overloads: usize| {
+        let each = (0..overloads).map(|it| format!("  <T{it}> void f(T{it} a) {{ }}\n"));
+        let calls = "f(s); ".repeat(200);
+        let source = format!(
+            "package p;\nclass A {{\n{}  void t(String s) {{ {calls} }}\n}}\n",
+            each.collect::<String>()
+        );
+        let (found, ..) = super::resolved(&[("p/A.java", &source)]);
+        let answered = found.answers["p/A.java"].len();
+        (answered < 200, found.cut.contains("p/A.java"))
+    };
+    assert_eq!([of(2), of(600)], [(false, false), (true, true)]);
+}

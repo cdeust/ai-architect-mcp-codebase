@@ -5,7 +5,8 @@
 //! Log, Accessors, EqualsAndHashCode, ToString, Delegate).
 use super::generated::{constructor, method};
 use super::lower::{child, children, fields, Lower};
-use super::{Field, Method, Mods, Name, Prim, TypeId, TypeKind, TypeRef, CONSTRUCTOR};
+use super::{Field, Method, Mods, Name, Prim, TypeId, TypeKind, TypeParam, TypeRef, CONSTRUCTOR};
+use std::rc::Rc;
 use tree_sitter::Node;
 
 /// The annotations of Lombok on one declaration, each with the text of its arguments.
@@ -31,6 +32,10 @@ impl Annotations {
         let (_, rest) = self.get(annotation)?.split_once(name)?;
         let rest = rest.trim_start().strip_prefix('=')?;
         rest.trim_start().strip_prefix('"')?.split('"').next()
+    }
+
+    pub(super) fn length(&self) -> usize {
+        self.0.iter().map(|it| it.1.len()).sum()
     }
 
     /// The strings of `name = {"a", "b"}`, or of `name = "a"`.
@@ -71,7 +76,7 @@ impl Annotations {
 pub(super) struct Read {
     pub(super) name: Name,
     pub(super) ty: TypeRef,
-    pub(super) marks: Annotations,
+    pub(super) marks: Rc<Annotations>,
     pub(super) is_static: bool,
     is_final: bool,
     has_value: bool,
@@ -107,6 +112,13 @@ impl Read {
     }
 }
 
+/// How many bytes of arguments the fields of a class may ask. Past them the class is one whose members are not all known.
+/// source: a policy value: a thousand times what a class of 300 fields under annotations of 200 bytes asks.
+pub(super) const MOST_OF_A_CLASS: usize = 64 << 20;
+/// How many type parameters a generated method may give back, as each holds all of them. source: a policy value; the
+/// methods of `java.util.Map.of`, the widest of the API, have two.
+const MOST_PARAMETERS: usize = 64;
+
 /// Adds to the type `id`, which `node` declares, the members that its annotations write.
 pub(super) fn apply(lower: &mut Lower, id: TypeId, node: Node) {
     let uses = |path: &str| path == "lombok" || path.starts_with("lombok.");
@@ -116,9 +128,15 @@ pub(super) fn apply(lower: &mut Lower, id: TypeId, node: Node) {
     }
     let marks = lower.annotations(node);
     let read = lower.read_fields(node);
-    if read.iter().any(|it| it.marks.has("Delegate")) {
+    // Each field asks the arguments of its annotations and of those of its class.
+    let asked = read.iter().map(|it| it.marks.length() + marks.length());
+    let is_too_long = asked.sum::<usize>() > MOST_OF_A_CLASS;
+    if is_too_long || read.iter().any(|it| it.marks.has("Delegate")) {
         let mods = &mut lower.unit.types[id as usize].mods;
         *mods = mods.with(Mods::BROKEN);
+    }
+    if is_too_long {
+        return;
     }
     let writes = |it: &Annotations| it.any(&["Getter", "Setter", "Data", "Value", "With"]);
     if writes(&marks) || read.iter().any(|it| writes(&it.marks)) {
@@ -142,7 +160,7 @@ impl Lower<'_> {
         for it in list {
             let name = self.field_text(it, "name");
             if let Some(name) = self.lombok_name(&name) {
-                found.push((name, self.field_text(it, "arguments").into()));
+                found.push((name, self.field_text(it, "arguments").to_string()));
             }
         }
         Annotations(found)
@@ -151,18 +169,8 @@ impl Lower<'_> {
     /// The simple name of an annotation that this file takes from Lombok.
     pub(super) fn lombok_name(&self, written: &str) -> Option<String> {
         let simple = written.rsplit('.').next().unwrap_or(written);
-        let imported = self.unit.imports.iter().any(|it| {
-            let from = it.path.as_ref();
-            let package = if it.on_demand {
-                Some(from)
-            } else {
-                let first = written.split('.').next();
-                from.rsplit_once('.')
-                    .filter(|it| Some(it.1) == first)
-                    .map(|it| it.0)
-            };
-            package.is_some_and(|it| it == "lombok" || it.starts_with("lombok."))
-        });
+        let first = written.split('.').next().unwrap_or(written);
+        let imported = self.imported.all_of_lombok || self.imported.of_lombok.contains(first);
         (imported || written.starts_with("lombok.")).then(|| simple.to_owned())
     }
 
@@ -179,12 +187,15 @@ impl Lower<'_> {
             if it.kind() != "field_declaration" {
                 continue;
             }
-            let marks = self.annotations(it);
+            let marks = Rc::new(self.annotations(it));
             let mods = child(it, "modifiers");
             let has = |word| mods.is_some_and(|it| child(it, word).is_some());
             let ty = it.child_by_field_name("type");
-            let ty = ty.map_or(TypeRef::Inferred, |it| self.type_ref(it));
-            for variable in fields(it, "declarator") {
+            let variables = fields(it, "declarator");
+            let ty = ty.map_or(TypeRef::Inferred, |ty| {
+                self.type_of_each(ty, variables.len())
+            });
+            for variable in variables {
                 found.push(Read {
                     name: self.field_text(variable, "name"),
                     ty: ty.clone(),
@@ -202,10 +213,11 @@ impl Lower<'_> {
     /// already exists with the same name, case insensitive").
     pub(super) fn add_generated(&mut self, id: TypeId, method: Method) {
         let methods = &mut self.unit.types[id as usize].methods;
-        let written = |it: &Method| {
-            it.name.eq_ignore_ascii_case(&method.name) && !it.mods.has(Mods::GENERATED)
-        };
-        if !methods.iter().any(written) {
+        let written = self.written.entry(id).or_insert_with(|| {
+            let methods = methods.iter().filter(|it| !it.mods.has(Mods::GENERATED));
+            methods.map(|it| it.name.to_ascii_lowercase()).collect()
+        });
+        if !written.contains(&method.name.to_ascii_lowercase()) {
             methods.push(method);
         }
     }
@@ -213,9 +225,20 @@ impl Lower<'_> {
     /// The type `id` with its own parameters as arguments.
     pub(super) fn own_type(&self, id: TypeId) -> TypeRef {
         let decl = &self.unit.types[id as usize];
-        let args = decl.params.iter().map(|it| TypeRef::named(&it.name));
-        TypeRef::Named(vec![(decl.name.clone(), args.collect())])
+        with_parameters(&decl.name, &decl.params, &[])
     }
+}
+
+/// The type of this name with these parameters as its arguments, and `more` after them.
+pub(super) fn with_parameters(name: &Name, params: &[TypeParam], more: &[TypeRef]) -> TypeRef {
+    if params.len() > MOST_PARAMETERS {
+        return TypeRef::Inferred;
+    }
+    let args = params.iter().map(|it| TypeRef::named(&it.name));
+    TypeRef::Named(vec![(
+        name.clone(),
+        args.chain(more.iter().cloned()).collect(),
+    )])
 }
 
 fn accessors(lower: &mut Lower, id: TypeId, marks: &Annotations, read: &[Read]) {

@@ -281,13 +281,16 @@ impl Lower<'_> {
 
     fn field(&mut self, id: TypeId, node: Node) {
         let ty = node.child_by_field_name("type");
-        let ty = ty.map_or(TypeRef::Inferred, |it| self.type_ref(it));
+        let variables = fields(node, "declarator");
+        let ty = ty.map_or(TypeRef::Inferred, |it| {
+            self.type_of_each(it, variables.len())
+        });
         let constant = node.kind() == "constant_declaration";
         let mods = self
             .mods(node)
             .when(constant, Mods::PUBLIC.with(Mods::STATIC))
             .when(node.has_error(), Mods::BROKEN);
-        for variable in fields(node, "declarator") {
+        for variable in variables {
             let extra = dimensions(variable.child_by_field_name("dimensions"));
             let init = variable.child_by_field_name("value");
             let init = init.map(|it| self.expr(it));

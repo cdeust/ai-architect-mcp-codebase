@@ -3,6 +3,10 @@ use super::lower::{child, children, Lower};
 use super::{Name, Prim, TypeParam, TypeRef};
 use tree_sitter::Node;
 
+/// How many bytes of text the types of the variables of one declaration may stand for.
+/// source: a policy value, far over what a person writes: 65,535 fields, the most of a class (JVMS §4.11), of 64 bytes each.
+const OF_ONE_DECLARATION: usize = 4 << 20;
+
 impl Lower<'_> {
     /// The type that `node` writes; what is no type reads as [`TypeRef::Inferred`].
     pub(super) fn type_ref(&self, node: Node) -> TypeRef {
@@ -80,6 +84,15 @@ impl Lower<'_> {
     pub(super) fn type_arguments(&self, node: Node) -> Vec<TypeRef> {
         let args = node.child_by_field_name("type_arguments");
         args.map_or_else(Vec::new, |it| self.types(it))
+    }
+
+    /// The type of so many variables of one declaration. Each holds it whole, so that one which would take too much is no
+    /// type: unlike `var`, it does not take that of the value.
+    pub(super) fn type_of_each(&self, node: Node, count: usize) -> TypeRef {
+        if node.byte_range().len().saturating_mul(count) > OF_ONE_DECLARATION {
+            return TypeRef::Named(Vec::new());
+        }
+        self.type_ref(node)
     }
 
     pub(super) fn type_params(&self, node: Node) -> Vec<TypeParam> {

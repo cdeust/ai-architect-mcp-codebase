@@ -6,6 +6,7 @@
 use super::build_file::{between, without};
 use super::Name;
 use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 
 /// What one build file says of it, each value as it is written: `17`, `1.8`, `${java.version}`.
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
@@ -61,60 +62,76 @@ pub(crate) enum Parent {
 /// The oldest release that the sources of a module of Maven may see. `chain`: what its build file says, then those that it
 /// inherits from, the nearest first. None when they do not say.
 pub(crate) fn of_maven(chain: &[&JavaRelease], parent: Parent) -> Option<u8> {
-    let mut asked: Vec<u8> = Vec::new();
-    for it in chain {
-        if it.is_open {
-            return None;
-        }
-        for it in &it.asked {
-            asked.push(value(chain, it, 0)?);
-        }
-    }
-    let spring = (parent == Parent::Spring).then_some("java.version");
-    for name in READ.into_iter().chain(spring) {
-        if property(chain, name).is_some() {
-            // By its name, so that a profile that gives it another value counts too.
-            asked.push(value(chain, &format!("${{{name}}}"), 0)?);
-        }
-    }
-    let mut decides = [READ[0]].into_iter().chain(spring);
-    let is_told = chain.iter().any(|it| it.has_release)
-        || decides.any(|it| property(chain, it).is_some())
-        || parent == Parent::Nothing;
-    let least = asked.iter().min().copied().filter(|_| is_told)?;
-    let of_tests = READ_BY_TESTS.iter().filter_map(|it| property(chain, it));
-    let in_part = chain
-        .iter()
-        .flat_map(|it| it.in_part.iter().map(|it| &**it));
-    let mut all = in_part.chain(of_tests).map(|it| value(chain, it, 0));
-    all.try_fold(least, |least, it| Some(least.min(it?)))
-}
-
-/// The value that the nearest build file gives to a property in every case.
-fn property<'c>(chain: &[&'c JavaRelease], name: &str) -> Option<&'c str> {
-    let mut all = chain.iter().flat_map(|it| &it.properties);
-    let found = all.find(|it| *it.0 == *name && !it.2)?;
-    Some(&found.1)
-}
-
-/// How many properties may stand between one and its value.
-const DEEPEST: u8 = 8;
-
-/// The least number that a text stands for, whichever profile is active.
-fn value(chain: &[&JavaRelease], text: &str, depth: u8) -> Option<u8> {
-    let text = text.trim();
-    let Some(name) = text.strip_prefix("${").and_then(|it| it.strip_suffix('}')) else {
-        return number(text);
-    };
-    if depth >= DEEPEST {
+    if chain.iter().any(|it| it.is_open) {
         return None;
     }
-    let least = value(chain, property(chain, name)?, depth + 1)?;
-    let all = chain.iter().flat_map(|it| &it.properties);
-    let mut maybe = all.filter(|it| it.2 && *it.0 == *name);
-    maybe.try_fold(least, |least, it| {
-        Some(least.min(value(chain, &it.1, depth + 1)?))
-    })
+    let properties = Properties::of(chain);
+    let has = |name: &&str| properties.always.contains_key(name);
+    let spring = (parent == Parent::Spring).then_some("java.version");
+    // By its name, so that a profile that gives it another value counts too.
+    let named: Vec<&str> = READ.into_iter().chain(spring).filter(has).collect();
+    let mut decides = [READ[0]].into_iter().chain(spring);
+    let is_told = chain.iter().any(|it| it.has_release)
+        || decides.any(|it| has(&it))
+        || parent == Parent::Nothing;
+    let asked = || chain.iter().flat_map(|it| &it.asked);
+    if !is_told || named.is_empty() && asked().next().is_none() {
+        return None;
+    }
+    let of_tests = READ_BY_TESTS
+        .iter()
+        .filter_map(|it| properties.always.get(it));
+    let in_part = chain.iter().flat_map(|it| &it.in_part);
+    let texts = asked().chain(in_part).map(|it| &**it);
+    properties.least(named, texts.chain(of_tests.copied()).collect())
+}
+
+/// The properties of a chain of build files, by name.
+struct Properties<'c> {
+    /// The value that the nearest build file gives in every case.
+    always: HashMap<&'c str, &'c str>,
+    /// Those of the profiles.
+    maybe: HashMap<&'c str, Vec<&'c str>>,
+}
+
+impl<'c> Properties<'c> {
+    fn of(chain: &[&'c JavaRelease]) -> Self {
+        let (mut always, mut maybe) = (HashMap::new(), HashMap::<_, Vec<_>>::new());
+        for (name, value, is_of_profile) in chain.iter().flat_map(|it| &it.properties) {
+            if *is_of_profile {
+                maybe.entry(&**name).or_default().push(&**value);
+            } else {
+                always.entry(&**name).or_insert(&**value);
+            }
+        }
+        Properties { always, maybe }
+    }
+
+    /// The least number that these properties and these texts stand for, whichever profile is active. Each property is asked
+    /// once: with each of its values at each use, a few profiles made more steps than an index has time for.
+    fn least(&self, mut names: Vec<&'c str>, mut texts: Vec<&'c str>) -> Option<u8> {
+        let mut seen = HashSet::new();
+        let mut least: Option<u8> = None;
+        loop {
+            while let Some(text) = texts.pop() {
+                let text = text.trim();
+                match text.strip_prefix("${").and_then(|it| it.strip_suffix('}')) {
+                    Some(name) => names.push(name),
+                    None => {
+                        let found = number(text)?;
+                        least = Some(least.map_or(found, |it| it.min(found)));
+                    }
+                }
+            }
+            let Some(name) = names.pop() else {
+                return least;
+            };
+            if seen.insert(name) {
+                texts.push(self.always.get(name)?);
+                texts.extend(self.maybe.get(name).into_iter().flatten());
+            }
+        }
+    }
 }
 
 /// The oldest release that the sources of a module of Gradle may see. `own`: what its build files say. `around`: what those
@@ -256,6 +273,24 @@ mod tests {
         let own = "<properties><jdk>21</jdk><maven.compiler.source>${jdk}</maven.compiler.source></properties>";
         assert_eq!(maven(own), Some(21));
         assert_eq!(maven(&format!("{own}{profile}")), Some(11));
+    }
+
+    /// Review of #678: each property was asked again at each use, in as many steps as profiles to the power of the depth.
+    #[test]
+    fn a_property_is_asked_once_whatever_the_profiles() {
+        let chain = |last: &str| -> String {
+            let each = (0..60).map(|it| format!("<p{it}>${{p{}}}</p{it}>", it + 1));
+            each.collect::<String>() + &format!("<p60>{last}</p60>")
+        };
+        let properties = |it: &str| format!("<properties>{it}</properties>");
+        let of = |own: &str, last: &str| {
+            let head = "<maven.compiler.release>${p0}</maven.compiler.release>";
+            let profile = format!("<profile>{}</profile>", properties(&chain(last)));
+            let profiles = format!("<profiles>{}</profiles>", profile.repeat(100));
+            maven(&(properties(&format!("{head}{}", chain(own))) + &profiles))
+        };
+        assert_eq!([of("17", "17"), of("17", "11")], [Some(17), Some(11)]);
+        assert_eq!([of("${p0}", "${p3}"), of("17", "${absent}")], [None; 2]);
     }
 
     #[test]
