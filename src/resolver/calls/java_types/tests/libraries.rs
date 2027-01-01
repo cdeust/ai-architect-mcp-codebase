@@ -531,3 +531,25 @@ class Sub extends Base { Sub() { super(); } }",
         ],
     );
 }
+
+/// `KeySetView` and the dates inherit from classes that no program can name: what these declare is written in the
+/// variables of the type that inherits it. `javac` 21 binds the calls so.
+#[test]
+fn a_type_of_the_api_says_what_it_inherits_in_its_own_variables() {
+    check(
+        "package p;
+import java.time.chrono.JapaneseDate;
+import java.util.concurrent.ConcurrentHashMap;
+class K { boolean ok() { return true; } }
+class A {
+  static void m(JapaneseDate d) {}
+  static void m(Object o) {}
+  static void t(ConcurrentHashMap<K, String> c, JapaneseDate d) {
+    c.keySet().removeIf(k -> k.ok());
+    c.keySet().forEach(k -> k.ok());
+    m(d.plus(null));
+  }
+}",
+        &["9 ok -> K.ok:4", "10 ok -> K.ok:4", "11 m -> A.m:6"],
+    );
+}

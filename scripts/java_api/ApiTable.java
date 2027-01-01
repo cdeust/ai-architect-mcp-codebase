@@ -15,6 +15,7 @@ import javax.lang.model.element.TypeParameterElement;
 import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.ArrayType;
 import javax.lang.model.type.DeclaredType;
+import javax.lang.model.type.ExecutableType;
 import javax.lang.model.type.IntersectionType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
@@ -102,13 +103,14 @@ public final class ApiTable {
         return at;
     }
 
-    /** The interfaces of the type, with those of the superclasses that a program cannot name. */
+    /** The interfaces of the type, with those of the superclasses that a program cannot name, in the variables of the type. */
     private List<TypeMirror> interfaces(TypeElement e) {
         var found = new ArrayList<TypeMirror>(e.getInterfaces());
         TypeMirror at = e.getSuperclass();
         while (at.getKind() != TypeKind.NONE && !visible(((DeclaredType) at).asElement())) {
-            found.addAll(((TypeElement) ((DeclaredType) at).asElement()).getInterfaces());
-            at = types.directSupertypes(at).get(0);
+            var above = types.directSupertypes(at);
+            found.addAll(above.subList(1, above.size()));
+            at = above.get(0);
         }
         return found.stream().filter(t -> visible(((DeclaredType) t).asElement())).toList();
     }
@@ -153,7 +155,7 @@ public final class ApiTable {
                         && visible(above.getEnclosingElement())
                         && above.getModifiers().contains(Modifier.ABSTRACT) == isAbstract
                         && elements.overrides(method, above, owner)
-                        && types.isSameType(method.getReturnType(), ((javax.lang.model.type.ExecutableType) types.asMemberOf((DeclaredType) up, above)).getReturnType())) {
+                        && types.isSameType(method.getReturnType(), ((ExecutableType) types.asMemberOf((DeclaredType) up, above)).getReturnType())) {
                     return true;
                 }
             }
@@ -162,16 +164,18 @@ public final class ApiTable {
     }
 
     private void method(TypeElement owner, ExecutableElement method, StringBuilder text) {
+        // One of a superclass that a program cannot name is written in the variables of the type that inherits it.
+        var type = (ExecutableType) types.asMemberOf((DeclaredType) owner.asType(), method);
         text.append(modifiers(method)).append(parameters(method.getTypeParameters()));
         if (method.getKind() == ElementKind.CONSTRUCTOR) {
             text.append(owner.getSimpleName());
         } else {
-            text.append(name(method.getReturnType())).append(' ').append(method.getSimpleName());
+            text.append(name(type.getReturnType())).append(' ').append(method.getSimpleName());
         }
         var params = new ArrayList<String>();
         int last = method.getParameters().size() - 1;
         for (int i = 0; i <= last; i++) {
-            TypeMirror t = method.getParameters().get(i).asType();
+            TypeMirror t = type.getParameterTypes().get(i);
             boolean rest = i == last && method.isVarArgs();
             params.add((rest ? name(((ArrayType) t).getComponentType()) + "..." : name(t)) + " a" + i);
         }
