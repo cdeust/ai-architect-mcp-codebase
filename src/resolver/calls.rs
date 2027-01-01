@@ -51,6 +51,7 @@ pub(super) fn resolve_calls(
             .is_some_and(|via| via == crate::graph_store::RECEIVER_HINT_VIA_TS_DIRECT_IMPORT)
     });
     let facts = CallFacts::load(store, idx, file_imports, (python, typescript))?;
+    buf.is_java_whole = facts.java_types.is_whole();
     let mut resolved = 0u64;
     let mut total = 0u64;
     let mut unresolved = Vec::new();

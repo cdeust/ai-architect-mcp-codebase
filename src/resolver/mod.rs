@@ -260,6 +260,8 @@ fn build_symbol_index(store: &GraphStore) -> Result<SymbolIndex, String> {
 
 pub fn resolve_graph(store: &GraphStore) -> Result<ResolutionResult, String> {
     let start = Instant::now();
+    // What an earlier run attests ends before this one changes anything.
+    store.set_java_pass(false)?;
     // A graph written before a relationship table existed gets it here, empty,
     // and this pass fills it (issue #356).
     store.ensure_rel_tables()?;
@@ -288,9 +290,10 @@ pub fn resolve_graph(store: &GraphStore) -> Result<ResolutionResult, String> {
     let mut buf = EdgeBuffer::new(existing);
 
     let tallies = phases::run_phases(store, &idx, &file_imports, &mut buf)?;
-    let met = buf.take_met();
+    let (met, is_java_whole) = (buf.take_met(), buf.is_java_whole);
     buf.flush(store)?;
     retraction.finish(store, &met)?;
+    store.set_java_pass(is_java_whole)?;
     Ok(tallies.into_result(start))
 }
 

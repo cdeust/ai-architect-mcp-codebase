@@ -75,6 +75,8 @@ pub(super) struct JavaTypes {
     answers: HashMap<String, HashMap<u32, Answer>>,
     /// The methods that may have a caller which no site shows, by the id of the node.
     doubts: BTreeMap<String, Doubt>,
+    /// Every row of the graph was read.
+    is_whole: bool,
 }
 
 /// What the files that are no Java source say of those that are.
@@ -132,7 +134,6 @@ fn mark_renamed(files: &mut Vec<File>) {
 impl JavaTypes {
     /// Reads the facts, resolves every site, and writes which methods may have a caller that no site shows.
     pub(super) fn load(store: &GraphStore) -> Result<Self, String> {
-        store.set_java_pass(false)?;
         let rows = store.java_units()?;
         if rows.is_empty() {
             store.replace_java_doubts(&BTreeMap::new())?;
@@ -151,8 +152,12 @@ impl JavaTypes {
         let library = Library::load()?;
         let found = Self::of(&files, &library, &around)?;
         store.replace_java_doubts(&found.doubts)?;
-        store.set_java_pass(is_whole)?;
-        Ok(found)
+        Ok(Self { is_whole, ..found })
+    }
+
+    /// Whether the graph has files of Java, and each of them was read.
+    pub(super) fn is_whole(&self) -> bool {
+        self.is_whole
     }
 
     fn of(files: &[File], library: &Library, around: &Around) -> Result<Self, String> {
@@ -166,6 +171,7 @@ impl JavaTypes {
         Ok(Self {
             answers,
             doubts: doubts::all(&world, &found, around),
+            is_whole: false,
         })
     }
 

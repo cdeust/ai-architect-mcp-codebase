@@ -608,3 +608,33 @@ fn an_update_takes_back_the_pass_of_the_java_resolver() {
     resolve();
     assert!(has_pass());
 }
+
+/// Review of #677: the doubts of a run that failed before its calls were written made the next answers "exact".
+#[test]
+fn a_run_that_fails_attests_nothing_of_java() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let (source, graph) = (tmp.path().join("src"), tmp.path().join("graph"));
+    std::fs::create_dir(&source).unwrap();
+    std::fs::write(
+        source.join("A.java"),
+        "class A { A a; void m() { a.m(); } }\n",
+    )
+    .unwrap();
+    index_codebase(&source, &graph).expect("index");
+    let store = GraphStore::open_or_create(&graph).expect("open");
+    let resolve = || crate::resolver::resolve_graph(&store);
+    resolve().expect("resolve");
+    assert!(store.has_java_pass().expect("the marker"));
+    // The uses are resolved after the calls, and nothing is written before both are: the run fails in between.
+    let change = |it: &str| {
+        store
+            .execute_query(&format!("ALTER TABLE Field {it}"))
+            .expect("the table");
+    };
+    change("DROP type_annotation");
+    assert!(resolve().is_err());
+    assert!(!store.has_java_pass().expect("the marker"));
+    change("ADD type_annotation STRING DEFAULT ''");
+    resolve().expect("resolve again");
+    assert!(store.has_java_pass().expect("the marker"));
+}
