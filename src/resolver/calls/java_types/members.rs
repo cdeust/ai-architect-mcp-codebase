@@ -71,7 +71,10 @@ impl World<'_> {
             Signature {
                 params: params.collect(),
                 result: self.resolve(&method.result, &at),
-                bounds: method.type_params.iter().map(of).collect(),
+                bounds: walkable(
+                    method.type_params.iter().map(of).collect(),
+                    (class, Some(index as u32)),
+                ),
             }
         });
         let _ = slot.set(all.collect());
@@ -96,7 +99,8 @@ impl World<'_> {
         let of = |it: &crate::java_unit::TypeParam| -> Vec<Ty> {
             it.bounds.iter().map(|it| self.resolve(it, &at)).collect()
         };
-        let _ = slot.set(self.decl(class).params.iter().map(of).collect());
+        let all = self.decl(class).params.iter().map(of).collect();
+        let _ = slot.set(walkable(all, (class, None)));
         slot.get().map_or(&[], Vec::as_slice)
     }
 
@@ -369,6 +373,39 @@ impl World<'_> {
             _ => ty.clone(),
         }
     }
+}
+
+/// How many type parameters of one declaration may stand between one and the class that bounds it.
+const LONGEST: usize = 16;
+
+/// The bounds of the type parameters of `owner`, where each walk ends. Java forbids a parameter that leads back to itself,
+/// one that an array bounds, and a variable beside another bound (JLS §4.4); of such a one, no bound is known.
+fn walkable(mut all: Vec<Vec<Ty>>, owner: (ClassId, Option<u32>)) -> Vec<Vec<Ty>> {
+    for list in &mut all {
+        let is_alone = list.len() == 1;
+        let is_error =
+            |it: &Ty| matches!(it, Ty::Array(_)) || !is_alone && matches!(it, Ty::Var(_));
+        if list.iter().any(is_error) {
+            *list = vec![Ty::Unknown];
+        }
+    }
+    let next = |list: &[Ty]| match list {
+        [Ty::Var(var)] if (var.class, var.method) == owner => Some(var.index as usize),
+        _ => None,
+    };
+    let ends = |list: &Vec<Ty>| {
+        let mut at = next(list);
+        for _ in 0..LONGEST {
+            let Some(index) = at else { return true };
+            at = all.get(index).and_then(|it| next(it));
+        }
+        false
+    };
+    let ends: Vec<bool> = all.iter().map(ends).collect();
+    for (list, _) in all.iter_mut().zip(ends).filter(|it| !it.1) {
+        *list = vec![Ty::Unknown];
+    }
+    all
 }
 
 /// The variables of one method read as those of the other, at the same positions.
