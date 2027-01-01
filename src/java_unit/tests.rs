@@ -150,3 +150,41 @@ fn a_text_that_calls_gives_its_names() {
     assert!(has(rule, "may") && has(rule, "getName") && !has(rule, "f"));
     assert!(!has("class A { @Path(\"/a/b\") void m() { f(); } }", "b"));
 }
+
+/// Review of #677: a level of the nest asked its last arm twice, so forty levels took about 10^12 steps.
+#[test]
+fn a_nest_of_arrow_switches_takes_a_step_for_each_level() {
+    let nest = |count: usize, end: &str| {
+        let (open, close) = (
+            "switch (x) { default -> { ".repeat(count),
+            "} } ".repeat(count),
+        );
+        let source = format!(
+            "class A {{ void t(int x) {{ Runnable r = () -> {{ {open}{end}{close}}}; }} }}"
+        );
+        let unit = unit(&source);
+        let lambda = unit.exprs.iter().find_map(|it| match it {
+            Expr::Lambda(it) => Some(it.gives),
+            _ => None,
+        });
+        lambda.map(|it| (it.value, it.nothing))
+    };
+    assert_eq!(nest(60, "return 1; "), Some((true, false)));
+    assert_eq!(nest(60, "x++; "), Some((false, true)));
+    assert_eq!(nest(60, "throw null; "), Some((true, true)));
+}
+
+/// Review of #677: a level of the type for each pair of brackets.
+#[test]
+fn an_array_has_no_more_dimensions_than_a_class_file_allows() {
+    let (most, over) = ("[]".repeat(255), "[]".repeat(20_000));
+    for more in [&most, &over] {
+        let unit = unit(&format!("class A {{ int{more} a; int b{more}; int{more} c() {{ return new int{more} {{}}; }} }}"));
+        let mut ty = &unit.types[0].fields[0].ty;
+        let mut depth = 0;
+        while let TypeRef::Array(it) = ty {
+            (ty, depth) = (it, depth + 1);
+        }
+        assert_eq!(depth, 255);
+    }
+}

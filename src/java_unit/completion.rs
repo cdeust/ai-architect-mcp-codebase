@@ -33,10 +33,14 @@ impl Unit {
     fn switch_completes(&self, arms: &[Arm]) -> bool {
         let ends = |arm: &Arm| arm.body.iter().all(|it| self.completes(*it));
         let breaks = |arm: &Arm| arm.body.iter().any(|it| self.leaves(*it, None));
+        // Each arm is asked once: twice at each level of a nest would be 2^levels.
+        let Some((last, before)) = arms.split_last() else {
+            return true;
+        };
         !arms.iter().any(|it| it.is_default)
             || arms.iter().any(breaks)
-            || arms.last().is_none_or(ends)
-            || arms.iter().any(|it| it.arrow && ends(it))
+            || ends(last)
+            || before.iter().any(|it| it.arrow && ends(it))
     }
 
     fn is_true(&self, id: ExprId) -> bool {

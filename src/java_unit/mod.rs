@@ -428,6 +428,6 @@ impl TypeRef {
     }
 
     pub(crate) fn array(self, dimensions: usize) -> TypeRef {
-        (0..dimensions).fold(self, |ty, _| TypeRef::Array(Box::new(ty)))
+        (0..dimensions.min(type_refs::MOST_DIMENSIONS)).fold(self, |ty, _| TypeRef::Array(Box::new(ty)))
     }
 }

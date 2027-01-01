@@ -99,6 +99,11 @@ impl Lower<'_> {
 }
 
 /// The number of `[]` in a `dimensions` node.
+/// How many dimensions an array has at most. `javac` refuses one more, and a source of a few kilobytes writes thousands,
+/// each a level of the type that the walks of it descend.
+/// source: JVMS §4.3.2, "an array type descriptor is valid only if it represents a type with 255 or fewer dimensions".
+pub(super) const MOST_DIMENSIONS: usize = 255;
+
 pub(super) fn dimensions(node: Option<Node>) -> usize {
     let Some(node) = node else {
         return 0;
@@ -108,7 +113,7 @@ pub(super) fn dimensions(node: Option<Node>) -> usize {
         .children(&mut cursor)
         .filter(|it| it.kind() == "[")
         .count();
-    found
+    found.min(MOST_DIMENSIONS)
 }
 
 fn is_type(kind: &str) -> bool {
