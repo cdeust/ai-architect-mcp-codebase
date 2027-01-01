@@ -262,6 +262,7 @@ fn resolve_one_call_site(
     if let Some(label) = settle(buf, tally, &at, gated) {
         record_reason(&ctx, &site, &file_id, &Failure::NoRelTable(&label), tally);
     }
+    settle::stage_class_made(buf, graph, &site, &file_id);
     // The callee resolved to a graph target — flip the CallSite's
     // is_resolved (§10.4). Applies to both Calls and Uses edges (both mean
     // "target found").

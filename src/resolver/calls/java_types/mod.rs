@@ -54,6 +54,8 @@ enum Answer {
     Node {
         id: String,
         certain: bool,
+        /// The node of the class that it makes, for a constructor that the source declares.
+        made: Option<String>,
     },
     /// A method that no source of the project declares, a generated one included.
     Outside {
@@ -171,13 +173,9 @@ impl JavaTypes {
         let number = site.cs_id.rsplit_once('#')?.1.parse().ok()?;
         let answer = self.answers.get(caller_file)?.get(&number)?;
         let decline = match answer {
-            Answer::Node { id, certain } => {
+            Answer::Node { id, certain, .. } => {
                 if let Some(target) = ctx.idx.by_qn.get(id) {
-                    let evidence = if *certain {
-                        Evidence::StaticTypes
-                    } else {
-                        Evidence::PartialTypes
-                    };
+                    let evidence = static_types(*certain);
                     let resolved = PolicyResolution::Resolved {
                         target: target.clone(),
                         confidence: confidence_for(evidence),
@@ -194,9 +192,29 @@ impl JavaTypes {
         };
         Some((PolicyResolution::NotFound, Some(decline)))
     }
+
+    /// The class that a site bound to one of its constructors makes, which is a dependency on the class as well
+    /// (JLS §15.9), and how sure the choice is.
+    pub(super) fn class_made(&self, site: &str, caller_file: &str) -> Option<(&str, Evidence)> {
+        let number = site.rsplit_once('#')?.1.parse().ok()?;
+        let Answer::Node { certain, made, .. } = self.answers.get(caller_file)?.get(&number)?
+        else {
+            return None;
+        };
+        Some((made.as_deref()?, static_types(*certain)))
+    }
+}
+
+fn static_types(certain: bool) -> Evidence {
+    if certain {
+        Evidence::StaticTypes
+    } else {
+        Evidence::PartialTypes
+    }
 }
 
 fn answer(world: &World, it: Bound) -> Answer {
+    let mut made = None;
     let (node, class) = match it.target {
         Target::Method(id) => {
             let method = world.method(id);
@@ -205,7 +223,11 @@ fn answer(world: &World, it: Bound) -> Answer {
             match &method.node {
                 None if is_new => (&world.decl(id.class).node, id.class),
                 None if method.mods.has(Mods::GENERATED) => return Answer::Generated,
-                it => (it, id.class),
+                it => {
+                    let class = world.decl(id.class).node.as_ref().filter(|_| is_new);
+                    made = class.map(|it| it.to_string());
+                    (it, id.class)
+                }
             }
         }
         Target::Class(id) => (&world.decl(id).node, id),
@@ -216,6 +238,7 @@ fn answer(world: &World, it: Bound) -> Answer {
         Some(id) => Answer::Node {
             id: id.to_string(),
             certain: it.sure && world.is_the_one(class, it.file),
+            made,
         },
         // A member of an anonymous class, which the graph does not name.
         None => Answer::Outside { proved: false },

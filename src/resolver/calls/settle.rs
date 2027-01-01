@@ -201,6 +201,30 @@ pub(super) fn stage_call_edge(
     *tally.resolved += 1;
 }
 
+/// Stages what the caller owes to the class that a Java constructor makes: the call goes to the constructor, and a
+/// question about the class asks for the edges of the class.
+pub(super) fn stage_class_made(
+    buf: &mut EdgeBuffer,
+    graph: &GraphContext,
+    site: &CallSite,
+    file_id: &str,
+) {
+    let made = graph.java_types.class_made(site.cs_id, file_id);
+    let class = made.and_then(|(id, evidence)| Some((graph.idx.by_qn.get(id)?, evidence)));
+    let Some((class, evidence)) = class else {
+        return;
+    };
+    let table = call_rel_table(site.caller_label, &class.label);
+    let known = table.filter(|it| check_known_rel_table(it, site.caller_qn, &class.id));
+    if let Some(table) = known {
+        let (confidence, method) = (
+            ambiguity_policy::confidence_for(evidence),
+            ambiguity_policy::resolution_label(evidence),
+        );
+        buf.add(&table, site.caller_qn, &class.id, confidence, method);
+    }
+}
+
 /// The per-site table of a resolved call. The constructor of a Java enum without source stands for its enum.
 fn site_table(matched: &MatchedCall) -> Option<&'static str> {
     use ambiguity_policy::Evidence::{PartialTypes, StaticTypes};

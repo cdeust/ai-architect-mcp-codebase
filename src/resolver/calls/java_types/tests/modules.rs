@@ -19,7 +19,7 @@ fn calls(builds: &[(&str, &str)]) -> Vec<String> {
         let number = site.qualified_name.rsplit_once('#').map(|it| it.1);
         let number = number.and_then(|it| it.parse().ok()).unwrap_or(0);
         match answers.get(&number) {
-            Some(Answer::Node { id, certain }) => format!("{} {}", &id[..1], certain),
+            Some(Answer::Node { id, certain, .. }) => format!("{} {}", &id[..1], certain),
             it => format!("{it:?}"),
         }
     };

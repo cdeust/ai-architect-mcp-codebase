@@ -317,7 +317,13 @@ fn a_function_that_a_call_reaches_unnamed_is_never_exact() {
         assert!(probes.len() >= 2 && written > probes.len(), "{}", case.file);
         for (name, id) in probes {
             let found = impact(&store, &id);
-            assert!(found.callers.is_empty(), "{}: {name}", case.file);
+            // The engine of Java binds `this::probeRef` as a call (ADR-0067), and a name stays a doubt (ADR-0068).
+            let is_bound = case.file == "A.java";
+            assert!(
+                found.callers.is_empty() || is_bound,
+                "{}: {name}",
+                case.file
+            );
             if found.epistemic != Boundary::LowerBound || !is_told_as_a_value(&found) {
                 wrong.push((case.file, name));
             }
@@ -413,9 +419,30 @@ fn an_open_construction_with_type_arguments_names_its_class() {
                   class Shop {\n  Object sell(Object o) { return new Box<>(o, o); }\n}\n";
     let store = index(dir.path(), "Shop.java", source);
     let found = impact(&store, "Shop.java::Box");
-    let known = found.callers.len() as u64 + found.unresolved_callsites_naming_target;
+    let known = found.users.len() as u64 + found.unresolved_callsites_naming_target;
     assert!(known > 0, "{:?}", found.epistemic_reasons);
     assert_eq!(impact(&store, "Shop.java::Lid").epistemic, Boundary::Exact);
+}
+
+/// The call of a constructor that the source declares goes to its method; the class has that dependent too (ADR-0067).
+#[test]
+fn a_class_of_java_with_a_constructor_keeps_those_who_make_it() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let source = "class One {\n  One(int a) {}\n}\nclass Sub extends One {\n  Sub() { super(1); }\n}\n\
+                  interface Maker { One make(int a); }\nclass Shop {\n  One sell() { return new One(1); }\n\
+                  \x20 Maker maker() { return One::new; }\n  void idle() {}\n}\n";
+    let store = index(dir.path(), "Shop.java", source);
+    let found = impact(&store, "Shop.java::One");
+    let mut users: Vec<&str> = found.users.iter().map(|it| it.id.as_str()).collect();
+    users.sort_unstable();
+    assert_eq!(
+        users,
+        [
+            "Shop.java::Shop::maker#7",
+            "Shop.java::Shop::sell#5",
+            "Shop.java::Sub::Sub#2"
+        ]
+    );
 }
 
 /// A selector that Objective-C spells whole reaches the method of Swift that has its first word as a name.

@@ -24,7 +24,7 @@ fn bound(sources: &[(&str, &str)]) -> Vec<String> {
             .and_then(|it| it.1.parse::<u32>().ok());
         let answer = number.and_then(|it| found.answers[path].get(&it));
         let text = match answer {
-            Some(Answer::Node { id, certain }) => {
+            Some(Answer::Node { id, certain, .. }) => {
                 let name = id.split_once(".java::").map_or("", |it| it.1);
                 let name = name
                     .split("::")

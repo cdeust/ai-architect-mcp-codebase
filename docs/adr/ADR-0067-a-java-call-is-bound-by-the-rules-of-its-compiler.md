@@ -51,6 +51,7 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
    except Kotlin, unlisted directories and what a person excluded.
 8. **The code of a class outside of its methods has a node**: `<clinit>` and `<init>`, the names of the class file format
    (JVMS §2.9). It is no dead symbol.
+   A call of a constructor goes to the constructor, and its class has the caller among its users (JLS §15.9).
 9. **A graph of another form is refused.** `java_fact_form` is "2". An update of an older graph asks for a full index.
 10. **What a tool can call and the graph cannot read is a doubt, by rule and not by library.** Code that a processor
     writes reads the properties of the types that it is given, asks `hasX()`, and compares, hashes and prints their
@@ -66,7 +67,7 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
 ## Consequences
 
 Measured on 1 January 2027 at `945fe5d`, on the twelve repositories that the work was tuned on. They say what was
-reached there and promise nothing for another repository; a lot that this work never saw is measured apart. The judge
+reached there and promise nothing for another repository. The judge
 compiles each repository, reads the calls in the bytecode, and compares file, name and line. It is not in this
 repository.
 
@@ -77,11 +78,18 @@ repository.
 | `exact` answers that miss a caller, or name one too many | 1,406 | 0 |
 | `exact` answers that are right | 1,111 | 4,104 |
 
+On twenty-five other public applications, at the same commit: 99.63 % of the calls found (113,624 of 114,043), 99.58 % of the
+edges right (113,798 of 114,283), and 42 of 11,577 `exact` answers wrong (0.36 %). 0.17.0 had 32.48 %, 63.27 % and 5,248 of
+8,497. The work was not tuned on them, but they served to choose between versions; the last measure is taken once, on
+repositories kept apart. Of the 42, 30 miss a caller that only generated code holds, 4 miss a written call, and 8 name a
+caller that does not call. So `exact` is a rate that was measured, not a proof.
+
 - **Each rule of doubt has a price, and a case that was run.** Of the methods that the judge asks about, these would
   answer `exact`, and rightly, without that rule alone: 316 for the code that a processor writes, 224 for an annotation on
   the method or its class, 157 for a site that is only likely, 74 for a name read as a value (ADR-0068), 59 for a class
   that an annotation names, 15 for a grammar, 4 for the text of an annotation, 4 for an XML file, 1 for `hasX()`. A rule
-  that took the header of a generated source for a doubt cost 439 and prevented nothing: it is not here.
+  that took the header of a generated source for a doubt cost 439 and prevented nothing there; on the
+  twenty-five, an earlier version that had it gave 2 wrong `exact` answers less and 116 right ones less. It is not here.
 - **An honest answer costs some `exact` ones.** A method with an annotation of a framework is `lower-bound`, also when
   nothing calls it.
 - **Time and size.** The processor time of a whole analysis by the release binary, as the mean of three runs that
