@@ -149,6 +149,8 @@ fn a_case_of_the_review_is_bound_as_the_compiler_binds_it() {
         "captures",
         "copies",
         "get_class",
+        "hidden_fields",
+        "hidden_static",
         "inner_classes",
         "interfaces",
         "labels",
@@ -156,6 +158,7 @@ fn a_case_of_the_review_is_bound_as_the_compiler_binds_it() {
         "local_classes",
         "open_types",
         "references",
+        "raw_members",
         "recursive",
         "results",
         "several_values",
@@ -165,6 +168,7 @@ fn a_case_of_the_review_is_bound_as_the_compiler_binds_it() {
         "tied",
         "type_arguments",
         "unlinked",
+        "varied",
         "wildcards"
     ];
     cases.iter().for_each(check_case);

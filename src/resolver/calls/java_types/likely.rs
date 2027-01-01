@@ -22,8 +22,12 @@ impl Walk<'_, '_> {
         let mut rivals = maybe.iter().filter(|it| it.0 != index);
         let sure = rivals.all(|(rival, at)| {
             let later = *at > phase;
+            let implied = |at| self.is_implied((all, args, written), (index, phase), (*rival, at));
+            // What does not fit `Object[]` may be one of a variable number of `Object`.
+            let is_varied = all.list[*rival].varargs && *at != Phase::Variable;
             (later || self.is_more_specific((all, args, phase), index, *rival) == Fit::Yes)
-                && self.is_implied((all, args, written), (index, phase), (*rival, *at))
+                && implied(*at)
+                && (!is_varied || implied(Phase::Variable))
         });
         Some(Choice {
             index,
@@ -78,12 +82,15 @@ impl Walk<'_, '_> {
             self.arg_fits(&mut open.relation, arg, (&param, phase)) == Fit::Yes
                 || passes(&mut open.relation, &rival.param(i, at), &param) == Fit::Yes
         });
+        if by_argument && open.relation.is_settled() {
+            return true;
+        }
         let mut open = self.open(&all.list[it], written);
-        by_argument
-            || (0..args.len()).all(|i| {
-                let param = open.param(i, phase);
-                passes(&mut open.relation, &rival.param(i, at), &param) == Fit::Yes
-            })
+        let by_type = (0..args.len()).all(|i| {
+            let param = open.param(i, phase);
+            passes(&mut open.relation, &rival.param(i, at), &param) == Fit::Yes
+        });
+        by_type && open.relation.is_settled()
     }
 
     /// Among methods that nothing tells apart for certain, the one that most arguments are known to fit; of two, the one
