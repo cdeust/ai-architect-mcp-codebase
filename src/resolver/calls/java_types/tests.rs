@@ -158,6 +158,7 @@ fn a_case_of_the_review_is_bound_as_the_compiler_binds_it() {
         "lambdas",
         "local_classes",
         "new_references",
+        "no_class_below",
         "open_types",
         "references",
         "raw_members",

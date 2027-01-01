@@ -295,7 +295,6 @@ impl Relation<'_, '_> {
     /// Whether `ty` names a variable that stands for the least upper bound of several types: each of these has to fit the
     /// parameter that takes the value (JLS §18.5.2.1).
     fn is_joined(&self, ty: &Ty) -> bool {
-        let is_open = |it: &Ty| matches!(it, Ty::Null | Ty::Free);
         ty.any(&|it| match it {
             Ty::Infer(var) => self.vars.get(*var as usize).is_some_and(|it| {
                 let lower = it.lower.iter().filter(|it| !is_open(&it.ty));
@@ -307,12 +306,8 @@ impl Relation<'_, '_> {
 
     /// What the variables that `ty` names leave to ask of it as an argument.
     pub(super) fn leaves(&self, ty: &Ty) -> (Mixed, bool) {
-        let mixed = if self.is_joined(ty) {
-            Mixed::Joined
-        } else {
-            Mixed::No
-        };
-        (mixed, self.leaves_tied(ty))
+        let joined = self.is_joined(ty).then_some(Mixed::Joined);
+        (joined.unwrap_or(Mixed::No), self.leaves_tied(ty))
     }
 
     /// Whether `ty` names a variable without a solution that is not free to be what a target asks: it declares a bound, or
@@ -373,21 +368,26 @@ impl Relation<'_, '_> {
                 return false;
             }
             let is_fixed = others.clone().next().is_none() || self.solution(var).is_some();
-            let lower = of
-                .lower
-                .iter()
-                .filter(|it| !matches!(it.ty, Ty::Null | Ty::Free));
+            let lower = of.lower.iter().filter(|it| !is_open(&it.ty));
             return is_fixed && (lower.count() < 2 || !of.equal.is_empty());
         }
-        // No class is below two that are not below one another (JLS §5.1.10).
+        // No class is below two that are not below one another (JLS §5.1.10). An open type is below each, and says nothing.
         let declared = of.declared.iter().filter(|it| **it != self.world.object);
-        let above: Vec<&Ty> = of.upper.iter().map(|it| &it.ty).chain(declared).collect();
+        let upper = of.upper.iter().map(|it| &it.ty);
+        let mut above: Vec<&Ty> = upper.filter(|it| !is_open(it)).collect();
+        let is_free = above.is_empty();
+        above.extend(declared);
         let fits = |a: &Ty, b: &Ty| Relation::new(self.world).sub(a, b) == Fit::Yes;
-        of.upper.is_empty()
+        is_free
             || above
                 .iter()
                 .any(|low| above.iter().all(|it| it == low || fits(low, it)))
     }
+}
+
+/// Whether a type is below each other one, and so says nothing as a bound.
+fn is_open(ty: &Ty) -> bool {
+    matches!(ty, Ty::Null | Ty::Free)
 }
 
 /// Adds a bound, unless it is there.
