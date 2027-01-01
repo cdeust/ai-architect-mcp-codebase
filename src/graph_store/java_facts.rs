@@ -33,8 +33,11 @@ impl GraphStore {
     }
 
     /// Whether every row was read, every call of Java resolved, and every doubt written. An update that changes a file
-    /// takes it back.
+    /// takes it back. A graph from before the table of markers keeps none, and so attests nothing.
     pub(crate) fn set_java_pass(&self, complete: bool) -> Result<(), String> {
+        if !self.has_node_table(MARKER_TABLE)? {
+            return Ok(());
+        }
         self.set_java_marker(PASS_ID, complete)
     }
 
