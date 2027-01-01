@@ -46,7 +46,7 @@ label = 19 mono
 <path d="M88 553H115" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M106 544L117 553L106 562" fill="none" stroke="#006a66" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="148" y="551" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#006a66">Parse</text>
-<text x="672" y="551" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" text-anchor="end" fill="#61554e">12 languages</text>
+<text x="672" y="551" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" text-anchor="end" fill="#61554e">13 languages</text>
 <text x="148" y="591" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Read each file as code</text>
 <text x="146" y="628" data-type-role="brick-text" font-size="20" fill="#4b4038">The server reads your code. It does not run it.</text>
 </g>
