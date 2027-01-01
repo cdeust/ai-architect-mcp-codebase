@@ -44,9 +44,8 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
 6. **A method that may have a caller without a call site carries a doubt** (`JavaDoubt`), and its answers are
    `lower-bound` with the reason in words. Four causes: an annotation that a framework or a code generator may read;
    a call that the compiler inserts (`super()`, a `for` over an `Iterable`, a resource of a `try`); a file that no Java
-   parser reads in full, and that holds its name; a site that is only likely
-   to mean another method of its name. The proved tables of `rattle/` are unchanged: the
-   doubts are facts that they already ask for.
+   parser reads in full, and that holds its name; a site that is only likely to mean another method of its name. The
+   proved tables of `rattle/` are unchanged: the doubts are facts that they already ask for.
 7. **Only what can call Java lowers a Java answer.** One minified script that the parser reads in part made every answer
    about a Java repository `lower-bound`. The gaps of the files of other languages no longer count for a Java method,
    except Kotlin, unlisted directories and what a person excluded.
@@ -55,9 +54,9 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
 9. **A graph of another form is refused.** `java_fact_form` is "2". An update of an older graph asks for a full index.
 10. **What a tool can call and the graph cannot read is a doubt, by rule and not by library.** Code that a processor
     writes reads the properties of the types that it is given, asks `hasX()`, and compares, hashes and prints their
-    values. Kotlin and Groovy write `it.name` for `getName()` and `it[0]` for `get(0)`. An XML file names a class in full. A
-    script of Gradle calls the Java of `buildSrc`. The text of an annotation can hold an expression. The names that these
-    hold make the answer `lower-bound`. Each rule has a case that a real compiler, processor or tool has run.
+    values. Kotlin and Groovy write `it.name` for `getName()` and `it[0]` for `get(0)`. An XML file names a class in full.
+    A script of Gradle calls the Java of `buildSrc`. The text of an annotation can hold an expression. The names that
+    these hold make the answer `lower-bound`. Each rule has a case that a real compiler, processor or tool has run.
 11. **The build files say which copy of a class a module sees.** Two modules may hold a class of one name (JLS §7.3). A
     file means the copy of its own module, else that of a module that its `pom.xml`, `build.gradle` or
     `build.gradle.kts` asks for, directly or through others. When the build shows no copy, the class is one that no source
@@ -66,7 +65,7 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
 
 ## Consequences
 
-Measured on 31 December 2026 at `535dd41`, on the twelve repositories that the work was tuned on. They say what was
+Measured on 1 January 2027 at `945fe5d`, on the twelve repositories that the work was tuned on. They say what was
 reached there and promise nothing for another repository; a lot that this work never saw is measured apart. The judge
 compiles each repository, reads the calls in the bytecode, and compares file, name and line. It is not in this
 repository.
@@ -76,18 +75,20 @@ repository.
 | Calls found | 45.79 % | 99.89 % (30,094 of 30,128) |
 | Edges that are right | 68.26 % | 99.94 % (30,105 of 30,124) |
 | `exact` answers that miss a caller, or name one too many | 1,406 | 0 |
-| `exact` answers that are right | 1,111 | 3,665 |
+| `exact` answers that are right | 1,111 | 4,104 |
 
-- **The rules of point 10 have a price.** Without them 4,187 `exact` answers were right on the same repositories, and one
-  was held to be wrong. With them and ADR-0068, 3,665 are left. In a small case with Kotlin, 14 of the 16 `exact` answers
-  missed a caller written in Kotlin.
+- **Each rule of doubt has a price, and a case that was run.** Of the methods that the judge asks about, these would
+  answer `exact`, and rightly, without that rule alone: 316 for the code that a processor writes, 224 for an annotation on
+  the method or its class, 157 for a site that is only likely, 74 for a name read as a value (ADR-0068), 59 for a class
+  that an annotation names, 15 for a grammar, 4 for the text of an annotation, 4 for an XML file, 1 for `hasX()`. A rule
+  that took the header of a generated source for a doubt cost 439 and prevented nothing: it is not here.
 - **An honest answer costs some `exact` ones.** A method with an annotation of a framework is `lower-bound`, also when
   nothing calls it.
-- **Time and size.** The processor time of a whole analysis, as the mean of three runs that alternate with those of
-  `9d4992f` on a busy machine: 1 % more, 11 % less and 3 % more on the three largest repositories (114,578, 114,558 and
-  46,185 lines). The graph is 14 to 21 % larger, and the memory at its peak 7 to 9 %.
+- **Time and size.** The processor time of a whole analysis by the release binary, as the mean of three runs that
+  alternate with those of `ad5148a`, the commit before: 2 % more, 12 % less and 4 % more on the three largest repositories
+  (114,578, 114,558 and 46,185 lines). The graph is 16 to 22 % larger, and the memory at its peak 7 to 11 %.
 - **The other languages do not change.** The nodes, the edges, the call sites and the answers of `get_impact` for some
-  sixty symbols each are the same, line by line, as those of `9d4992f`, on six repositories in Swift, TypeScript, Python,
+  sixty symbols each are the same, line by line, as those of `ad5148a`, on six repositories in Swift, TypeScript, Python,
   Rust, C and Go.
 - **Two compilers check the rules in the tests.** `javac` 21 compiled four sources written from the JLS, and Lombok
   1.18.36 one with its annotations. The calls and the members that they wrote are the expected results of two tests. The
@@ -104,6 +105,7 @@ repository.
 - A build file is read as text. A dependency that it computes, a version catalog, an exclusion and the order of the class
   path are not followed; Maven and Gradle are the only two that are read.
 - Delegation in Kotlin (`class A : I by it`) calls each method of a Java interface, and nothing in the source names them.
+- A generated source that the repository holds is read as it stands there. The next build may write another one.
 - ADR-0068 compares names: a `::getName` in a Java file makes every method `getName` a `lower-bound`, although the rules
   above know which one it means.
 
