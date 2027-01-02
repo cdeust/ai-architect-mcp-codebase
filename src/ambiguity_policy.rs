@@ -88,6 +88,12 @@ pub enum Evidence {
     /// assumption than the tiers above: the build the reader cares about is the
     /// profile the graph was indexed under. Issue #353.
     CfgSelected,
+    /// The declaration that the rules of a statically typed language bind the call to, where every declaration that could
+    /// compete was read. Produced only by `resolver::calls::java_types` (ADR-0067).
+    StaticTypes,
+    /// The same rules, where something unread (the superclass of a library, a type that a build generates) could hold a
+    /// better candidate.
+    PartialTypes,
 }
 
 /// Heuristic ordinal trust tiers — NOT measured probabilities. These are
@@ -127,6 +133,10 @@ pub fn confidence_for(evidence: Evidence) -> f64 {
         // build is fixed. Never above 0.9: the choice depends on the default
         // features being the features of the build under analysis.
         Evidence::CfgSelected => 0.85,
+        // The one tier that is no guess: a compiler has no other choice (ADR-0067).
+        Evidence::StaticTypes => 1.0,
+        // source: ADR-0067, a policy value: like `ImportMatch`, a scope rule that one unread declaration can overturn.
+        Evidence::PartialTypes => 0.9,
     }
 }
 
@@ -223,6 +233,8 @@ pub fn resolution_label(evidence: Evidence) -> &'static str {
         Evidence::MacroExpansion => "macro-expansion",
         Evidence::MacroReceiverType => "macro-expansion-receiver-type",
         Evidence::CfgSelected => crate::graph_store::RESOLUTION_CFG_SELECTED,
+        Evidence::StaticTypes => "static-types",
+        Evidence::PartialTypes => "static-types-partial",
     }
 }
 

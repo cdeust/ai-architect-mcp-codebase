@@ -9,6 +9,7 @@ What the graph does not hold, and how an answer says so.
 - [Epistemic boundary on impact](#epistemic-boundary-on-impact)
 - [Language-server pass](#language-server-pass)
 - [Static receiver-call resolution](#static-receiver-call-resolution)
+- [Calls of Java](#calls-of-java)
 - [Query truncation and paging](#query-truncation-and-paging)
 - [Pages of a long answer](#pages-of-a-long-answer)
 - [Freshness receipt](#freshness-receipt)
@@ -22,7 +23,7 @@ macro the parser does not expand has no edge unless an optional
 language-server pass (`lsp: true`) or runtime traces (`ingest_traces`) supply
 one. Method calls through a receiver are resolved statically only for the
 receiver shapes listed [below](#static-receiver-call-resolution); the rest need
-the language-server pass. Ruby gets a shallow extraction with no imports or
+the language-server pass. Java has [rules of its own](#calls-of-java). Ruby gets a shallow extraction with no imports or
 visibility. Process flows are reachability in the graph from declared entry
 points, with no observation of execution. An empty answer
 can mean "no such relationship" or "not indexed", and the coverage report
@@ -79,7 +80,11 @@ it. One of these is enough:
 - The target has a twin under another `#[cfg]` gate.
 - A graph passed in `sibling_graphs` holds a caller of the target.
 - The graph has no coverage record, that record has a gap in one of its
-  buckets, or `cargo_attribution.status` is `unknown`.
+  buckets, or `cargo_attribution.status` is `unknown`. For a method of Java,
+  only a gap that can hide a call of Java counts, once the release that reads
+  Java by its types has resolved the graph.
+- The target is a method of Java that may have a caller which no call site
+  shows ([below](#calls-of-java)).
 
 `exact` means that the server saw none of these. It does not promise that
 there is none. Four kinds of call leave nothing that the server could show:
@@ -158,6 +163,78 @@ binding of `x` in the enclosing function is one statement `x = T(..)`, and
 and whose own body defines `m`; a class imported from another file, an
 inherited method and module-level code are not typed. In Rust, a receiver it cannot type is left unresolved; it never
 falls back to a lookup by bare name.
+
+## Calls of Java
+
+A call of Java is bound by the rules of the Java Language Specification: the
+types of the receiver and of the arguments choose the method among its
+overloads
+([ADR-0067](adr/ADR-0067-a-java-call-is-bound-by-the-rules-of-its-compiler.md)).
+It is no compiler, and it errs: on 268 public repositories measured once, it
+found 99.17 % of the calls that `javac` writes, 99.80 % of its edges were
+right, and 69 of 93,867 `exact` answers (0.07 %) were wrong, in 15 of the
+repositories. Of the 69, 54 missed a caller that only generated code holds
+([the measure](evaluation.md#calls-of-java-compared-with-a-compiler)).
+The server knows the signatures of the public Java SE API, those of Java 21,
+and of each the release from 8 to 21 that it came with. It reads no other
+library and compiles nothing. Of a `pom.xml` or a `build.gradle` it reads which
+modules of the repository a module asks for, and the release of Java that it is
+compiled for. Where a younger member of the API would win over an older one or
+over a method of the project, the call is likely at most, unless the build file
+says a release that has it: so it is when the release is computed, set by a
+parent that is not in the repository, or missing, and for Android. Under such a
+parent a `source` says nothing, for the `release` of the parent would count
+before it. A plugin of Gradle that is no script of the repository is not read,
+and a JDK after 21 may lack what this table has. What a class
+of the API got in Java 7 or 8 counts as older, except the methods with a body of
+an interface, and what came after 21 is not known.
+
+`resolution_method` says how sure an edge is. With `static-types` (1.0), every
+declaration that could compete was read. With `static-types-partial` (0.9), a
+type that no source shows could change the choice, and the answer is a
+`lower-bound`. A call goes to the declaration that the compiler names: for a
+receiver whose type is an interface, that is the method of the interface, and
+the implementations get no edge.
+
+A method of Java is a `lower-bound` as well when it may have a caller without a
+call site:
+
+- An annotation on it or on its class is read by a framework or by a code
+  generator (Spring, JUnit, Lombok). Annotations that only document, such as
+  `@Override`, do not count.
+- An update changed the graph, and its calls were not resolved again. Every
+  method of Java is then a `lower-bound`.
+- The compiler inserts the call: `super()`, the iterator of a `for`, the
+  `close()` of a `try`, the `toString()` of what `+` joins to a string, and the
+  `equals`, `hashCode` and `toString` of the components of a record.
+- A file that no Java parser reads in full holds its name: Kotlin, Groovy or
+  Scala, a grammar, a server page, a template of sources, the full name of a
+  class in an XML file, a source with a syntax error. One of these that is
+  too large to read, or that cannot be read, may name anything: it makes every
+  method of Java a `lower-bound`. A text in UTF-16 or UTF-32 is one that cannot
+  be read. In one of another old encoding the letters outside of ASCII are lost:
+  a comment or a literal costs nothing, a syntax error beside it makes every
+  method a `lower-bound`. A script of Gradle counts
+  for the classes of `buildSrc`, which alone it sees. A source that a tool wrote
+  and that is in the repository is read as it stands there. An index limited to
+  Java by its `language` filter reads none of these files but the sources of
+  Java: a method that only they call can then be `exact`.
+
+An `exact` answer can still miss a caller. Of the 42 wrong ones on twenty-five
+other repositories, 30 lack a caller that exists only in code that the build
+generates, 4 lack a call that the source writes, and 8 name a caller that does
+not call.
+
+A member that Lombok writes has no source, so a call of it stays open, with the
+reason `java_generated_member`. A `lombok.config` that may rename
+accessors makes a call likely at most, where such an accessor could hide the
+method found; a configuration file above the analyzed directory is not seen. A method
+of an anonymous class has no node. A class keeps 256 supertypes with a source
+and 256 without: past that, a call on it is likely at most. So is one that needs
+a type of more than 256 parts, one in a file whose types take more steps than
+its size allows, and one from a module that depends on more than 1,024 others. A
+dependency that a build file computes is not followed: of two copies of a class,
+the nearest one is then a likely target.
 
 ## Query truncation and paging
 

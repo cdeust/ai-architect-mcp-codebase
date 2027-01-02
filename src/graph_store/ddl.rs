@@ -69,7 +69,7 @@ pub(super) const NODE_TABLE_SCHEMAS: &[(&str, &str)] = &[
              is_unsafe BOOLEAN DEFAULT false, \
              receiver_type STRING, trait_name STRING, return_type STRING, \
              constructed_types STRING, language STRING, cfg_gate STRING DEFAULT '', cfg_active STRING DEFAULT '', \
-             code_context STRING DEFAULT '', body_kind STRING DEFAULT '', linkage STRING DEFAULT '', java_static STRING DEFAULT '', python_import_target STRING DEFAULT '', ts_import_target STRING DEFAULT '', http_contract_key STRING DEFAULT ''"),
+             code_context STRING DEFAULT '', body_kind STRING DEFAULT '', linkage STRING DEFAULT '', python_import_target STRING DEFAULT '', ts_import_target STRING DEFAULT '', http_contract_key STRING DEFAULT ''"),
         // source: Spike B' BUG #9 fix — `bases STRING` column carries a CSV
         // of unresolved base-class names emitted by the parser. The resolver
         // reads this in resolve_extends, looks each name up in the symbol
@@ -207,6 +207,9 @@ pub(super) const NODE_TABLE_SCHEMAS: &[(&str, &str)] = &[
         // version of the `#[cfg]` gates in twin ids. Not a code node: it is in no
         // node-label list, so no count or query over symbols sees it.
         (super::cfg_twins::MARKER_TABLE, "id STRING, value STRING"),
+        // What the Java type resolver reads of one file (ADR-0067). No code node either.
+        (super::java_units::TABLE, super::java_units::COLUMNS),
+        (super::java_units::DOUBT_TABLE, super::java_units::DOUBT_COLUMNS),
 ];
 
 pub(crate) fn node_table_ddl() -> Vec<String> {

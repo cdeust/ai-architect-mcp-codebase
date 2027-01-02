@@ -195,8 +195,42 @@ pub(super) fn stage_call_edge(
     // The per-site row (issue #335) records the same resolution at call-site
     // granularity. It is not a second reference: `tally` stays untouched so
     // `total_edges` keeps counting resolved references, not rows.
-    if let Some(site_rel) = call_site_rel_table(&target.label) {
+    if let Some(site_rel) = site_table(matched) {
         buf.add(site_rel, site.cs_id, &target.id, matched.confidence, method);
     }
     *tally.resolved += 1;
+}
+
+/// Stages what the caller owes to the class that a Java constructor makes: the call goes to the constructor, and a
+/// question about the class asks for the edges of the class.
+pub(super) fn stage_class_made(
+    buf: &mut EdgeBuffer,
+    graph: &GraphContext,
+    site: &CallSite,
+    file_id: &str,
+) {
+    let made = graph.java_types.class_made(site.cs_id, file_id);
+    let class = made.and_then(|(id, evidence)| Some((graph.idx.by_qn.get(id)?, evidence)));
+    let Some((class, evidence)) = class else {
+        return;
+    };
+    let table = call_rel_table(site.caller_label, &class.label);
+    let known = table.filter(|it| check_known_rel_table(it, site.caller_qn, &class.id));
+    if let Some(table) = known {
+        let (confidence, method) = (
+            ambiguity_policy::confidence_for(evidence),
+            ambiguity_policy::resolution_label(evidence),
+        );
+        buf.add(&table, site.caller_qn, &class.id, confidence, method);
+    }
+}
+
+/// The per-site table of a resolved call. The constructor of a Java enum without source stands for its enum.
+fn site_table(matched: &MatchedCall) -> Option<&'static str> {
+    use ambiguity_policy::Evidence::{PartialTypes, StaticTypes};
+    let is_typed = matches!(matched.evidence, StaticTypes | PartialTypes);
+    if is_typed && matched.target.label == "Enum" {
+        return Some(crate::graph_store::CALLS_CALLSITE_ENUM);
+    }
+    call_site_rel_table(&matched.target.label)
 }

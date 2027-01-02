@@ -29,6 +29,9 @@ pub struct EdgeBuffer {
     /// map is retracted after the flush, and one inside it whose properties
     /// differ takes the decision (issue #443, `retract` and `retract_edges`).
     met: Met,
+    /// Every file of Java in the graph was read, and the doubts on its methods are written. An answer may rest on them
+    /// only once the calls of the same run are in the store as well (ADR-0067).
+    pub(super) is_java_whole: bool,
 }
 
 impl EdgeBuffer {
@@ -38,6 +41,7 @@ impl EdgeBuffer {
             persisted: existing,
             staged: HashSet::new(),
             met: Met::new(),
+            is_java_whole: false,
         }
     }
 

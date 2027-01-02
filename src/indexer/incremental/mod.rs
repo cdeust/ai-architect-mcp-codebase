@@ -60,7 +60,7 @@ use super::coverage::FileCoverage;
 use super::manifest::{self, FileManifest};
 use super::persist::ParseOutcome;
 use super::walk::{ParsePolicy, WalkOptions};
-use super::{java_fact_coverage::java_facts_complete, light_link, IncrementalResult, IndexOptions};
+use super::{light_link, IncrementalResult, IndexOptions};
 use std::collections::BTreeMap;
 
 mod bootstrap;
@@ -234,7 +234,9 @@ fn refresh(
     let scope = options.scope();
     let settings_match = prior.scope.as_ref() == Some(&scope);
 
-    store.set_java_fact_coverage(false)?;
+    if touched > 0 {
+        store.set_java_pass(false)?;
+    }
     store.set_python_import_coverage(None)?;
     store.set_ts_import_coverage(None)?;
     let (reparsed, reparsed_gaps) =
@@ -267,7 +269,6 @@ fn refresh(
     let scope_kept = settings_match && coverage_saved;
     plan.next_manifest.scope = scope_kept.then_some(scope);
     manifest::save(manifest_path, &plan.next_manifest)?;
-    store.set_java_fact_coverage(scope_kept && java_facts_complete(options, &cov.report))?;
     let python_coverage = match scope_kept {
         true => super::python_import_coverage::unavailable_paths(options, &cov.report)?,
         false => None,

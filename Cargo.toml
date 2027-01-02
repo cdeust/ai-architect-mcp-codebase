@@ -72,7 +72,7 @@ test = false
 bench = false
 
 [dependencies]
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 # source: issue #59 host installer — Codex's config.toml is edited surgically so
 # the user's existing comments and formatting survive. toml_edit is the

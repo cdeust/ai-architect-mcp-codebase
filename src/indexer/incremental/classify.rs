@@ -35,7 +35,7 @@ pub(super) fn discover(codebase: &Path, walk_opts: WalkOptions) -> Result<Discov
     let outcome = collect_source_files(codebase, walk_opts)?;
     let mut collector = CoverageCollector::default();
     for rel in &outcome.excluded_dirs {
-        collector.record_skipped(rel, "user_excluded".to_string());
+        collector.record_skipped(rel, crate::indexer::coverage::USER_EXCLUDED.to_owned());
     }
     for (rel, reason) in &outcome.pruned_dirs {
         collector.record_pruned(rel, reason);

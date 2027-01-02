@@ -16,6 +16,7 @@ use crate::token_surface;
 use serde_json::{json, Value};
 use std::path::Path;
 
+use super::coverage_evidence::JavaPass;
 use super::impact_followups;
 // ---------------------------------------------------------------------------
 // Stage 3c — get_impact
@@ -157,6 +158,7 @@ fn impact_response(
         &mut out,
         graph_path,
         foreign.are_possible(),
+        JavaPass::of(store, impact.is_callable)?,
     )?;
     attach_callers_completeness(&mut out, &impact)?;
     Ok(out)

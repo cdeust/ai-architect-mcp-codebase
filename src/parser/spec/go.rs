@@ -148,7 +148,7 @@ impl LanguageConventions for GoConventions {
     }
 
     fn def_qn(&self, scope: &str, name: &str, seq: u64) -> String {
-        format!("{scope}::{name}#{seq}")
+        format!("{}#{seq}", crate::parser::qual(scope, name))
     }
 
     fn call_callee(&self, source: &str, call_node: Node) -> Option<String> {

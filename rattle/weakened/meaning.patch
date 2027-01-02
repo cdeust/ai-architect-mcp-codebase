@@ -16,6 +16,7 @@ Refused: documentation_only/proofs/Properties.antt
 Refused: git_history/proofs/Properties.antt
 Refused: god_node/proofs/Properties.antt
 Refused: graph_boundary/proofs/Properties.antt
+Refused: java_binding/proofs/Properties.antt
 Refused: job_retry/proofs/Earlier.antt
 Refused: job_retry/proofs/Listing.antt
 Refused: job_retry/proofs/Properties.antt
@@ -294,6 +295,22 @@ Refused: verify_verdict/proofs/Properties.antt
  {
 -    if it.is_dispatched || it.has_a_guessed_edge || it.is_called_openly || it.is_an_unread_file || it.has_a_twin
 +    if it.is_dispatched || it.has_a_guessed_edge || it.is_called_openly || it.is_an_unread_file
+     {
+--- a/java_binding/specs/Lib.antt
++++ b/java_binding/specs/Lib.antt
+@@ -16,5 +16,3 @@
+       (cond it.visible
+-        (cond it.applicable
+-          (cond it.most_specific (cond it.only_copy Certain Likely) Likely)
+-          Likely)
++        (cond it.most_specific (cond it.only_copy Certain Likely) Likely)
+         Likely)
+--- a/java_binding/src/main.rt
++++ b/java_binding/src/main.rt
+@@ -49,3 +49,3 @@
+         && (it.elsewhere
+-            || it.candidates_whole && it.visible && it.applicable && it.most_specific && it.only_copy)
++            || it.candidates_whole && it.visible && it.most_specific && it.only_copy)
      {
 --- a/job_retry/specs/AsEnded.antt
 +++ b/job_retry/specs/AsEnded.antt

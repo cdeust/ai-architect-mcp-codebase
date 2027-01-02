@@ -21,6 +21,7 @@ pub(crate) mod doc_claims;
 pub(crate) mod git_history;
 pub(crate) mod god_node;
 pub(crate) mod graph_boundary;
+pub(crate) mod java_binding;
 pub(crate) mod language_server;
 pub(crate) mod new_cycle;
 pub(crate) mod paging;

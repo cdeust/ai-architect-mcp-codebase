@@ -1,0 +1,22 @@
+-- The server's reader gets each decision itself from the printed table.
+
+from Rattle.decision_table.specs use Fits, is_in_line, read
+from Rattle.decision_table.specs.Lemmas.Reading use reads_back
+from Rattle.java_binding.specs use
+    admission, admission_cells, admission_name, admission_of, admission_section, table
+from Rattle.java_binding.types use Admission, Binding, Certain, Likely
+from std.Bool use Bool, true
+from std.List use List, []
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+admission_name_fits : (it : Admission) → is_in_line (admission_name it) ≡ true
+admission_name_fits Certain = refl
+admission_name_fits Likely = refl
+
+admission_fits : Fits admission_section
+admission_fits = (refl, refl, refl, λ (cells : List Bool). admission_name_fits (admission (admission_of cells)))
+
+pub reads_admission : (it : Binding)
+    → read admission_section.name (admission_cells it) table ≡ some (admission_name (admission it))
+reads_admission it = reads_back [] admission_section [] (admission_cells it) tt admission_fits refl

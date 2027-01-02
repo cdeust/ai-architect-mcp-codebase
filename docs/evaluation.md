@@ -7,6 +7,7 @@ comparable with each other.
 ## Contents
 
 - [Graph tools compared with a Grep/Glob/Read baseline](#graph-tools-compared-with-a-grepglobread-baseline)
+- [Calls of Java compared with a compiler](#calls-of-java-compared-with-a-compiler)
 - [Indexing cost on a real repository](#indexing-cost-on-a-real-repository)
 - [Bulk insert strategies](#bulk-insert-strategies)
 - [Search index size](#search-index-size)
@@ -76,6 +77,122 @@ or CO2 figure is derived either: this repository measures no joules, and a
 token count does not convert to watt-hours. The aim
 remains that a question which one structural query answers does not need a model
 to read the files again.
+
+## Calls of Java compared with a compiler
+
+Measured on 2027-01-01 with the release binary of ADR-0067. Twelve public
+applications (3,265 to 114,578 lines) were compiled, and the calls that `javac`
+writes in the bytecode were compared with the graph by file, name and line. The
+resolver was tuned on these twelve, so the figures are those of a regression
+test, not of a repository that it never saw. The program that compares is not
+in this repository.
+
+| | `c68b015`, before | ADR-0067 |
+|---|---:|---:|
+| Calls found | 45.79 % | 99.89 % (30,094 of 30,128) |
+| Edges that are right | 68.26 % | 99.94 % (30,105 of 30,124) |
+| `exact` answers that are wrong | 1,406 | 0 |
+| `exact` answers that are right | 1,111 | 3,814 |
+
+Twenty-five other public applications were measured with the same
+program. The resolver was not tuned on them, but they served to choose between its
+versions, so they are not a final test either.
+
+| | 0.17.0 | ADR-0067 |
+|---|---:|---:|
+| Calls found | 32.49 % | 99.63 % (113,624 of 114,043; 99.4 to 99.9 at 95 %) |
+| Edges that are right | 63.27 % | 99.58 % (113,798 of 114,283) |
+| `exact` answers that are wrong | 5,243 of 8,497 | 42 of 11,577 (0.36 %) |
+
+Of the 42, 30 miss a caller that only generated code holds, 4 miss a call that
+the source writes, and 8 name a caller that does not call.
+
+The final test is two other sets of public repositories, on which no version of
+the program had run. Each was measured once, with the program built from
+`e6d6a2f`. The order and the conditions were written before the measure. 0.17.0 was measured after it, for the column of comparison.
+The intervals at 95 % resample the repositories.
+
+| 268 repositories, 591,211 calls | 0.17.0 | ADR-0067 |
+|---|---:|---:|
+| Calls found | 41.22 % (243,684) | 99.17 % (586,279; 98.3 to 99.7) |
+| Edges that are right | 70.69 % (245,324 of 347,047) | 99.80 % (589,459 of 590,660; 99.7 to 99.9) |
+| Methods whose every caller is found | 45.66 % (113,174 of 247,865) | 98.92 % (245,182 of 247,865; 98.0 to 99.6) |
+| `exact` answers that are wrong | 39,223 of 70,994 (55.25 %) | 69 of 93,867 (0.07 %) |
+
+| 25 repositories, 85,429 calls | 0.17.0 | ADR-0067 |
+|---|---:|---:|
+| Calls found | 47.35 % (40,454) | 98.78 % (84,386; 96.2 to 99.9) |
+| Edges that are right | 70.45 % (40,640 of 57,687) | 99.96 % (84,805 of 84,838; 99.9 to 100.0) |
+| Methods whose every caller is found | 55.34 % (19,213 of 34,721) | 97.52 % (33,859 of 34,721; 93.1 to 99.8) |
+| `exact` answers that are wrong | 3,150 of 5,950 | 0 of 7,474 |
+
+The calls counted are those of the class files that `javac` wrote, whether the
+index read their source or not: a source that it does not read, such as one over
+1 MiB or with a syntax tree of more than 512 levels, counts with its calls as
+missed.
+
+Of the 69 wrong `exact` answers, 54 miss a caller that only generated code
+holds, 11 miss a call that the source writes, and 4 name a caller that does not
+call. They are in 15 of the 263 repositories that got an `exact` answer. The
+errors of one repository go together, so the upper bound of the rate at 95 % is
+0.29 % with the correlation that was fixed before the measure (0.19), and 0.13 %
+with the one that these repositories show (0.02). A rate below 0.1 % is not
+proved.
+
+Reviews of the pull request, and generated programs, then corrected the
+program. Most of the faults were a call that could be certain and wrong, in code
+that these sets rarely hold. The corrected program was run again on each set:
+
+| Run again with the corrected program | Calls found | Edges that are right | `exact` answers that are wrong |
+|---|---:|---:|---:|
+| the 268 repositories | 586,368 of 591,211 (99.18 %) | 589,548 of 590,663 (99.81 %) | 67 of 90,006 (0.07 %) |
+| the last 25 repositories | 84,386 of 85,429 (98.78 %) | 84,805 of 84,839 (99.96 %) | 0 of 7,472 |
+| the other 25 repositories | 113,626 of 114,043 (99.63 %) | 113,800 of 114,283 (99.58 %) | 37 of 11,115 (0.33 %) |
+
+These are second runs, so they are not a final test: they show that the
+corrections lost nothing there. The row of the 268 is the program of `62d1dd3`.
+The commits after it bound what a hostile file may cost, and correct what a
+`break` reaches, which `equals` a record has, and what a configuration of Gradle
+or an exclusion puts before the compiler. They were not measured on it;
+the twelve repositories had the same figures up to `057468d`. The 67 are in 14 repositories, and the upper
+bound of their rate at 95 % is 0.29 %, or 0.13 % with the correlation that these
+repositories show. No correction was chosen from these sets. The
+twelve repositories have the figures of the first table, which had 4,104 right
+`exact` answers before the corrections. Most of those lost since are in one
+repository, whose first list of versions is not in it.
+
+The generated programs look for what the repositories do not hold. Each is a
+small program made of overloads, raw types, wildcards, lambdas and references,
+and `javac` 21 says what each call means. They found errors again and again while
+the program was corrected, and each of those is a test. The program was then run
+on nineteen new batches: 61,580 programs held 2,731,854 answers that it called
+certain, and 5 were wrong, about 2 in a million. After the corrections of the last
+review it was run on nine more: 29,424 programs, 1,355,362 certain answers, none
+wrong; and with `62d1dd3` on six more: 21,136 programs, 994,431 certain answers,
+one wrong. That one and the first of the five had the same cause, a `break` that
+`javac` does not hold reachable where the specification does. It is corrected, and
+48 statements that `javac` 21 compiled are the test. The other four are open:
+
+| What the source writes | The program takes | `javac` takes |
+|---|---|---|
+| `h6(c ? () -> { } : b ? () -> h0(s) : () -> { })` | `h0(Object)` | `h0(X)`, `X extends CharSequence` |
+| `f(n())` after an anonymous class on one line | `<X> f(X)` | `f(C2)` |
+| `h1(i, cmp(null))` | `h1(Integer, UnaryOperator<String>)` | `h1(int, Number)` |
+| `h6(new Q1().st(y -> { return l.isEmpty(); }), 1)` | `<X> h6(Number, X)` | `h6(Long, float)` |
+
+The batches just before showed two more, where the program and `javac` take one
+overload each: `h1(x -> h2(c), ..)` between `h2(C1<?>)` and `h2(Object)`, and
+`h0(q, q)` between `<X> h0(Object, X)` and `<X> h0(X, Map<String, X>)`, with
+`var q = l.stream().collect(toMap(y -> y, y -> go.get()))`. They are open too.
+A rate on such programs says
+nothing of real code, which is simpler. The generator is not in this repository.
+
+The calls that a compiler inserts without a text (364 of them, mostly an
+implicit `super()`) are not in the figures of the twelve and have no edge. Among these, the lowest
+precision of a repository is 97.24 %: it holds a generated copy of classes that
+its other modules generate again at each build.
+[ADR-0067](adr/ADR-0067-a-java-call-is-bound-by-the-rules-of-its-compiler.md)
+has the rules and what they leave out.
 
 ## Indexing cost on a real repository
 

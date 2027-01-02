@@ -239,7 +239,7 @@ impl LanguageConventions for KotlinConventions {
         // Overloaded funs share `scope::name`; the per-file `#seq` suffix makes
         // each definition's primary key unique (matching the pre-migration
         // walker), so the walker's collision dedup is a no-op.
-        format!("{scope}::{name}#{seq}")
+        format!("{}#{seq}", qual(scope, name))
     }
 
     fn call_callee(&self, source: &str, call_node: Node) -> Option<String> {

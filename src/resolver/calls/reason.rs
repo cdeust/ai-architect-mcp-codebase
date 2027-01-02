@@ -41,6 +41,8 @@ pub(super) enum Decline {
     /// A C++ member call whose receiver type the parser did not read (issue
     /// #406).
     NoReceiverType,
+    /// The type of the receiver is declared outside of the sources that the graph holds.
+    OutsideSource,
 }
 
 pub(super) const SCOPE_UNKNOWN_CARGO_FACTS: &str = "unknown_cargo_facts";
@@ -56,6 +58,15 @@ pub(super) const SCOPE_CPP_RECEIVER_CLASS: &str = "cpp_receiver_class";
 pub(super) const SCOPE_CPP_UNQUALIFIED_CALL: &str = "cpp_unqualified_call";
 /// A qualified C++ call `a::f()` whose qualifier designates no class holding `f`.
 pub(super) const SCOPE_CPP_QUALIFIER: &str = "cpp_qualifier";
+
+/// A Java call that binds to a declaration without node, one of an anonymous class.
+pub(super) const SCOPE_JAVA_NO_NODE: &str = "java_no_node";
+/// A Java call to a member that the language itself or an annotation processor writes: it has no source to name.
+pub(super) const SCOPE_JAVA_GENERATED: &str = "java_generated_member";
+/// A Java call on a type that no source shows, and that a build may generate from this one.
+pub(super) const SCOPE_JAVA_UNREAD_TYPE: &str = "java_unread_type";
+/// A Java call whose receiver or overload the types read so far leave open.
+pub(super) const SCOPE_JAVA_OPEN_TYPE: &str = "java_open_type";
 
 /// A resolution and, when the call was declined, why.
 pub(super) type Gated = (PolicyResolution<SymbolEntry>, Option<Decline>);
@@ -125,6 +136,19 @@ const PRIMITIVES: [&str; 17] = [
     "i128", "isize", "f32", "f64",
 ];
 
+/// The reason and detail that the failure itself gives.
+fn told(failure: &Failure) -> Option<(&'static str, String)> {
+    let Failure::NotFound(Some(decline)) = failure else {
+        return None;
+    };
+    match decline {
+        Decline::PointerCall(shape) => Some((reasons::REASON_INDIRECT_CALL, shape.to_string())),
+        Decline::NoReceiverType => Some((reasons::REASON_NO_RECEIVER_TYPE, String::new())),
+        Decline::OutsideSource => Some((reasons::REASON_EXTERNAL_CALLEE, "java".to_string())),
+        _ => None,
+    }
+}
+
 /// The reason and detail of a site `failure` left open.
 pub(super) fn classify(
     ctx: &ResolveContext,
@@ -135,11 +159,8 @@ pub(super) fn classify(
     if ctx.evidence.outside_targets.contains(file_id) {
         return (reasons::REASON_OUTSIDE_TARGETS, String::new());
     }
-    if let Failure::NotFound(Some(Decline::PointerCall(shape))) = failure {
-        return (reasons::REASON_INDIRECT_CALL, shape.to_string());
-    }
-    if let Failure::NotFound(Some(Decline::NoReceiverType)) = failure {
-        return (reasons::REASON_NO_RECEIVER_TYPE, String::new());
+    if let Some(found) = told(failure) {
+        return found;
     }
     if let Failure::NoRelTable(label) = failure {
         // A constant or a module named where a function is passed by value:

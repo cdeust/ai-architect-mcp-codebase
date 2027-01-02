@@ -62,6 +62,11 @@ default is 4 GiB. A sidecar in the archive (the file manifest, the coverage
 report) may take 1/64 of it. An artifact past the bound is not imported; the
 message names the variable, and the index is built from the sources.
 
+`AP_JAVA_FACTS_MAX_BYTES` bounds what the facts of the Java files of one graph
+may expand to in memory, in bytes. The default is 1 GiB, about 300 MB of Java
+source and 3.5 GB of memory. The files past it are not read: the message counts
+them and names the variable, and no answer about Java is `exact` (ADR-0067).
+
 ## Excluding directories from the walk
 
 Issue #249. `index_codebase` and `analyze_codebase` both accept

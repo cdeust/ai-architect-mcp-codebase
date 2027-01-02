@@ -12,7 +12,7 @@ mod crate_scope;
 mod declarations;
 mod gates;
 mod includes;
-mod java_static;
+mod java_types;
 mod member_calls;
 mod python_imported;
 mod reason;
@@ -42,10 +42,6 @@ pub(super) fn resolve_calls(
         "MATCH (cs:CallSite) RETURN cs.id, cs.callee_name, cs.language, cs.receiver_hint, \
          cs.receiver_hint_via, cs.callee_shape",
     )?;
-    let java = qr
-        .rows
-        .iter()
-        .any(|row| row.get(2).is_some_and(|lang| lang == "java"));
     let python = qr.rows.iter().any(|row| {
         row.get(4)
             .is_some_and(|via| via == crate::graph_store::RECEIVER_HINT_VIA_PY_DIRECT_IMPORT)
@@ -54,7 +50,8 @@ pub(super) fn resolve_calls(
         row.get(4)
             .is_some_and(|via| via == crate::graph_store::RECEIVER_HINT_VIA_TS_DIRECT_IMPORT)
     });
-    let facts = CallFacts::load(store, idx, file_imports, (java, python, typescript))?;
+    let facts = CallFacts::load(store, idx, file_imports, (python, typescript))?;
+    buf.is_java_whole = facts.java_types.is_whole();
     let mut resolved = 0u64;
     let mut total = 0u64;
     let mut unresolved = Vec::new();
@@ -138,7 +135,7 @@ struct CallFacts<'a> {
     callables: crate::graph_store::body_kind::CallableFacts,
     includes: IncludeGraph,
     cpp: cpp_classes::CppClasses,
-    java: java_static::JavaStatics,
+    java_types: java_types::JavaTypes,
     python: python_imported::PythonMethods,
     typescript: ts_imported::TsMethods,
 }
@@ -148,7 +145,7 @@ impl<'a> CallFacts<'a> {
         store: &GraphStore,
         idx: &'a SymbolIndex,
         file_imports: &'a HashMap<String, Vec<String>>,
-        (java, python, typescript): (bool, bool, bool),
+        (python, typescript): (bool, bool),
     ) -> Result<Self, String> {
         // Issue #358: the facts of the latest index pass, not those of the pass
         // that parsed each file.
@@ -180,11 +177,8 @@ impl<'a> CallFacts<'a> {
             } else {
                 Default::default()
             },
-            java: if java {
-                java_static::JavaStatics::load(store)?
-            } else {
-                Default::default()
-            },
+            // Also without a call site: what may call a method is no fact of the sites alone.
+            java_types: java_types::JavaTypes::load(store)?,
         })
     }
 
@@ -199,7 +193,7 @@ impl<'a> CallFacts<'a> {
             callables: &self.callables,
             includes: &self.includes,
             cpp: &self.cpp,
-            java: &self.java,
+            java_types: &self.java_types,
             python: &self.python,
             typescript: &self.typescript,
         }
@@ -226,7 +220,6 @@ fn resolve_one_call_site(
     row: &RowInput,
     tally: &mut CallTally,
 ) -> bool {
-    let provider = crate::language_provider::provider_for(row.language);
     let caller_qn = extract_caller_from_callsite_id(row.cs_id);
     let file_id = extract_file_prefix_or_self(&caller_qn);
     let caller_label = determine_caller_label(graph.idx, &caller_qn);
@@ -240,20 +233,10 @@ fn resolve_one_call_site(
         receiver_hint_via: row.receiver_hint_via,
         callee_shape: row.callee_shape,
     };
-    let ctx = ResolveContext {
-        idx: graph.idx,
-        provider,
-        file_imports: graph.file_imports,
-        evidence: graph.evidence,
-        assoc: graph.assoc,
-        imports: graph.imports,
-        callables: graph.callables,
-        includes: graph.includes,
-        cpp: graph.cpp,
-    };
+    let ctx = graph.for_language(row.language);
     let resolved_before = *tally.resolved;
     let gated = graph
-        .java
+        .java_types
         .resolve(&ctx, &site, &file_id)
         .or_else(|| graph.python.resolve(&ctx, &site, &file_id))
         .or_else(|| graph.typescript.resolve(&ctx, &site, &file_id))
@@ -269,6 +252,7 @@ fn resolve_one_call_site(
     if let Some(label) = settle(buf, tally, &at, gated) {
         record_reason(&ctx, &site, &file_id, &Failure::NoRelTable(&label), tally);
     }
+    settle::stage_class_made(buf, graph, &site, &file_id);
     // The callee resolved to a graph target — flip the CallSite's
     // is_resolved (§10.4). Applies to both Calls and Uses edges (both mean
     // "target found").
@@ -327,9 +311,25 @@ struct GraphContext<'a> {
     callables: &'a crate::graph_store::body_kind::CallableFacts,
     includes: &'a IncludeGraph,
     cpp: &'a cpp_classes::CppClasses,
-    java: &'a java_static::JavaStatics,
+    java_types: &'a java_types::JavaTypes,
     python: &'a python_imported::PythonMethods,
     typescript: &'a ts_imported::TsMethods,
+}
+
+impl<'a> GraphContext<'a> {
+    fn for_language(&self, language: &str) -> ResolveContext<'a> {
+        ResolveContext {
+            idx: self.idx,
+            provider: crate::language_provider::provider_for(language),
+            file_imports: self.file_imports,
+            evidence: self.evidence,
+            assoc: self.assoc,
+            imports: self.imports,
+            callables: self.callables,
+            includes: self.includes,
+            cpp: self.cpp,
+        }
+    }
 }
 
 /// One `CallSite` scan row, grouped for the same reason as `GraphContext`.

@@ -224,7 +224,7 @@ fn index_file_docs(
 /// The text of `abs_path`, or `None` when it is past the bound of one file or cannot be read. The bytes on disk
 /// decide, never the `File.size_bytes` of the graph, which dates from the index: a document may have grown since.
 fn read_doc_body(abs_path: &Path, rel_path: &str) -> Option<String> {
-    let why = match source_text::read_prose(abs_path) {
+    let why = match source_text::read_mended(abs_path) {
         SourceText::Text(text) => return Some(text),
         SourceText::Oversized(size) => format!("{size} bytes"),
         SourceText::Unreadable(why) => why,

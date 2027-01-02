@@ -6,8 +6,8 @@ use super::table::{Answer, Table};
 use super::verify_verdict::Findings;
 use super::{
     absent_element, change_scope, cloned, complexity, dangling_reference, dead_symbol, doc_claims,
-    git_history, god_node, graph_boundary, language_server, new_cycle, over_limit, paging,
-    prd_claim, prd_reference, security_gates, select, source_file,
+    git_history, god_node, graph_boundary, java_binding, language_server, new_cycle, over_limit,
+    paging, prd_claim, prd_reference, security_gates, select, source_file,
 };
 use crate::simplification::VerifyVerdict;
 
@@ -88,6 +88,7 @@ fn sections_of_the_answers() -> BTreeSet<(String, String)> {
         read_whole(graph_boundary::Change::table()),
         read_whole(graph_boundary::Impact::table()),
         read_whole(graph_boundary::Callers::table()),
+        read_whole(java_binding::Binding::table()),
         read_whole(paging::Entry::table()),
         read_whole(paging::Rest::table()),
         read_whole(paging::Request::table()),
@@ -142,11 +143,12 @@ fn sections_of_the_files() -> BTreeSet<(String, String)> {
     found
 }
 
-const HAVE_ONE_SECTION: [&str; 4] = [
+const HAVE_ONE_SECTION: [&str; 5] = [
     "absent_element.tsv",
     "change_scope.tsv",
     "dangling_reference.tsv",
     "god_node.tsv",
+    "java_binding.tsv",
 ];
 
 #[test]
@@ -190,6 +192,26 @@ fn every_verdict_is_that_of_its_findings() {
         };
         let cells = Findings::table().cells(place);
         assert_eq!(Findings::table().answer(&cells), Ok(expected), "{place}");
+    }
+}
+
+/// The policy, written a second way: a call is certain when its source and its receiver are known, and either none of the
+/// five other facts is missing or all that it may mean is elsewhere.
+#[test]
+fn a_java_call_is_certain_only_when_nothing_is_missing() {
+    use java_binding::Admission;
+    let of_the_declaration = 0b11111;
+    for place in 0..1usize << 8 {
+        let is_known = place >> 6 == 0b11;
+        let is_elsewhere = place >> 5 & 1 == 1;
+        let is_whole = place & of_the_declaration == of_the_declaration;
+        let expected = match is_known && (is_elsewhere || is_whole) {
+            true => Admission::Certain,
+            false => Admission::Likely,
+        };
+        let cells = java_binding::Binding::table().cells(place);
+        let answer = java_binding::Binding::table().answer(&cells);
+        assert_eq!(answer, Ok(expected), "{place:08b}");
     }
 }
 

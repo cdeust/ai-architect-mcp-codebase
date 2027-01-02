@@ -98,7 +98,7 @@ fn handler_key(file: &str, java: &JavaRow) -> HandlerKey {
         file: file.to_owned(),
         owner: java.owner.rsplit_once('.').map_or_else(
             || format!(":{}", java.owner),
-            |(pkg, name)| format!("{pkg}:{name}"),
+            |(package, name)| format!("{}:{name}", crate::parser::java_package_key(package)),
         ),
         method: java.method.clone(),
         start_line: java.start_line,

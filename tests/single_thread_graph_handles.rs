@@ -12,6 +12,8 @@
 // Allowlist: `lsp_client/frames.rs` runs a reader thread over the language
 // server's stdout. It exchanges JSON frames over a channel and must never
 // touch a graph handle; the second test checks that by content.
+// `resolver/calls/java_types/parallel.rs` shares the files of a Java project
+// between the cores: it hands plain data to its workers (ADR-0067).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -33,7 +35,11 @@ const FORBIDDEN: &[&str] = &[
 ];
 
 /// Files allowed to start a thread, relative to `src/`.
-const ALLOWLIST: &[&str] = &["history/git_log.rs", "lsp_client/frames.rs"];
+const ALLOWLIST: &[&str] = &[
+    "history/git_log.rs",
+    "lsp_client/frames.rs",
+    "resolver/calls/java_types/parallel.rs",
+];
 
 /// Words that would mean an allowlisted file reaches a graph handle.
 const GRAPH_WORDS: &[&str] = &["GraphStore", "graph_store", "graph_cache", "open_cached"];
@@ -193,6 +199,44 @@ fn an_allowlisted_thread_never_touches_a_graph_handle() {
             }
         }
     }
+}
+
+/// What each call of `in_parallel` hands to its workers: its own text, up to the parenthesis that ends it.
+fn handed_to_workers(text: &str) -> Vec<&str> {
+    let call = "in_parallel(";
+    let calls = text.match_indices(call).filter(|it| {
+        let before = text[..it.0].trim_end();
+        !before.ends_with("fn")
+    });
+    let ends = |from: usize| {
+        let mut depth = 1;
+        let end = text[from..].find(|c| {
+            depth += i32::from(c == '(') - i32::from(c == ')');
+            depth == 0
+        });
+        end.map_or(text.len(), |it| from + it)
+    };
+    calls
+        .map(|(at, _)| at + call.len())
+        .map(|from| &text[from..ends(from)])
+        .collect()
+}
+
+/// Review of #678: the file that starts the threads holds no handle, and a caller could still hand it one.
+#[test]
+fn no_caller_hands_a_graph_to_a_worker() {
+    let holds = |text: &str| text.contains("store") || GRAPH_WORDS.iter().any(|w| text.contains(w));
+    assert!(holds(
+        handed_to_workers("in_parallel(n, |i| store.get(i))?;")[0]
+    ));
+    let mut calls = 0;
+    for (rel, text) in source_files() {
+        for handed in handed_to_workers(&production_part(&text)) {
+            calls += 1;
+            assert!(!holds(handed), "{rel} hands a graph to a worker: {handed}");
+        }
+    }
+    assert!(calls >= 3, "{calls} calls were found");
 }
 
 /// Lines of `sample` the guard would flag.

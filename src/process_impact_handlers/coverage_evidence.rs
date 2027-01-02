@@ -7,6 +7,8 @@ use std::path::Path;
 use serde_json::{json, Value};
 
 use crate::decisions::graph_boundary::{Boundary, Impact};
+use crate::graph_store::GraphStore;
+use crate::indexer::coverage;
 use crate::indexing_handlers;
 
 /// The six gap buckets `indexing_handlers::coverage_summary` reports. Any
@@ -19,6 +21,27 @@ const GAP_BUCKETS: [&str; 6] = [
     "unlinked_file",
     "feature_gated",
 ];
+
+/// What the pass of the Java resolver says of the callers of a target (ADR-0067).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum JavaPass {
+    /// It did not run to its end over this graph: an earlier release wrote it, or a file changed since.
+    Missing,
+    /// It ended, and the target is no method: no doubt is written for it.
+    OfTypes,
+    /// It ended, and wrote a doubt for each method that a file which was not read in full names.
+    OfMethods,
+}
+
+impl JavaPass {
+    pub(crate) fn of(store: &GraphStore, is_method: bool) -> Result<Self, String> {
+        Ok(match (store.has_java_pass()?, is_method) {
+            (false, _) => JavaPass::Missing,
+            (true, false) => JavaPass::OfTypes,
+            (true, true) => JavaPass::OfMethods,
+        })
+    }
+}
 
 /// Settles the boundary of a `get_impact` response: `exact` needs a graph that says so of the symbol, no caller in
 /// another repository, and a coverage record showing no known gap.
@@ -33,6 +56,7 @@ pub(crate) fn require_coverage_evidence(
     out: &mut Value,
     graph_path: &Path,
     has_foreign_callers: bool,
+    java: JavaPass,
 ) -> Result<(), String> {
     let mut impact = Impact {
         is_lower: out["epistemic"].as_str() != Some(Boundary::Exact.as_str()),
@@ -40,7 +64,14 @@ pub(crate) fn require_coverage_evidence(
         is_covered: true,
     };
     if impact.decide()? == Boundary::Exact {
-        let summary = indexing_handlers::coverage_summary_for_graph(graph_path);
+        let is_java = out["qualified_name"]
+            .as_str()
+            .is_some_and(crate::java_unit::is_source);
+        let summary = if is_java && java != JavaPass::Missing {
+            java_summary(graph_path, java == JavaPass::OfMethods)
+        } else {
+            indexing_handlers::coverage_summary_for_graph(graph_path)
+        };
         if let Some(reason) = missing_evidence_reason(&summary) {
             impact.is_covered = false;
             if let Some(reasons) = out["epistemic_reasons"].as_array_mut() {
@@ -50,6 +81,15 @@ pub(crate) fn require_coverage_evidence(
     }
     out["epistemic"] = json!(impact.decide()?.as_str());
     Ok(())
+}
+
+/// The coverage record without the gaps that cannot hide a call of a Java method (ADR-0067).
+fn java_summary(graph_path: &Path, is_method: bool) -> Value {
+    let path = graph_path.parent().map(coverage::coverage_path);
+    let report = path.and_then(|it| coverage::load(&it));
+    report.map_or(Value::Null, |it| {
+        indexing_handlers::coverage_summary(&it.of_java_callers(is_method))
+    })
 }
 
 /// `None` when the summary is positive evidence of full coverage. `Some(reason)`
@@ -244,7 +284,13 @@ mod tests {
             "epistemic": Boundary::LowerBound.as_str(),
             "epistemic_reasons": ["an earlier reason"],
         });
-        require_coverage_evidence(&mut out, Path::new("/nonexistent/graph"), false).unwrap();
+        require_coverage_evidence(
+            &mut out,
+            Path::new("/nonexistent/graph"),
+            false,
+            JavaPass::Missing,
+        )
+        .unwrap();
         assert_eq!(boundary_of(&out), Boundary::LowerBound.as_str());
         assert_eq!(
             out["epistemic_reasons"].as_array().expect("reasons").len(),
@@ -257,9 +303,60 @@ mod tests {
     #[test]
     fn a_foreign_caller_makes_a_lower_bound() {
         let mut out = exact_response();
-        require_coverage_evidence(&mut out, Path::new("/nonexistent/graph"), true).unwrap();
+        require_coverage_evidence(
+            &mut out,
+            Path::new("/nonexistent/graph"),
+            true,
+            JavaPass::Missing,
+        )
+        .unwrap();
         assert_eq!(boundary_of(&out), Boundary::LowerBound.as_str());
         assert_eq!(out["epistemic_reasons"], json!([]));
+    }
+
+    /// A bundle of JavaScript or a chart of Helm that the parser reads in part holds no call of a Java method; a Java
+    /// file, a Kotlin file or a directory left out may. A target in another language keeps every gap, and so does one of a
+    /// graph that the Java resolver did not end over. A file with a syntax error is a gap for a type: doubts are on methods.
+    #[test]
+    fn a_gap_makes_a_java_answer_open_only_where_a_java_call_can_be() {
+        use crate::indexer::coverage::{CoverageKind, CoverageReport, FileCoverage};
+        let of = |pass: JavaPass, target: &str, path: &str, detail: &str| {
+            let dir = tempfile::tempdir().expect("a directory");
+            let mut report = CoverageReport::new("full", 2);
+            let gap = FileCoverage {
+                kind: match detail {
+                    "syntax" => CoverageKind::ParsePartial,
+                    _ => CoverageKind::Skipped,
+                },
+                detail: detail.to_owned(),
+                error_ranges: Vec::new(),
+            };
+            report.files.insert(path.to_owned(), gap);
+            coverage::save(&coverage::coverage_path(dir.path()), &report).expect("a record");
+            let mut out = exact_response();
+            out["qualified_name"] = json!(target);
+            require_coverage_evidence(&mut out, &dir.path().join("graph"), false, pass).unwrap();
+            boundary_of(&out).to_owned()
+        };
+        let boundary =
+            |target: &str, path: &str, detail: &str| of(JavaPass::OfMethods, target, path, detail);
+        let java = "p/A.java::A::m#1";
+        for path in ["web/jquery.min.js", "chart/values.yaml", "a/desert.tsx"] {
+            assert_eq!(boundary(java, path, "oversized: 9"), "exact", "{path}");
+            assert_eq!(boundary("a.py::m", path, "oversized: 9"), "lower-bound");
+        }
+        for path in ["p/B.java", "p/C.JAVA", "p/D.kt"] {
+            assert_eq!(boundary(java, path, "oversized: 9"), "lower-bound");
+        }
+        for detail in ["unreadable", "user_excluded"] {
+            assert_eq!(boundary(java, "p/sub", detail), "lower-bound");
+        }
+        let broken = |pass, target| of(pass, target, "p/B.java", "syntax");
+        assert_eq!(broken(JavaPass::OfMethods, java), "exact");
+        assert_eq!(broken(JavaPass::OfTypes, "p/A.java::A"), "lower-bound");
+        assert_eq!(broken(JavaPass::Missing, java), "lower-bound");
+        let bundle = of(JavaPass::Missing, java, "web/jquery.min.js", "oversized: 9");
+        assert_eq!(bundle, "lower-bound");
     }
 
     /// End to end on a path with no sidecar: `exact` is downgraded and exactly
@@ -267,7 +364,13 @@ mod tests {
     #[test]
     fn exact_is_downgraded_when_no_sidecar_exists() {
         let mut out = exact_response();
-        require_coverage_evidence(&mut out, Path::new("/nonexistent/graph"), false).unwrap();
+        require_coverage_evidence(
+            &mut out,
+            Path::new("/nonexistent/graph"),
+            false,
+            JavaPass::Missing,
+        )
+        .unwrap();
         assert_eq!(boundary_of(&out), Boundary::LowerBound.as_str());
         assert_eq!(
             out["epistemic_reasons"].as_array().expect("reasons").len(),

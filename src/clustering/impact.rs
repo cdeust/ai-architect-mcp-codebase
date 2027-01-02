@@ -102,6 +102,8 @@ pub struct ImpactResult {
     /// or `absent` (a graph without code-context columns: every caller is
     /// `unknown`). Issue #354.
     pub code_context_basis: &'static str,
+    /// Whether the target is a function or a method.
+    pub is_callable: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -138,6 +140,7 @@ pub fn get_impact(store: &GraphStore, qualified_name: &str) -> Result<ImpactResu
         unresolved_callsites: impact_sites::listed_sites(&attribution.kept),
         cfg_twins: trust.twins,
         code_context_basis: facts.code_context_basis,
+        is_callable: facts.callable(qualified_name).is_some(),
     })
 }
 

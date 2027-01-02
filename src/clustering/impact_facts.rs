@@ -17,6 +17,7 @@ use super::impact_value_reads::{callable_names, is_callable, ValueReads};
 use super::{impact_context, SYMBOL_LABELS};
 use crate::call_evidence::strip_definition_number;
 use crate::epistemic;
+use crate::graph_store::java_units::Doubt;
 use crate::graph_store::{
     has_cfg_gate, label_has_qualified_name, strings, strip_cfg_gates, GraphStore, Memberships,
     TwinRow, NODE_CALL_SITE, NODE_FILE, NODE_METHOD, REL_TABLES,
@@ -60,6 +61,8 @@ pub(super) struct ImpactFacts<'a> {
     twins: HashMap<String, Vec<TwinRow>>,
     /// `(receiver_type, trait_name)` of the targets that are Rust methods, by node id.
     rust_methods: HashMap<String, (String, String)>,
+    /// Why a Java method may have a caller that no site shows, by node id (ADR-0067).
+    java_doubts: HashMap<String, Doubt>,
     types: OnceCell<Result<RepoTypes, String>>,
     reference_gap: OnceCell<Result<Option<String>, String>>,
 }
@@ -96,6 +99,11 @@ impl<'a> ImpactFacts<'a> {
             rust_methods: ids
                 .get(NODE_METHOD)
                 .map(|ids| rust_methods(store, ids))
+                .transpose()?
+                .unwrap_or_default(),
+            java_doubts: ids
+                .get(NODE_METHOD)
+                .map(|ids| store.java_doubts(ids))
                 .transpose()?
                 .unwrap_or_default(),
             types: OnceCell::new(),
@@ -171,6 +179,11 @@ impl<'a> ImpactFacts<'a> {
     pub(super) fn repo_types(&self) -> Result<&RepoTypes, String> {
         let types = self.types.get_or_init(|| RepoTypes::load(self.store));
         types.as_ref().map_err(String::clone)
+    }
+
+    pub(super) fn java_doubt(&self, target: &str) -> Option<Doubt> {
+        let mut nodes = self.nodes_of(target).iter();
+        nodes.find_map(|(_, id)| self.java_doubts.get(id)).copied()
     }
 
     pub(super) fn reference_gap(&self) -> Result<Option<String>, String> {

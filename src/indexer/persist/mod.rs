@@ -166,6 +166,46 @@ impl FileScope {
     }
 }
 
+/// The text of a Java source. A build decodes it by a setting of its own: one of UTF-16 or UTF-32 shows none of its names
+/// here, and is a file that was not read (ADR-0067).
+fn read_java(path: &Path) -> SourceText {
+    match source_text::read_mended(path) {
+        SourceText::Text(text) if crate::java_unit::is_of_wide_characters(&text) => {
+            SourceText::Unreadable("read_error: not UTF-8, it holds NUL".to_string())
+        }
+        read => read,
+    }
+}
+
+/// Keeps the names in a file that no parser reads and that says something of the Java around it (ADR-0067). No gap is
+/// recorded: the absence of a parser is a declared limit, and the names say which answers it touches.
+fn index_unread_java(batch: &mut SymbolBatch, abs_path: &Path, rel_path: &str) -> ParseOutcome {
+    if !crate::java_unit::is_kept(rel_path) {
+        return ParseOutcome::Indexed;
+    }
+    let text = match source_text::read_mended(abs_path) {
+        SourceText::Text(text) => Some(text),
+        SourceText::Oversized(_) | SourceText::Unreadable(_) => None,
+    };
+    let unit = crate::java_unit::unread(rel_path, text.as_deref());
+    if unit.mentions.is_empty() && unit.build.is_none() {
+        return ParseOutcome::Indexed;
+    }
+    match push_java_unit(batch, rel_path, &unit) {
+        Ok(()) => ParseOutcome::Indexed,
+        Err(error) => ParseOutcome::Skipped(error),
+    }
+}
+
+fn push_java_unit(
+    batch: &mut SymbolBatch,
+    rel_path: &str,
+    unit: &crate::java_unit::Unit,
+) -> Result<(), String> {
+    batch.push_java_unit(rel_path, crate::java_unit::pack(rel_path, unit)?);
+    Ok(())
+}
+
 pub(super) fn index_single_file(
     store: &GraphStore,
     batch: &mut SymbolBatch,
@@ -186,10 +226,15 @@ pub(super) fn index_single_file(
     let ext = abs_path.extension().and_then(|e| e.to_str()).unwrap_or("");
     let lang = match Language::from_extension(ext) {
         Some(l) => l,
-        None => return ParseOutcome::Indexed,
+        None => return index_unread_java(batch, abs_path, rel_path),
     };
     // source: H2 fix — per-file parse cap, 1 MB is sufficient for all real code.
-    let source = match source_text::read(abs_path) {
+    let read = if lang == Language::Java {
+        read_java(abs_path)
+    } else {
+        source_text::read(abs_path)
+    };
+    let source = match read {
         SourceText::Text(text) => text,
         SourceText::Oversized(size) => return ParseOutcome::Skipped(source_text::oversized(size)),
         SourceText::Unreadable(why) => return ParseOutcome::Skipped(why),
@@ -222,8 +267,15 @@ pub(super) fn index_single_file(
         parsed,
         ts_module_imports,
         value_reads,
+        java_unit,
     } = indexed;
     batch.push_value_reads(rel_path, value_reads);
+    // Kotlin calls the Java of its project under names that its own grammar does not show: `user.name`.
+    let of_others = || crate::java_unit::unread(rel_path, Some(&source));
+    let java_unit = java_unit.or_else(|| crate::java_unit::is_kept(rel_path).then(of_others));
+    if let Some(Err(error)) = java_unit.map(|unit| push_java_unit(batch, rel_path, &unit)) {
+        return ParseOutcome::Skipped(error);
+    }
     if let Some(imports) = ts_module_imports {
         batch.push_ts_module_imports(rel_path, imports);
     }

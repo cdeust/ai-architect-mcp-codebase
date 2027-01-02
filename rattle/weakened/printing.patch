@@ -14,6 +14,7 @@ Refused: documentation_only/proofs/Lib.antt
 Refused: git_history/proofs/Lib.antt
 Refused: god_node/proofs/Lib.antt
 Refused: graph_boundary/proofs/Lib.antt
+Refused: java_binding/proofs/Lib.antt
 Refused: job_retry/proofs/Lib.antt
 Refused: language_server/proofs/Lib.antt
 Refused: main_evidence/proofs/Lib.antt
@@ -141,6 +142,14 @@ Refused: verify_verdict/proofs/Lib.antt
 --- a/graph_boundary/src/main.rt
 +++ b/graph_boundary/src/main.rt
 @@ -289,3 +289,4 @@ fn main() -> u8
+ {
+-    print(&table())
++    print(&table());
++    0
+ }
+--- a/java_binding/src/main.rt
++++ b/java_binding/src/main.rt
+@@ -119,3 +119,4 @@
  {
 -    print(&table())
 +    print(&table());

@@ -65,6 +65,16 @@ pub(super) fn should_skip(name: &str, dependency_scope: DependencyScope) -> bool
     DEPENDENCY_DIR_NAMES.contains(&name)
 }
 
+/// Whether an entry with the name of a build output is a package of Java sources (ADR-0067).
+pub(super) fn is_source_package(root: &Path, entry: &std::fs::DirEntry) -> bool {
+    let is_named_so = DEPENDENCY_DIR_NAMES
+        .iter()
+        .any(|it| entry.file_name() == *it);
+    is_named_so
+        && entry.file_type().is_ok_and(|it| it.is_dir())
+        && super::java_package::is_package(root, &entry.path())
+}
+
 /// Build-output / fetched-dependency / cache directory names pruned by the
 /// default walk (`DependencyScope::None`); `PublicApi`/`Full` descend into
 /// them instead. Dot-prefixed entries are redundant with `should_skip`'s
@@ -134,9 +144,10 @@ pub(super) const DEPENDENCY_DIR_NAMES: &[&str] = &[
 
 /// True when `file_path` lives under a directory that `should_skip` would
 /// prune in `DependencyScope::None` mode — i.e. it is a vendored/build
-/// dependency file, not a project file. Pure function of the path; reuses
-/// `should_skip` as the single source of truth for the dependency-directory
-/// name list instead of duplicating it.
+/// dependency file, not a project file. A directory that the package of a
+/// Java source names does not count, as in the walk; reuses `should_skip` as
+/// the single source of truth for the dependency-directory name list instead
+/// of duplicating it.
 ///
 /// Used by the indexer to scope the `PublicApi` visibility filter to
 /// dependency-tree symbols only: project files stay fully indexed regardless
@@ -144,9 +155,10 @@ pub(super) const DEPENDENCY_DIR_NAMES: &[&str] = &[
 /// reaches this function at all — it is pruned at the walk, so no File node
 /// (and therefore no call to `is_dependency_path`) is ever produced for it.
 pub(in crate::indexer) fn is_dependency_path(root: &Path, file_path: &Path) -> bool {
-    let rel = file_path.strip_prefix(root).unwrap_or(file_path);
-    rel.parent()
-        .into_iter()
-        .flat_map(|p| p.components())
-        .any(|c| should_skip(&c.as_os_str().to_string_lossy(), DependencyScope::None))
+    let mut above = file_path.ancestors().skip(1).take_while(|it| *it != root);
+    above.any(|dir| {
+        let name = dir.file_name().unwrap_or_default().to_string_lossy();
+        should_skip(&name, DependencyScope::None)
+            && !super::java_package::names(root, dir, file_path)
+    })
 }
