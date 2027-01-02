@@ -132,6 +132,34 @@ class Flags { static boolean flag; }",
     );
 }
 
+/// Review of #680: the variables of the whole file answered for a name, those of other methods too. `javac` 21 takes `s` for
+/// the one of the pattern in the first five, and for the field in the others. No answer is sure of the other one.
+#[test]
+fn a_name_in_a_condition_is_the_variable_in_scope_and_no_other() {
+    check(
+        "package p;
+class A extends Base {
+  static Object s;
+  static void m(Object o) {}
+  static void m(String o) {}
+  void other(Object p, boolean FLAG) { { boolean late = true; } }
+  void a(Object o) { if (!(o instanceof String s)) while (p.Flags.ON) { } m(s); }
+  void b(Object o) { if (!(o instanceof String s)) while (FLAG) { } m(s); }
+  void c(Object o) { if (!(o instanceof String s)) while (late) { } m(s); }
+  void d(Object o) { if (!(o instanceof String s)) while (late) { } m(s); boolean late = true; }
+  void e(Object o) { final boolean on = true; if (!(o instanceof String s)) while (on) { } m(s); }
+  void f(Object o, boolean FLAG) { if (!(o instanceof String s)) while (FLAG) { } m(s); }
+  void g(Object o) { boolean late = o == null; if (!(o instanceof String s)) while (late) { } m(s); }
+  void h(Object o, boolean FLAG) { new Object() { void t() { if (!(o instanceof String s)) while (FLAG) { } m(s); } }; }
+  void i(Object o) { for (boolean go = true; go; go = false) { if (!(o instanceof String s)) while (go) { } m(s); } }
+  void j(Object o, Flags p) { if (!(o instanceof String s)) while (p.on) { } m(s); }
+}
+class Base { static final boolean FLAG = true, late = true; }
+class Flags { static final boolean ON = true; boolean on; }",
+        &["7 m -> A.m:4?","8 m -> A.m:4?","9 m -> A.m:4?","10 m -> A.m:4?","11 m -> A.m:4?","12 m -> A.m:4","13 m -> A.m:4","14 m -> A.m:4?","15 m -> A.m:4","16 m -> A.m:4"],
+    );
+}
+
 #[test]
 fn an_inherited_method_is_the_one_that_no_nearer_class_overrides() {
     check(

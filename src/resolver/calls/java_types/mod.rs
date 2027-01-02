@@ -207,7 +207,8 @@ impl JavaTypes {
         caller_file: &str,
     ) -> Option<Gated> {
         let number = site.cs_id.rsplit_once('#')?.1.parse().ok()?;
-        let answer = match self.answers.get(caller_file)?.get(&number) {
+        let of_file = self.answers.get(caller_file);
+        let answer = match of_file.and_then(|it| it.get(&number)) {
             // No rule by the name alone may answer in its place.
             None if self.cut.contains(caller_file) => &Answer::Unknown,
             it => it?,

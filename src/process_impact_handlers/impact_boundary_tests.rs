@@ -139,6 +139,39 @@ fn a_java_answer_is_exact_only_over_a_whole_pass_of_the_resolver() {
     changed(&|it| assert!(!it.has_node_table("JavaDoubt").expect("the tables")));
 }
 
+/// Review of #680: the calls of a file whose row is refused went to the one method of their name in the graph.
+#[test]
+fn a_file_whose_facts_are_refused_has_no_call_bound_by_its_name() {
+    let tmp = tempfile::tempdir().unwrap();
+    let sources = tmp.path().join("src");
+    std::fs::create_dir_all(&sources).unwrap();
+    for (name, text) in [
+        (
+            "Caller.java",
+            "class Caller extends x.Base {\n  void run() { pay(); }\n}\n",
+        ),
+        ("Other.java", "class Other {\n  void pay() {}\n}\n"),
+    ] {
+        std::fs::write(sources.join(name), text).unwrap();
+    }
+    let graph = tmp.path().join("graph");
+    crate::indexer::index_codebase(&sources, &graph).expect("index");
+    let store = graph_store::GraphStore::open_or_create(&graph).expect("open");
+    let query = "MATCH (n:JavaUnit) WHERE n.file = 'Caller.java' DELETE n";
+    store.execute_query(query).expect("one row less");
+    let mut rows = vec![("Caller.java".to_owned(), b"no frame".to_vec())];
+    store.write_java_units(&mut rows).expect("a damaged row");
+    crate::resolver::resolve_graph(&store).expect("resolve");
+    let rows = |query: &str| store.execute_query(query).expect("an answer").rows;
+    let site = rows("MATCH (c:CallSite) RETURN c.callee_name, c.unresolved_detail");
+    assert_eq!(site, [["pay", "java_open_type"]]);
+    let calls = "MATCH (:Method)-[r:Calls_Method_Method]->(:Method) RETURN r.confidence";
+    assert!(
+        rows(calls).is_empty(),
+        "the other class is bound by its name"
+    );
+}
+
 /// Review of #677: a build decodes its Java sources by a setting of its own (JLS §3.1). Each of these clients calls both
 /// methods for a `javac -encoding` that names its encoding; what the decoding lost here is a doubt.
 #[test]

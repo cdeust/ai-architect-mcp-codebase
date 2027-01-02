@@ -38,7 +38,7 @@ pub(super) struct Lower<'a> {
     /// The root of the tree.
     pub(super) root: Node<'a>,
     /// What the file declares, once the condition of a loop asks for it.
-    pub(super) variables: Option<super::constants::Variables>,
+    pub(super) scopes: Option<super::scopes::Scopes>,
     /// How many names and types stand in members that no text writes.
     copied: usize,
     /// How many bytes of arguments the members that Lombok writes ask.
@@ -81,7 +81,7 @@ pub(crate) fn lower<'a>(source: &'a str, root: Node<'a>, ids: &'a GraphIds) -> U
             ..Imported::default()
         },
         root,
-        variables: None,
+        scopes: None,
         copied: 0,
         asked: 0,
     };

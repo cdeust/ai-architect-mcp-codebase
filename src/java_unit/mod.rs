@@ -32,6 +32,7 @@ pub(crate) use build_file::{is_gradle, key as module_key, Artifact, BuildFile};
 pub(crate) use completion::Answer as Completion;
 pub(crate) use gradle_blocks::Reach;
 pub(crate) use java_release::{of_gradle, of_maven, Oldest, Parent, Told};
+mod scopes;
 mod statements;
 mod stored;
 mod type_refs;

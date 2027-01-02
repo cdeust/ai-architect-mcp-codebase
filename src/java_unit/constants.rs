@@ -1,8 +1,8 @@
 //! Whether the condition of a loop is a constant expression whose value is `true` (JLS §15.29): such a loop ends only by a
 //! `break` (JLS §14.22).
 use super::lower::{child, children, Lower};
+use super::scopes::{Named, Scopes};
 use super::{Expr, ExprId};
-use std::collections::HashSet;
 use tree_sitter::Node;
 
 /// What a compiler knows of an expression before the program runs.
@@ -16,13 +16,6 @@ enum Constant {
     Open,
     /// It is none.
     No,
-}
-
-/// The names of the variables that the file declares, and those of them that may be constant (JLS §4.12.4).
-#[derive(Debug, Default)]
-pub(super) struct Variables {
-    all: HashSet<String>,
-    constant: HashSet<String>,
 }
 
 impl Lower<'_> {
@@ -82,23 +75,22 @@ impl Lower<'_> {
         }
     }
 
-    /// A simple name: that of a variable of this file, or of one that no line of it declares.
+    /// A simple name. One that is no variable of this file may be a constant that another declares.
     fn variable(&mut self, node: Node) -> Constant {
-        let (source, root) = (self.source, self.root);
-        let variables = self.variables.get_or_insert_with(|| {
-            let mut found = Variables::default();
-            found.read(source, root);
-            found
-        });
-        let name = source.get(node.byte_range()).unwrap_or_default();
-        if variables.constant.contains(name) || !variables.all.contains(name) {
-            Constant::Open
-        } else {
-            Constant::No
+        match self.named(node) {
+            Named::Variable => Constant::No,
+            Named::Constant | Named::Unseen => Constant::Open,
         }
     }
 
-    /// `Type.NAME`, the only other form of the name of a constant variable.
+    fn named(&mut self, node: Node) -> Named {
+        let (source, root) = (self.source, self.root);
+        let scopes = self.scopes.get_or_insert_with(|| Scopes::of(source, root));
+        scopes.named(source, node)
+    }
+
+    /// `Type.NAME`, the only other form of the name of a constant variable. A variable hides the type and the package of its
+    /// name (JLS §6.4.2), and its field is no constant expression.
     fn field_of_a_type(&mut self, node: Node) -> Constant {
         let mut on = node;
         while on.kind() == "field_access" {
@@ -107,55 +99,10 @@ impl Lower<'_> {
                 None => return Constant::No,
             }
         }
-        let is_name = on.kind() == "identifier";
-        if is_name && self.variable(on) == Constant::Open {
+        if on.kind() == "identifier" && self.named(on) == Named::Unseen {
             Constant::Open
         } else {
             Constant::No
-        }
-    }
-}
-
-impl Variables {
-    fn read(&mut self, source: &str, root: Node) {
-        let mut cursor = root.walk();
-        loop {
-            self.declared(source, cursor.node());
-            if cursor.goto_first_child() {
-                continue;
-            }
-            while !cursor.goto_next_sibling() {
-                if !cursor.goto_parent() {
-                    return;
-                }
-            }
-        }
-    }
-
-    /// The variables that this node declares.
-    fn declared(&mut self, source: &str, node: Node) {
-        let text = |it: Node| source.get(it.byte_range()).unwrap_or_default().to_owned();
-        match node.kind() {
-            "field_declaration" | "constant_declaration" | "local_variable_declaration" => {
-                let is_final = node.kind() == "constant_declaration"
-                    || child(node, "modifiers").is_some_and(|it| child(it, "final").is_some());
-                for it in super::lower::fields(node, "declarator") {
-                    let Some(name) = it.child_by_field_name("name") else {
-                        continue;
-                    };
-                    if is_final && it.child_by_field_name("value").is_some() {
-                        self.constant.insert(text(name));
-                    }
-                    self.all.insert(text(name));
-                }
-            }
-            "formal_parameter"
-            | "catch_formal_parameter"
-            | "enhanced_for_statement"
-            | "resource" => {
-                self.all.extend(node.child_by_field_name("name").map(text));
-            }
-            _ => {}
         }
     }
 }
