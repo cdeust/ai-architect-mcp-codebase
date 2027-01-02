@@ -90,6 +90,9 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
     file means the copy of its own module, else that of a module that its `pom.xml`, `build.gradle` or
     `build.gradle.kts` asks for, directly or through others. When the build shows no copy, the class is one that no source
     shows. A build file that computes its dependencies decides nothing, and the nearest path does, as a likely target.
+    In Gradle, what the script of the root asks for outside of a block is for the root alone. `allprojects` and
+    `subprojects` ask for the modules below, and a block that is not one of these, or that hangs on a condition, makes
+    the copy a likely target (docs.gradle.org, "Sharing Build Logic between Subprojects").
     A dependency of Maven is a module by its group and its name. Where the version, the classifier, the type or the scope
     may mean another artifact, the copy is a likely target. So it is where the dependency has no version and no file of
     the repository gives it one: its parents and the lists of versions that they import (`<scope>import</scope>`) are
@@ -185,6 +188,14 @@ counts of 0.17.0 are in [the evaluation](../evaluation.md#calls-of-java-compared
   The graph had the same cause in `java_owner`, where each top-level type holds its package for the HTTP contracts of
   Spring: a package longer than its SHA-256 is now held as that digest, and both sides of the comparison write it so. A
   package of 360,000 letters over 24,000 classes went from a stop for lack of memory, over 8 GB, to 7 seconds and 341 MB.
+- **A declaration is shared by its uses, and a build file by its modules** (third review of #679). Each call copied the
+  parameters, the type variables and the bounds of each method it could mean, each name looked through the type
+  parameters of the classes around it, and each module held what its parents and the scripts around it ask for. A call
+  now holds the declaration itself, unless the receiver gives a type to a variable in it: that copy costs as many steps
+  of the file as it has parts. A variable is found by its name. What a build file says for many modules is one list for
+  all of them (`module_index.rs`, `gradle_modules.rs`, `maven_modules.rs`). A method has at most 255 parameters, as in a
+  class file (JVMS §4.3.3): a class with a longer one is one that no compiler accepts, and its members are not all known.
+  A limit on the number of type parameters was tried and left out: `javac` 21 accepts 5,000 of them.
 
 ## What it does not do
 
