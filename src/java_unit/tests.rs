@@ -353,18 +353,15 @@ fn a_nest_of_arrow_switches_takes_a_step_for_each_level() {
     assert_eq!(nest(60, "throw null; "), Some((true, true)));
 }
 
-/// Review of #677: a level of the type for each pair of brackets.
+/// Review of #677: each pair of brackets was a level of the type.
 #[test]
 fn an_array_has_no_more_dimensions_than_a_class_file_allows() {
     let (most, over) = ("[]".repeat(255), "[]".repeat(20_000));
     for more in [&most, &over] {
         let unit = unit(&format!("class A {{ int{more} a; int b{more}; int{more} c() {{ return new int{more} {{}}; }} }}"));
-        let mut ty = &unit.types[0].fields[0].ty;
-        let mut depth = 0;
-        while let TypeRef::Array(it) = ty {
-            (ty, depth) = (it, depth + 1);
-        }
-        assert_eq!(depth, 255);
+        let ty = &unit.types[0].fields[0].ty;
+        let int = || Box::new(TypeRef::Prim(Prim::Int));
+        assert_eq!(*ty, TypeRef::Array(int(), 255));
     }
 }
 

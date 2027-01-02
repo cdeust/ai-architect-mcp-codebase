@@ -79,9 +79,12 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
    too, since they are in memory at once: 512 MiB plus 32 times their compressed size. Once it is spent, no
    other row is expanded, be it to learn its length. It counts the serialized text that
    they expand to, not the memory of the process, which holds more than that for the same facts. A row that fails is a
-   file that was not read. The index writes no row that it could not read back: for a source that nests a type too deep
-   for one, the row says that nothing was read, and no rule by the name alone answers for its sites. It lengthens the row
-   of a source that repeats itself, which compresses further than that.
+   file that was not read. A type stands in its row as a
+   list of tokens, so that a source is read however deep it nests one: as a tree of JSON, one of about thirty levels left
+   the whole source out (the most is 4 over the 3,803 sources of the twelve repositories). The index writes no row that it
+   could not read back. For a source that expands past the 32 MiB the row says that nothing was read, and no rule by the
+   name alone answers for its sites. It lengthens the row of a source that repeats itself, which compresses further than
+   that.
 10. **What a tool can call and the graph cannot read is a doubt, by rule and not by library.** Code that a processor
     writes reads the properties of the types that it is given, asks `hasX()`, and compares, hashes and prints their
     values. Kotlin and Groovy write `it.name` for `getName()` and `it[0]` for `get(0)`. An XML file names a class in full.

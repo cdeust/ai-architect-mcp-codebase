@@ -67,7 +67,8 @@ fn padded(mut bytes: Vec<u8>, length: usize) -> Vec<u8> {
 }
 
 /// None for a row that another release wrote in another form, and for one that no source of the index gives: its file
-/// then proves nothing. Besides the sizes, serde_json refuses a text of more than 127 levels.
+/// then proves nothing. serde_json refuses a text of more than 127 levels, and no source gives one: a type is a list of
+/// tokens (`type_tokens.rs`), and the other parts name each other by their index.
 pub(crate) fn unpack(bytes: &[u8]) -> Option<Unit> {
     let unit: Unit = serde_json::from_slice(&expanded(bytes)?).ok()?;
     unit.is_whole().then_some(unit)

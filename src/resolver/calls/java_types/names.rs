@@ -43,9 +43,9 @@ impl World<'_> {
     fn read(&self, ty: &TypeRef, at: &At) -> Ty {
         match ty {
             TypeRef::Prim(it) => Ty::Prim(*it),
-            TypeRef::Array(it) => match self.resolve(it, at) {
+            TypeRef::Array(it, dimensions) => match self.resolve(it, at) {
                 it if !it.is_known() => it,
-                it => Ty::array_of(it),
+                it => (0..*dimensions).fold(it, |ty, _| Ty::array_of(ty)),
             },
             TypeRef::Extends(None) => Ty::Any,
             TypeRef::Extends(Some(it)) => Ty::Extends(Arc::new(self.resolve(it, at))),

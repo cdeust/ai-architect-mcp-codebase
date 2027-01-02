@@ -34,6 +34,7 @@ pub(crate) use java_release::{of_gradle, of_maven, Oldest, Parent, Told};
 mod statements;
 mod stored;
 mod type_refs;
+mod type_tokens;
 mod whole;
 
 #[cfg(test)]
@@ -199,13 +200,14 @@ pub(crate) enum Prim {
     Void,
 }
 
-/// A type as it is written (JLS §4).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// A type as it is written (JLS §4). In a row: [`type_tokens`].
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum TypeRef {
     Prim(Prim),
     /// `java.util.Map<K, V>.Entry`: each identifier with the type arguments written after it.
     Named(Vec<(Name, Vec<TypeRef>)>),
-    Array(Box<TypeRef>),
+    /// An array of as many dimensions, one at least: `[]` adds nothing to the depth of a type.
+    Array(Box<TypeRef>, usize),
     /// `?`, `? extends T`.
     Extends(Option<Box<TypeRef>>),
     /// `? super T`.
@@ -230,7 +232,7 @@ impl TypeRef {
         let all = |list: &[TypeRef]| list.iter().map(Self::size).sum::<usize>();
         1 + match self {
             Self::Named(parts) => parts.iter().map(|it| 1 + all(&it.1)).sum(),
-            Self::Array(it) | Self::Super(it) | Self::Extends(Some(it)) => it.size(),
+            Self::Array(it, _) | Self::Super(it) | Self::Extends(Some(it)) => it.size(),
             Self::All(list) | Self::OneOf(list) => all(list),
             Self::Prim(_) | Self::Extends(None) | Self::Inferred => 0,
         }
@@ -462,7 +464,12 @@ impl TypeRef {
     }
 
     pub(crate) fn array(self, dimensions: usize) -> TypeRef {
-        (0..dimensions.min(type_refs::MOST_DIMENSIONS))
-            .fold(self, |ty, _| TypeRef::Array(Box::new(ty)))
+        let (of, before) = match self {
+            TypeRef::Array(of, before) => (of, before),
+            it if dimensions == 0 => return it,
+            it => (Box::new(it), 0),
+        };
+        let all = before.saturating_add(dimensions);
+        TypeRef::Array(of, all.min(type_refs::MOST_DIMENSIONS))
     }
 }

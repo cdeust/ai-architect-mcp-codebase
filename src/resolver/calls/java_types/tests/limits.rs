@@ -419,6 +419,39 @@ fn no_rule_by_the_name_answers_for_a_source_without_facts() {
     assert_eq!(found.cut, ["p/A.java".to_owned()].into());
 }
 
+/// A type nested 30 times had no row, and the calls of its file no answer.
+#[test]
+fn a_type_nested_as_deep_as_the_parser_reads_hides_no_call() {
+    let (open, close) = ("B<".repeat(200), ">".repeat(200));
+    let sites = bound(&[(
+        "p/A.java",
+        &format!(
+            "package p; class B<T> {{ T get() {{ return null; }} }} class I {{ void z() {{ }} }}
+class A {{ {open}I{close} f; {open}I{close} m() {{ return f; }}
+  void t({open}I{close} a) {{
+    m().get();
+    f{}.z();
+  }}
+}}",
+            ".get()".repeat(200)
+        ),
+    )]);
+    assert_eq!(sites.len(), 203);
+    assert!(sites.iter().all(|it| !it.ends_with('?')), "{sites:?}");
+}
+
+/// 40,000 dimensions, 250 in each of 160 type arguments, ended the process.
+#[test]
+fn a_type_of_arrays_of_arrays_ends_no_walk() {
+    let ty = format!(
+        "{}I{}",
+        "B<".repeat(160),
+        format!("{}>", "[]".repeat(250)).repeat(160)
+    );
+    let text = format!("package p; class B<T> {{ }} class I {{ }} class A {{ {ty} f; {ty} m() {{ return f; }} void t({ty} a) {{ m(); this.t(f); }} }}");
+    assert_eq!(bound(&[("p/A.java", &text)]).len(), 2);
+}
+
 /// Each `super` read every interface of the class.
 #[test]
 fn the_superclass_is_looked_for_once() {

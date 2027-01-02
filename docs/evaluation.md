@@ -126,6 +126,11 @@ The intervals at 95 % resample the repositories.
 | Methods whose every caller is found | 55.34 % (19,213 of 34,721) | 97.52 % (33,859 of 34,721; 93.1 to 99.8) |
 | `exact` answers that are wrong | 3,150 of 5,950 | 0 of 7,474 |
 
+The calls counted are those of the class files that `javac` wrote, whether the
+index read their source or not: a source that it does not read, such as one over
+1 MiB or with a syntax tree of more than 512 levels, counts with its calls as
+missed.
+
 Of the 69 wrong `exact` answers, 54 miss a caller that only generated code
 holds, 11 miss a call that the source writes, and 4 name a caller that does not
 call. They are in 15 of the 263 repositories that got an `exact` answer. The

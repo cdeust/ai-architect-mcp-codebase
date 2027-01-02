@@ -95,8 +95,8 @@ fn a_source_that_repeats_itself_has_a_row() {
     }
 }
 
-/// A type of more levels than the reader of JSON takes, and names that repeat into more than a row holds: the row says
-/// that the file may call every name.
+/// Names that repeat into more than a row holds, and a type deeper than any that the parser gives: the row says that the
+/// file may call every name.
 #[test]
 fn a_unit_without_a_row_is_written_as_a_file_that_may_call_every_name() {
     let anything = Some(unread("p/A.java", None));
@@ -105,12 +105,65 @@ fn a_unit_without_a_row_is_written_as_a_file_that_may_call_every_name() {
         unit.types[0].fields[0].ty = ty;
         unpack(&pack("p/A.java", &unit).expect("a row"))
     };
-    let of = |levels: usize| typed(TypeRef::Prim(Prim::Int).array(levels));
-    assert!(of(100).is_some_and(|it| it.types.len() == 1));
-    assert_eq!(of(200), anything);
-    assert!(of(200).is_some_and(|it| it.is_unread()) && of(100).is_some_and(|it| !it.is_unread()));
+    let of = |levels: usize| {
+        let inner = |ty, _| TypeRef::Named(vec![("B".into(), vec![ty])]);
+        typed((1..levels).fold(TypeRef::named("I"), inner))
+    };
+    assert!(of(512).is_some_and(|it| it.types.len() == 1 && !it.is_unread()));
+    assert_eq!(of(513), anything);
     assert_eq!(typed(TypeRef::named(&"x".repeat(33 << 20))), anything);
-    assert_eq!(anything.map(|it| it.mentions), Some(vec![ANY.into()]));
+    assert!(anything.is_some_and(|it| it.is_unread() && it.mentions == [ANY.into()]));
+}
+
+/// The reader of JSON takes 127 levels, and a tree of it took four for each of these.
+#[test]
+fn a_type_of_any_form_is_read_back_however_deep() {
+    let deepest = (1..512).rev().map(|it| {
+        let (open, close) = ("B<".repeat(it), ">".repeat(it));
+        format!("class A {{ {open}I{close} f; }}")
+    });
+    let deepest = deepest
+        .into_iter()
+        .find(|it| parse_file_for_index(it, "p/A.java", Language::Java).is_ok());
+    for source in [
+        &deepest.expect("one is accepted")[..],
+        "class A<T extends B<?> & C<? super T[]>> { a.M<K, int[][]>.E<? extends V>[] f; void m(int... x) { \
+         try { var y = (A & B) z; } catch (E | F e) { } } }",
+    ] {
+        let unit = unit(source);
+        let row = pack("p/A.java", &unit).expect("a row");
+        assert!(unpack(&row) == Some(unit), "{source:.60}");
+    }
+}
+
+/// Each type argument is an array of 250 dimensions, a level each when `[]` made one: 40,000 of them in a source of 80 KB
+/// ended the process.
+#[test]
+fn the_dimensions_of_an_array_are_no_levels() {
+    let close = format!("{}>", "[]".repeat(250)).repeat(160);
+    let unit = unit(&format!("class A {{ {}I{close} f; }}", "B<".repeat(160)));
+    let read = unpack(&pack("p/A.java", &unit).expect("a row"));
+    assert!(read == Some(unit));
+}
+
+/// Tokens that take what is not there, leave something, or go on from what is no name.
+#[test]
+fn tokens_that_make_no_type_are_refused() {
+    let read = |text: &str| serde_json::from_str::<TypeRef>(text).ok();
+    assert_eq!(read(r#"[{"N":["A",0]}]"#), Some(TypeRef::named("A")));
+    for text in [
+        "[]",
+        r#"[{"A":1}]"#,
+        r#"["I",{"A":0}]"#,
+        r#"["I",{"A":256}]"#,
+        r#"["I","I"]"#,
+        r#"[{"N":["A",1]}]"#,
+        r#"[{"M":["A",0]}]"#,
+        r#"["I",{"M":["A",0]}]"#,
+        r#"[{"All":18446744073709551615}]"#,
+    ] {
+        assert_eq!(read(text), None, "{text}");
+    }
 }
 
 /// What a walk of the resolver would follow out of the unit, in a circle, or again and again.
