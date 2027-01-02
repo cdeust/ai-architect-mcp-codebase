@@ -92,7 +92,11 @@ fn a_gradle_dependency_brings_its_own_unless_it_says_no() {
     };
     let on_mid = "api(project(':mid'))";
     assert_eq!(of(on_mid), ["b true", "b true"]);
-    for (more, is_sure) in [("isTransitive = true", true), ("transitive = false", false)] {
+    for (more, is_sure) in [
+        ("isTransitive = true", true),
+        ("isTransitive = true && wanted", false),
+        ("transitive = false", false),
+    ] {
         let found = of(&format!("{on_mid} {{ {more} }}"));
         assert_eq!(
             found,

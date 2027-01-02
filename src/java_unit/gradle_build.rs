@@ -91,15 +91,39 @@ fn excluded(text: &str) -> Vec<Name> {
         let quoted = rest.split(['"', '\'']).nth(1)?;
         Some(Name::from(quoted))
     });
-    // `transitive = false`, `transitive false`, `isTransitive = false`. A value that is not written may be false.
-    let is_false = |it: &str| {
-        let it = it.trim_start();
-        let value = it.strip_prefix(['=', '(']).map(str::trim_start);
-        value.map_or(it.starts_with("false"), |it| !it.starts_with("true"))
+    let mut values = text.match_indices("ransitive");
+    let may_bring_nothing =
+        values.any(|(at, it)| may_be_false(&text[..at], &text[at + it.len()..]));
+    let all = may_bring_nothing.then(|| "*".into());
+    named.chain(all).collect()
+}
+
+/// Whether the value given to `transitive` between `before` and `after` is another thing than `true`: `transitive = false`,
+/// `transitive false`, `transitive: false`, `isTransitive = wanted`. A word of a comment gives it none.
+fn may_be_false(before: &str, after: &str) -> bool {
+    let blank = [' ', '\t'];
+    let after = after.trim_start_matches(blank);
+    if let Some(value) = after.strip_prefix(['=', '(', ':']) {
+        return !is_true(value.trim_start());
+    }
+    let before = before.strip_suffix('t').unwrap_or(before);
+    let before = before.trim_end_matches(blank);
+    let is_statement = before.is_empty() || before.ends_with(['{', ';', '\n']);
+    after.starts_with("false") || is_statement && !is_true(after)
+}
+
+/// Whether an expression is `true` and nothing more. `&&` may follow on the next line, a name there starts a statement.
+/// source: kotlinlang.org, "Grammar", `conjunction`
+fn is_true(expression: &str) -> bool {
+    let Some(rest) = expression.strip_prefix("true") else {
+        return false;
     };
-    let mut values = text.split("ransitive").skip(1);
-    let brings_nothing = values.any(is_false).then(|| "*".into());
-    named.chain(brings_nothing).collect()
+    let next = rest.trim_start();
+    let is_on_next_line = rest[..rest.len() - next.len()].contains('\n');
+    let starts_a_name = |c: char| c.is_alphabetic() || c == '_';
+    next.is_empty()
+        || next.starts_with(['}', ';', ')', ','])
+        || is_on_next_line && next.starts_with(starts_a_name)
 }
 
 /// What the configuration written before a dependency says of who sees it: `testImplementation(`. One that is not known here
@@ -217,6 +241,16 @@ mod tests {
             ("api(x) { transitive false }", true),
             ("api(x) { isTransitive=false }", true),
             ("api(x) { isTransitive = wanted }", true),
+            ("api(x) { isTransitive = true && wanted }", true),
+            ("api(x) { isTransitive = true\n && wanted }", true),
+            ("api(x) { transitive(true && wanted) }", true),
+            ("api(x) { isTransitive = trueOrNot }", true),
+            ("api(x) { transitive wanted }", true),
+            ("api(project(path: ':a', transitive: false))", true),
+            ("api(project(path: ':a', transitive: true))", false),
+            ("api(x) { transitive true }", false),
+            ("api(x) { transitive(true) }", false),
+            ("api(x) {\n  isTransitive = true\n  because(y)\n}", false),
             ("api(x) { isTransitive = true }", false),
             ("// the transitive ones come with it\napi(x)", false),
         ] {
