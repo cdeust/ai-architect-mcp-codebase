@@ -4,6 +4,7 @@ use super::fits::settled;
 use super::fuel;
 use super::members::{Candidate, Candidates};
 use super::relate::{sure, Fit, Phase, Relation, PHASES};
+use super::signatures::Declared;
 use super::types::{ClassId, Ty};
 use super::walk::{Mixed, Value, Walk};
 use crate::java_unit::{Expr, ExprId, Lambda, Mods, Prim, TypeRef};
@@ -94,17 +95,12 @@ impl<'w, 'a> Walk<'w, 'a> {
         }
         let of_class = written.diamond.map(|it| self.world.class_bounds(it));
         // Each call has inference variables of its own, in types of their own.
-        fuel::spend(own + it.params.len() + of_class.map_or(0, <[_]>::len));
-        let mut bounds: Vec<Vec<Ty>> = Vec::new();
-        for list in it.bounds.iter() {
-            bounds.push(list.iter().map(&through).collect());
-        }
-        for list in of_class.into_iter().flatten() {
-            bounds.push(list.iter().map(&through).collect());
-        }
+        let declared = || it.bounds.iter().chain(of_class.into_iter().flatten());
+        fuel::spend(it.params.len() + declared().map(Declared::to_map).sum::<usize>());
+        let bounds: Vec<Declared> = declared().map(|it| it.map(&through)).collect();
         let mut fits = sure(given || own == 0 || written.type_args.is_empty());
         for (arg, list) in written.type_args.iter().zip(&bounds).filter(|_| given) {
-            for bound in list {
+            for bound in list.iter() {
                 fits = fits.min(relation.sub(arg, bound));
             }
         }

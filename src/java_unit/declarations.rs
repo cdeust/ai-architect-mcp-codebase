@@ -1,6 +1,6 @@
 //! Types and their members (JLS §8 and §9).
 use super::lower::{child, children, fields, Lower, Place};
-use super::type_refs::{dimensions, MOST_PARAMS};
+use super::type_refs::{dimensions, MOST_OF_A_CLASS, MOST_PARAMS};
 use super::{
     Expr, Field, Method, Mods, Name, New, Prim, Stmt, TypeDecl, TypeId, TypeKind, TypeRef,
     CONSTRUCTOR,
@@ -26,6 +26,8 @@ impl Lower<'_> {
         decl.mods = self.type_mods(node);
         decl.at = node.start_byte() as u32;
         decl.params = self.type_params(node);
+        let is_wide = decl.params.len() > MOST_OF_A_CLASS;
+        decl.mods = decl.mods.when(is_wide, Mods::BROKEN);
         for clause in children(node) {
             match clause.kind() {
                 "superclass" => decl.extends.push(self.type_ref(clause)),

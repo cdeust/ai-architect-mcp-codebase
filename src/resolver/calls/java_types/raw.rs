@@ -1,6 +1,7 @@
 //! The members of a type without its type arguments, and through which arguments those of a type are seen (JLS §4.8).
 use super::members::Candidate;
 use super::select::Opened;
+use super::signatures::Declared;
 use super::types::{ClassId, MethodId, Ty};
 use super::walk::Walk;
 use super::world::World;
@@ -19,7 +20,7 @@ impl World<'_> {
         if params == 0 || self.is_this(class, args) {
             return args.clone();
         }
-        let bound = |it: &Vec<Ty>| it.first().unwrap_or(&self.object).clone();
+        let bound = |it: &Declared| it.first().unwrap_or(&self.object).clone();
         if args.is_empty() {
             let raw = self.facts[class.0 as usize].raw.get_or_init(|| {
                 let bounds = self.class_bounds(class).iter();
@@ -33,7 +34,7 @@ impl World<'_> {
         let bounds = self.class_bounds(class).iter();
         // The capture of `?` has the bound that the class declares (JLS §5.1.10); one that names a parameter names a `?`.
         let own = vec![Ty::Any; params];
-        let captured = |it: &Vec<Ty>| Ty::Extends(Arc::new(bound(it).with_args(class, &own)));
+        let captured = |it: &Declared| Ty::Extends(Arc::new(bound(it).with_args(class, &own)));
         let pairs = args.iter().zip(bounds);
         pairs
             .map(|(arg, it)| match arg {
@@ -55,7 +56,7 @@ impl World<'_> {
             return ty.with_args(class, seen);
         }
         let bounds = self.class_bounds(class).iter();
-        let bound = |it: &Vec<Ty>| it.first().filter(|it| **it != self.object).cloned();
+        let bound = |it: &Declared| it.first().filter(|it| **it != self.object).cloned();
         let bounds: Vec<Option<Ty>> = bounds
             .zip(seen.iter())
             .map(|(it, arg)| bound(it).filter(|_| matches!(arg, Ty::Super(_))))

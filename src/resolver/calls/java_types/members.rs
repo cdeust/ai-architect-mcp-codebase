@@ -3,6 +3,7 @@ use super::access::Through;
 use super::ages::Release;
 use super::fuel;
 use super::relate::Fit;
+use super::signatures::Declared;
 use super::types::{ClassId, MethodId, Ty};
 use super::world::World;
 use crate::java_unit::{Mods, CONSTRUCTOR};
@@ -29,7 +30,7 @@ pub(super) struct Candidate {
     /// For each of them, whether nothing but `null` or an open type is known to fit it; empty when none is so.
     pub(super) captured: Arc<[bool]>,
     pub(super) result: Ty,
-    pub(super) bounds: Arc<[Vec<Ty>]>,
+    pub(super) bounds: Arc<[Declared]>,
     pub(super) varargs: bool,
     /// A nearer class, which was not read in full, may override or hide it (JLS §8.4.8), or the access to it hangs on one.
     pub(super) may_be_hidden: bool,
@@ -353,7 +354,7 @@ impl World<'_> {
             params: signature.params.iter().map(through).collect(),
             captured: signature.params.iter().map(captures).collect(),
             result: self.given(&in_class(&signature.result), class, seen),
-            bounds: bounds.map(|it| it.iter().map(through).collect()).collect(),
+            bounds: bounds.map(|it| it.map(through)).collect(),
             varargs,
             may_be_hidden: false,
             late,

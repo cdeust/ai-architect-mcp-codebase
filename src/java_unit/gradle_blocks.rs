@@ -90,7 +90,7 @@ impl Reaches {
         let mut blocks: Vec<Block> = Vec::new();
         let mut changes = Vec::new();
         let (mut at, mut start) = (0, 0);
-        while let Some(found) = code[at..].find(['{', '}', ';', '\n', '"', '\'']) {
+        while let Some(found) = code[at..].find(|it| "{};\n\"'".contains(it)) {
             at += found;
             let sign = code.as_bytes()[at];
             if matches!(sign, b'"' | b'\'') {

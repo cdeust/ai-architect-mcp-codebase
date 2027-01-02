@@ -400,6 +400,44 @@ fn a_wide_declaration_is_not_read_again_at_each_use() {
     }
 }
 
+/// Each expression looks at the parts of its type, and `this` had one for each type parameter of its class.
+#[test]
+fn the_type_of_this_has_no_more_parts_than_another() {
+    let of = |count: usize| {
+        let vars: Vec<String> = (0..count).map(|it| format!("T{it}")).collect();
+        let text = format!(
+            "package p; class A<{}> {{ T1 f; A<?> a; T1 m() {{ return f; }} void t() {{ {} }} }}",
+            vars.join(","),
+            "this.m(); m(); f = f; ".repeat(2_000)
+        );
+        let (found, ..) = super::resolved(&[("p/A.java", &text)]);
+        let all = found.answers["p/A.java"].values();
+        let is_certain =
+            |it: &&super::Answer| matches!(it, super::Answer::Node { certain: true, .. });
+        (
+            found.answers["p/A.java"].len(),
+            all.filter(is_certain).count(),
+        )
+    };
+    assert_eq!(
+        [of(255), of(256), of(60_000)],
+        [(4_000, 4_000), (4_000, 0), (4_000, 0)]
+    );
+}
+
+/// The same of the bounds of a method, which no call changes: a copy for each call would end the steps of the file.
+#[test]
+fn the_bounds_of_a_method_are_shared_by_its_calls() {
+    let bounds = vec!["I"; 100_000].join(" & ");
+    let uses = "A.s(); this.n().z(); A.f(null); ".repeat(3_000);
+    let text = format!(
+        "package p; interface I {{ void z(); }} class A {{ static <T extends {bounds}> T s() {{ return null; }} <T extends {bounds}> T n() {{ return null; }} static void f(I a) {{ }} void t() {{ {uses} }} }}"
+    );
+    let sites = bound(&[("p/A.java", &text)]);
+    assert_eq!(sites.len(), 12_000);
+    assert!(!sites.iter().any(|it| it.ends_with('?')));
+}
+
 /// Third review of #679: each module kept a copy of what a build file says for all of them.
 #[test]
 fn what_a_build_file_says_for_every_module_is_held_once() {

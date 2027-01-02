@@ -338,8 +338,9 @@ impl<'a> Walk<'_, 'a> {
                 None => self.world.near(&self.world.ancestry(*id).outside),
             },
             Ty::Var(var) => {
-                let bounds = self.world.var_bounds(*var).to_vec();
-                let each = bounds.into_iter().map(|ty| Value { ty, ..on.clone() });
+                let bounds = self.world.held_bounds(*var);
+                let each = bounds.iter().take_while(|_| fuel::spend(1));
+                let each = each.cloned().map(|ty| Value { ty, ..on.clone() });
                 let mut each = each.map(|it| self.field_of(&it, asked));
                 return each
                     .find(|it| it.ty.is_known())

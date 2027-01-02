@@ -195,7 +195,10 @@ counts of 0.17.0 are in [the evaluation](../evaluation.md#calls-of-java-compared
   of the file as it has parts. A variable is found by its name. What a build file says for many modules is one list for
   all of them (`module_index.rs`, `gradle_modules.rs`, `maven_modules.rs`). A method has at most 255 parameters, as in a
   class file (JVMS §4.3.3): a class with a longer one is one that no compiler accepts, and its members are not all known.
-  A limit on the number of type parameters was tried and left out: `javac` 21 accepts 5,000 of them.
+  A limit on the type parameters of a method was tried and left out: `javac` 21 accepts 5,000 of them. Those of a class
+  come under the bound of a type: `this` has one part for each, and each expression looks at the parts of its type. So a
+  class with more than 255 of them, where the twelve repositories have no type of more than 13 parts, is one whose
+  members are not all known: its calls are found, and none is certain.
 
 ## What it does not do
 

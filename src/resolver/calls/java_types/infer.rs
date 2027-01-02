@@ -1,6 +1,7 @@
 //! The bounds of inference variables and their resolution (JLS §18.1.3, §18.4).
 use super::fuel;
 use super::relate::{Fit, Relation};
+use super::signatures::Declared;
 use super::types::{ClassId, Ty, VarId};
 use super::world::World;
 use std::sync::Arc;
@@ -21,12 +22,12 @@ pub(super) struct Bounds {
     /// The wildcards whose capture the variable is: each is a type of its own (JLS §5.1.10).
     pub(super) captured: Vec<Bound>,
     /// The bounds that the declaration writes.
-    pub(super) declared: Vec<Ty>,
+    pub(super) declared: Declared,
 }
 
 impl Relation<'_, '_> {
     /// Adds one variable for each of `declared`, whose bounds already name the new variables.
-    pub(super) fn add_vars(&mut self, declared: Vec<Vec<Ty>>) {
+    pub(super) fn add_vars(&mut self, declared: Vec<Declared>) {
         let bounds = declared.into_iter().map(|declared| Bounds {
             declared,
             ..Bounds::default()
@@ -175,11 +176,11 @@ impl Relation<'_, '_> {
         }
         let declared = self.var(var).declared.clone();
         let mut worst = Fit::Yes;
-        for bound in declared {
-            let fit = self.between_bounds(|it| it.sub(ty, &bound));
+        for bound in declared.iter() {
+            let fit = self.between_bounds(|it| it.sub(ty, bound));
             // The arguments of a bound may name variables that later arguments fix.
             let fit = if fit == Fit::No && bound.has_infer() {
-                self.erased_sub(ty, &bound)
+                self.erased_sub(ty, bound)
             } else {
                 fit
             };
@@ -298,6 +299,17 @@ fn push(list: &mut Vec<Bound>, bound: &Bound) -> bool {
 impl World<'_> {
     /// The declared bounds of a type variable; `Object` when it writes none.
     pub(super) fn var_bounds(&self, var: VarId) -> &[Ty] {
+        let found = self.declared(var);
+        found.map_or(std::slice::from_ref(&self.object), |it| it)
+    }
+
+    /// The same as a list of its own.
+    pub(super) fn held_bounds(&self, var: VarId) -> Arc<[Ty]> {
+        let found = self.declared(var);
+        found.map_or_else(|| Arc::from([self.object.clone()]), |it| Arc::clone(it))
+    }
+
+    fn declared(&self, var: VarId) -> Option<&Declared> {
         let list = match var.method {
             Some(index) => {
                 let all = self.signatures(var.class);
@@ -305,8 +317,7 @@ impl World<'_> {
             }
             None => Some(self.class_bounds(var.class)),
         };
-        let found = list.and_then(|it| it.get(var.index as usize));
-        found.map_or(std::slice::from_ref(&self.object), Vec::as_slice)
+        list.and_then(|it| it.get(var.index as usize))
     }
 
     /// The least upper bound of reference types (JLS §4.10.4), with the arguments that all of them share.

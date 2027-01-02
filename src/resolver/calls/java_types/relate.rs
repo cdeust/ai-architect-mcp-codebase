@@ -149,7 +149,7 @@ impl<'w, 'a> Relation<'w, 'a> {
             (Ty::All(list), _) => self.some(list, |it, one| it.sub(one, b)),
             (Ty::Var(x), Ty::Var(y)) if x == y => Fit::Yes,
             (Ty::Var(x), _) => {
-                let bounds = self.world.var_bounds(*x).to_vec();
+                let bounds = self.world.held_bounds(*x);
                 self.some(&bounds, |it, one| it.sub(one, b))
             }
             (_, Ty::Var(_)) => match a {

@@ -3,6 +3,7 @@ use super::imports::Imports;
 use super::library::Library;
 use super::modules::{Modules, Sight};
 use super::paths::{Path, Paths, ROOT};
+use super::signatures::Declared;
 use super::types::{box_name, ClassId, MethodId, Ty, VarId, BOXED};
 use crate::java_unit::{Method, Prim, TypeDecl, TypeKind, Unit};
 use std::collections::HashMap;
@@ -25,7 +26,7 @@ pub(super) struct Signature {
     pub(super) params: Arc<[Ty]>,
     pub(super) result: Ty,
     /// The bounds of each type parameter.
-    pub(super) bounds: Arc<[Vec<Ty>]>,
+    pub(super) bounds: Arc<[Declared]>,
     /// None of these types names a type parameter of a class: they are the same seen through any receiver.
     pub(super) is_closed: bool,
     /// How many types they are made of.
@@ -59,7 +60,7 @@ pub(super) struct Facts<'a> {
     pub(super) ancestry: OnceLock<Ancestry>,
     pub(super) signatures: OnceLock<Vec<Signature>>,
     pub(super) fields: OnceLock<Vec<Ty>>,
-    pub(super) bounds: OnceLock<Vec<Vec<Ty>>>,
+    pub(super) bounds: OnceLock<Vec<Declared>>,
     /// The type of `this`.
     pub(super) this: OnceLock<Ty>,
     /// The arguments through which the members of the raw type are seen (JLS §4.8).
@@ -426,7 +427,12 @@ impl<'a> World<'a> {
                     index,
                 })
             });
-            Ty::Class(class, vars.collect())
+            // Most expressions of a class have this type or look at it, so it has no more parts than another. That of a class
+            // with more parameters is the raw one, and nothing that such a class says is sure (`MOST_OF_A_CLASS`).
+            match Ty::Class(class, vars.collect()).bounded() {
+                Ty::Unknown => Ty::plain(class),
+                this => this,
+            }
         });
         this.clone()
     }

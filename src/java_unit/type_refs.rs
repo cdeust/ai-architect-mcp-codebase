@@ -163,3 +163,9 @@ fn primitive(text: &str) -> TypeRef {
         _ => Prim::Void,
     })
 }
+
+/// How many type parameters a class has at most before nothing that it says is sure: the type of its `this` has one part for
+/// each, and no type of the resolver has more than 256 (`LARGEST` in `java_types/types.rs`).
+/// source: a policy value. `javac` 21 accepts some thousands; a type has 13 parts at most over the sources of twelve public
+/// applications (1 January 2027).
+pub(super) const MOST_OF_A_CLASS: usize = 255;

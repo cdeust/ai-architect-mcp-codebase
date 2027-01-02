@@ -486,7 +486,7 @@ impl<'w, 'a> Walk<'w, 'a> {
         let is_own = |ty: &Ty| {
             matches!(ty, Ty::Var(var) if var.class == one.id.class
                 && var.method == Some(one.id.index)
-                && one.bounds.get(var.index as usize).is_none_or(Vec::is_empty))
+                && one.bounds.get(var.index as usize).is_none_or(|it| it.is_empty()))
         };
         if !one.params.iter().zip(args).any(|it| is_own(it.0)) {
             return false;

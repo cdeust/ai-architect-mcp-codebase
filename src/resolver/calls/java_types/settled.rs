@@ -12,8 +12,8 @@ impl Relation<'_, '_> {
 
     /// Whether the declared bound of a variable names one (`T extends Comparable<T>`).
     pub(super) fn is_tied(&self) -> bool {
-        let mut declared = self.vars.iter().flat_map(|it| &it.declared);
-        declared.any(Ty::has_infer)
+        let mut declared = self.vars.iter().filter(|it| it.declared.names_one());
+        declared.any(|it| it.declared.iter().any(Ty::has_infer))
     }
 
     /// Whether `ty` names a variable that stands for the least upper bound of several types: each of these has to fit the

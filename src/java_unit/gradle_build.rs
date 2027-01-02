@@ -112,7 +112,7 @@ fn may_be_false(before: &str, after: &str) -> bool {
     }
     let before = before.strip_suffix('t').unwrap_or(before);
     let before = before.trim_end_matches(blank);
-    let is_statement = before.is_empty() || before.ends_with(['{', ';', '\n']);
+    let is_statement = before.is_empty() || before.ends_with(|it| "{;\n".contains(it));
     after.starts_with("false") || is_statement && !is_true(after)
 }
 

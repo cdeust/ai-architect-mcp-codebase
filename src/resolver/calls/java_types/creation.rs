@@ -157,9 +157,10 @@ impl<'a> Walk<'_, 'a> {
 
     /// `new C<>()` without a constructor: its arguments are those of its target.
     fn diamond_value(&self, id: ClassId, want: Option<&Ty>) -> Value {
+        let mut bounds = self.world.class_bounds(id).iter();
         Value {
             poly: true,
-            tied: !self.world.class_bounds(id).iter().all(Vec::is_empty),
+            tied: bounds.any(|it| !it.is_empty()),
             ..Value::of(self.diamond_type(id, want))
         }
     }

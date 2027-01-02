@@ -1,4 +1,5 @@
 //! Which of two methods of one name stands for the other (JLS §8.4.8).
+use super::fuel;
 use super::members::Candidate;
 use super::relate::{Fit, Relation};
 use super::types::{MethodId, Ty};
@@ -11,16 +12,21 @@ impl World<'_> {
         if a.params.len() != b.params.len() || a.id.class == b.id.class {
             return false;
         }
+        if !fuel::spend(a.params.len()) {
+            return false;
+        }
         let named = |list: &[Ty]| -> Vec<Ty> {
             let each = list.iter().map(|it| it.map(&|it| renamed(it, b.id, a.id)));
             each.collect()
         };
         // JLS §8.4.4: the type parameters are the same only with the same bounds.
+        let mut bounds = a.bounds.iter().zip(b.bounds.iter());
         let is_like = a.bounds.len() == b.bounds.len()
-            && a.bounds
-                .iter()
-                .zip(b.bounds.iter())
-                .all(|(x, y)| *x == named(y));
+            && bounds.all(|(x, y)| {
+                x.len() == y.len()
+                    && fuel::spend(x.len())
+                    && *x == y.map(|it| it.map(&|it| renamed(it, b.id, a.id)))
+            });
         let same = |(x, y): (&Ty, &Ty)| is_like && x.is_known() && x == y;
         if !is_like && !a.bounds.is_empty() {
             return false;
