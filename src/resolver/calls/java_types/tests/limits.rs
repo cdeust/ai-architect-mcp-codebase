@@ -400,6 +400,19 @@ fn a_wide_declaration_is_not_read_again_at_each_use() {
     }
 }
 
+/// Each `super` read every interface of the class.
+#[test]
+fn the_superclass_is_looked_for_once() {
+    let above: Vec<String> = (0..20_000).map(|it| format!("x.J{it}")).collect();
+    let text = format!(
+        "package p; class B {{ void m() {{ }} }} class A extends B implements {} {{ void m() {{ {} }} }}",
+        above.join(","),
+        "super.m(); ".repeat(20_000)
+    );
+    let sites = bound(&[("p/A.java", &text)]);
+    assert_eq!(sites.len(), 20_000);
+}
+
 /// Each expression looks at the parts of its type, and `this` had one for each type parameter of its class.
 #[test]
 fn the_type_of_this_has_no_more_parts_than_another() {

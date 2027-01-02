@@ -80,9 +80,12 @@ impl World<'_> {
 
     /// The superclass of a class, as it is written.
     pub(super) fn superclass(&self, class: ClassId) -> Ty {
-        let mut supers = self.direct(class).into_iter();
-        let is_class = |it: &Ty| !matches!(it, Ty::Class(id, _) if self.is_interface(*id));
-        supers.find(is_class).unwrap_or_else(|| self.object.clone())
+        let found = self.facts[class.0 as usize].superclass.get_or_init(|| {
+            let mut supers = self.direct(class).into_iter();
+            let is_class = |it: &Ty| !matches!(it, Ty::Class(id, _) if self.is_interface(*id));
+            supers.find(is_class).unwrap_or_else(|| self.object.clone())
+        });
+        found.clone()
     }
 
     /// The direct supertypes, superclass first.

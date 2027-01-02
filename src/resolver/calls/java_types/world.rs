@@ -61,6 +61,8 @@ pub(super) struct Facts<'a> {
     pub(super) signatures: OnceLock<Vec<Signature>>,
     pub(super) fields: OnceLock<Vec<Ty>>,
     pub(super) bounds: OnceLock<Vec<Declared>>,
+    /// What `super` names.
+    pub(super) superclass: OnceLock<Ty>,
     /// The type of `this`.
     pub(super) this: OnceLock<Ty>,
     /// The arguments through which the members of the raw type are seen (JLS §4.8).
