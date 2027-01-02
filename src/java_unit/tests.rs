@@ -527,3 +527,32 @@ fn the_variables_of_a_declaration_share_its_type() {
         "each constant names its class: {held:?}"
     );
 }
+
+/// Second review of #680: each field wrote a method of as many parameters as its type has arguments, and each constructor
+/// a copy of the name of its builder.
+#[test]
+fn the_methods_of_a_builder_hold_no_copy() {
+    let many = |it: &str| vec![it; 1_000].join(",");
+    let singular = |ty: &str| format!("@Singular {ty} as;");
+    let of = |members: &str| {
+        unit(&format!(
+            "import lombok.*; @Builder class A {{ {members} }}"
+        ))
+    };
+    let adders = |found: &Unit| {
+        let methods = found.types.iter().flat_map(|it| &it.methods);
+        let adders = methods.filter(|it| &*it.name == "a");
+        adders.map(|it| it.params.len()).collect::<Vec<_>>()
+    };
+    assert_eq!(adders(&of(&singular("List<String>"))), [1]);
+    assert_eq!(adders(&of(&singular("Map<String, A>"))), [2]);
+    assert_eq!(adders(&of(&singular("ImmutableTable<A, A, A>"))), [3]);
+    assert!(adders(&of(&singular(&format!("M<{}>", many("A"))))).is_empty());
+
+    let constructors =
+        (0..1_000).map(|it| format!("@Builder(builderMethodName=\"b{it}\") A() {{ }}"));
+    let found = of(&constructors.collect::<String>());
+    let builder = found.types.iter().find(|it| &*it.name == "ABuilder");
+    let held = builder.map(|it| std::sync::Arc::strong_count(&it.name));
+    assert!(held >= Some(1_000), "{held:?}");
+}

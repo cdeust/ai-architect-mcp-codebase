@@ -10,9 +10,10 @@ use tree_sitter::Node;
 struct Asked<'a> {
     marks: &'a Annotations,
     annotation: &'static str,
-    /// What `build()` returns, and its simple name.
+    /// What `build()` returns.
     built: TypeRef,
-    name: String,
+    /// Its simple name; none for the class itself.
+    name: Option<Name>,
     params: Vec<TypeParam>,
     parts: Vec<Part>,
 }
@@ -24,6 +25,11 @@ struct Part {
     /// `@Singular`: the name of the method that adds one element, "" where Lombok derives it.
     singular: Option<String>,
 }
+
+/// How many types a collection that `@Singular` takes has at most. Lombok refuses any other type, and a method of each
+/// argument of one with thousands, for each of thousands of fields, took the memory.
+/// source: projectlombok.org/features/BuilderSingular, of which `ImmutableTable<R, C, V>` of Guava has the most.
+const MOST_OF_A_COLLECTION: usize = 3;
 
 pub(super) fn apply(
     lower: &mut Lower,
@@ -57,7 +63,7 @@ pub(super) fn apply(
             marks,
             annotation,
             built: lower.own_type(id),
-            name: decl.name.to_string(),
+            name: None,
             params: decl.params.clone(),
             parts,
         };
@@ -88,8 +94,9 @@ fn on_member(lower: &mut Lower, id: TypeId, node: Node) {
         ty.map_or(TypeRef::Inferred, |it| lower.type_ref(it))
     };
     let name = match &built {
-        TypeRef::Named(parts) => parts.last().map(|it| it.0.to_string()),
-        _ => None,
+        _ if is_constructor => None,
+        TypeRef::Named(parts) => parts.last().map(|it| it.0.clone()),
+        _ => Some(Name::default()),
     };
     let list = node.child_by_field_name("parameters");
     let list = list.map_or_else(Vec::new, children);
@@ -120,7 +127,7 @@ fn on_member(lower: &mut Lower, id: TypeId, node: Node) {
         marks: &marks,
         annotation: "Builder",
         built,
-        name: name.unwrap_or_default(),
+        name,
         params,
         parts,
     };
@@ -160,13 +167,16 @@ fn write(lower: &mut Lower, id: TypeId, asked: &Asked) {
         return;
     }
     let text = |name| asked.marks.text(asked.annotation, name);
-    let class =
-        text("builderClassName").map_or_else(|| asked.name.clone() + "Builder", str::to_owned);
     let is_super = asked.annotation == "SuperBuilder";
-    let builder = builder_class(lower, id, asked, &class);
+    let builder = match text("builderClassName") {
+        Some(written) => builder_class(lower, id, asked, written.into()),
+        None => usual_builder(lower, id, asked),
+    };
+    // Each annotation of a class may ask the same builder, and holds its name.
+    let class = lower.unit.types[builder as usize].name.clone();
     let more = [TypeRef::Extends(None), TypeRef::Extends(None)];
     let more = if is_super { &more[..] } else { &[] };
-    let ty = with_parameters(&class.as_str().into(), &asked.params, more);
+    let ty = with_parameters(&class, &asked.params, more);
     let start = text("builderMethodName").unwrap_or("builder");
     if !start.is_empty() {
         let mut found = method(start, Vec::new(), ty.clone());
@@ -183,15 +193,16 @@ fn write(lower: &mut Lower, id: TypeId, asked: &Asked) {
     if is_super {
         lower.add_generated(builder, method("self", Vec::new(), own.clone()));
     }
-    let parts = asked.parts.iter();
-    let setters: Vec<Method> = parts.flat_map(|it| setters(it, &own, prefix)).collect();
+    let mut names = HashSet::new();
+    for found in asked.parts.iter().flat_map(|it| setters(it, &own, prefix)) {
+        if copies {
+            names.insert(found.name.clone());
+        }
+        lower.add_generated(builder, found);
+    }
     if copies {
         // `toBuilder()` gives each value to the new builder.
-        let names = setters.iter().map(|it| it.name.clone()).collect();
         lower.mark_written(builder, &names);
-    }
-    for found in setters {
-        lower.add_generated(builder, found);
     }
     let built = if is_super {
         TypeRef::named("C")
@@ -219,21 +230,42 @@ fn setters(part: &Part, own: &TypeRef, prefix: &str) -> Vec<Method> {
         written => written.to_owned(),
     };
     let args = match &part.ty {
-        TypeRef::Named(parts) => parts.last().map_or_else(Vec::new, |it| it.1.clone()),
-        _ => Vec::new(),
+        TypeRef::Named(parts) => parts.last().map_or(&[][..], |it| &it.1),
+        _ => &[],
     };
-    let one = args.into_iter().map(|ty| ("value".into(), ty)).collect();
-    found.push(method(&named(&singular), one, own.clone()));
+    if args.len() <= MOST_OF_A_COLLECTION {
+        let one = args.iter().map(|ty| ("value".into(), ty.clone()));
+        found.push(method(&named(&singular), one.collect(), own.clone()));
+    }
     let clear = "clear".to_owned() + &capitalized(&part.name);
     found.push(method(&clear, Vec::new(), own.clone()));
     found
 }
 
+/// The builder that no annotation names. That of the class itself is looked for once, for its name is long where its
+/// constructors are many.
+fn usual_builder(lower: &mut Lower, id: TypeId, asked: &Asked) -> TypeId {
+    let found = lower.builders.get(&id).filter(|_| asked.name.is_none());
+    if let Some(found) = found {
+        return *found;
+    }
+    let of = asked.name.as_ref();
+    let of = of.unwrap_or(&lower.unit.types[id as usize].name);
+    let name = format!("{of}Builder").into();
+    let found = builder_class(lower, id, asked, name);
+    if asked.name.is_none() {
+        lower.builders.insert(id, found);
+    }
+    found
+}
+
 /// The nested class of that name, which the source may have begun.
-fn builder_class(lower: &mut Lower, id: TypeId, asked: &Asked, name: &str) -> TypeId {
-    if let Some(written) = lower.members.get(&(id, name.into())) {
+fn builder_class(lower: &mut Lower, id: TypeId, asked: &Asked, name: Name) -> TypeId {
+    let named = (id, name);
+    if let Some(written) = lower.members.get(&named) {
         return *written;
     }
+    let name = named.1;
     let before = std::mem::replace(
         &mut lower.place,
         Place {
@@ -241,14 +273,13 @@ fn builder_class(lower: &mut Lower, id: TypeId, asked: &Asked, name: &str) -> Ty
             method: None,
         },
     );
-    let mut decl = lower.empty_type(name.into(), TypeKind::Class);
+    let mut decl = lower.empty_type(name.clone(), TypeKind::Class);
     lower.place = before;
     decl.mods = Mods::PUBLIC.with(Mods::STATIC).with(Mods::GENERATED);
     decl.params = asked.params.clone();
     if asked.annotation == "SuperBuilder" {
-        let own = TypeRef::Named(
-            vec![(name.into(), vec![TypeRef::named("C"), TypeRef::named("B")])].into(),
-        );
+        let own =
+            TypeRef::Named(vec![(name, vec![TypeRef::named("C"), TypeRef::named("B")])].into());
         decl.params.push(TypeParam {
             name: "C".into(),
             bounds: vec![asked.built.clone()],

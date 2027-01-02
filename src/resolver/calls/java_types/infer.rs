@@ -21,6 +21,8 @@ pub(super) struct Bounds {
     pub(super) upper: Vec<Bound>,
     /// The wildcards whose capture the variable is: each is a type of its own (JLS §5.1.10).
     pub(super) captured: Vec<Bound>,
+    /// One of them was met again, which makes another type of it.
+    pub(super) is_captured_again: bool,
     /// The bounds that the declaration writes.
     pub(super) declared: Declared,
 }
@@ -112,8 +114,12 @@ impl Relation<'_, '_> {
 
     /// `List<? extends Number>` against `List<T>`: the variable is the capture, and no other type is.
     fn bound_by_capture(&mut self, var: u32, bound: Bound) -> Fit {
+        if !push(&mut self.var(var).captured, &bound) {
+            // What the others say of it was noted when it was met first.
+            self.var(var).is_captured_again = true;
+            return self.agree(&bound, &bound, |it, ty, _| it.unlike(ty));
+        }
         let of = self.var(var).clone();
-        self.var(var).captured.push(bound.clone());
         let mut fit = match &bound.ty {
             Ty::Extends(upper) => self.within_declared(var, upper),
             // The parameter that the wildcard stands for may have a bound of its own.
@@ -122,7 +128,8 @@ impl Relation<'_, '_> {
                 self.within_declared(var, &object).max(Fit::Maybe)
             }
         };
-        for it in of.equal.iter().chain(&of.lower).chain(&of.captured) {
+        let others = of.captured.iter().filter(|it| **it != bound);
+        for it in of.equal.iter().chain(&of.lower).chain(others) {
             fit = fit.min(self.agree(it, &bound, |it, ty, _| it.unlike(ty)));
         }
         for it in &of.upper {

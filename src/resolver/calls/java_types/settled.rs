@@ -109,6 +109,7 @@ impl Relation<'_, '_> {
         if !of.captured.is_empty() {
             return !refers
                 && of.captured.len() == 1
+                && !of.is_captured_again
                 && !others.any(|it| it.ty != self.world.object);
         }
         if refers {

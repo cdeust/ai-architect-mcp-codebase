@@ -39,6 +39,8 @@ pub(super) struct Lower<'a> {
     pub(super) root: Node<'a>,
     /// What the file declares, once the condition of a loop asks for it.
     pub(super) scopes: Option<super::scopes::Scopes>,
+    /// The builder that Lombok writes for each class, when nothing names it.
+    pub(super) builders: HashMap<TypeId, TypeId>,
     /// How many names and types stand in members that no text writes.
     copied: usize,
     /// How many bytes of arguments the members that Lombok writes ask.
@@ -82,6 +84,7 @@ pub(crate) fn lower<'a>(source: &'a str, root: Node<'a>, ids: &'a GraphIds) -> U
         },
         root,
         scopes: None,
+        builders: HashMap::new(),
         copied: 0,
         asked: 0,
     };

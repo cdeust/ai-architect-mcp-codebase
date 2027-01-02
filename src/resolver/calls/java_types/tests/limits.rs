@@ -631,3 +631,23 @@ fn many_lambdas_and_many_names_end() {
         format!("package p; {above} class C255 {{ }} {around} void t() {{ {names} }} {close}");
     assert!(bound(&[("p/A.java", &text)]).is_empty());
 }
+
+/// Second review of #680: each capture was compared with every one before it. Two captures of one wildcard are two types
+/// (JLS §5.1.10), so that `same(w, w)` is no call of the first method, and `javac` 21 takes the second.
+#[test]
+fn many_captures_of_one_wildcard_are_compared_once() {
+    let class = |body: &str| {
+        format!(
+            "package p; import java.util.List; class A {{ static List<?> w;
+static <T> void same(List<T> a, List<T> b) {{ }}
+static void same(Object a, Object b) {{ }}
+static <T> void m(List<T>... a) {{ }}
+static <T> void m(T a) {{ }}
+void t() {{ {body} }} }}"
+        )
+    };
+    let sites = bound(&[("p/A.java", &class("same(w, w); m(w); "))]);
+    assert_eq!(sites, ["6 same -> A.same:3", "6 m -> A.m:5"]);
+    let many = class(&format!("m({});", vec!["w"; 100_000].join(",")));
+    assert_eq!(bound(&[("p/A.java", &many)]).len(), 1);
+}
