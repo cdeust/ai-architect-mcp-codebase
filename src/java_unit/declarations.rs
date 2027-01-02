@@ -182,7 +182,15 @@ impl Lower<'_> {
             } else {
                 Vec::new()
             };
-            Method { params, ..method }
+            let fields = &self.unit.types[id as usize];
+            let last = components(fields).last();
+            let varargs = last.is_some_and(|it| it.mods.has(Mods::VARARGS)) && !params.is_empty();
+            let mods = method.mods.when(varargs, Mods::VARARGS);
+            Method {
+                params,
+                mods,
+                ..method
+            }
         } else {
             method
         };

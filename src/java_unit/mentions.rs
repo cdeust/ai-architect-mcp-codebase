@@ -21,39 +21,64 @@ const WITH_PROPERTIES: [&str; 9] = [
 
 /// Those of them where an operator is a call: `it[0]` one of `it.get(0)`.
 const WITH_OPERATORS: [&str; 4] = ["gradle", "groovy", "kt", "kts"];
-/// source: kotlinlang.org/docs/operator-overloading.html; groovy-lang.org/operators.html, "Operator overloading"
-const OPERATORS: [&str; 30] = [
+/// source: kotlinlang.org/docs/operator-overloading.html, kotlinlang.org/docs/delegated-properties.html;
+/// groovy-lang.org/operators.html, "Operator overloading"
+const OPERATORS: [&str; 50] = [
     "and",
     "asBoolean",
+    "asType",
+    "bitwiseNegate",
     "call",
     "compareTo",
     "contains",
     "dec",
     "div",
+    "divAssign",
     "equals",
     "get",
     "getAt",
+    "getValue",
+    "implies",
     "inc",
     "invoke",
     "isCase",
+    "isNotCase",
     "leftShift",
     "minus",
+    "minusAssign",
     "mod",
+    "modAssign",
     "multiply",
     "negative",
     "next",
     "not",
     "or",
     "plus",
+    "plusAssign",
     "positive",
     "power",
     "previous",
+    "provideDelegate",
     "putAt",
+    "rangeTo",
+    "rangeUntil",
     "rem",
+    "remAssign",
+    "remainder",
     "rightShift",
+    "rightShiftUnsigned",
     "set",
+    "setValue",
     "times",
+    "timesAssign",
+    "unaryMinus",
+    "unaryPlus",
+    "xor",
 ];
+
+/// How many values a declaration of Kotlin may take apart: `val (a, b) = it` calls `component1()` and `component2()`.
+/// source: a policy value; kotlinlang.org/docs/destructuring-declarations.html gives no bound.
+const MOST_COMPONENTS: usize = 64;
 
 /// Files that say to a build or to a framework which classes of the project to use: a jOOQ converter or a JAXB binding
 /// in the generated code, a bean of Spring.
@@ -134,6 +159,7 @@ pub(crate) fn unread(path: &str, text: Option<&str>) -> Unit {
     }
     if WITH_OPERATORS.contains(&extension) {
         mentions.extend(OPERATORS.map(Name::from));
+        mentions.extend((1..=MOST_COMPONENTS).map(|it| Name::from(format!("component{it}"))));
     }
     let build = super::build_file::is_one(path).then(|| {
         text.map_or_else(super::BuildFile::of_any, |it| {
@@ -195,6 +221,33 @@ fn settings(text: &str) -> Vec<Name> {
         .filter(|it| !it.is_empty())
         .map(Name::from)
         .collect()
+}
+
+/// The text with each `\\u006d` as the letter that it stands for (JLS §3.3): a backslash after an even number of others, one
+/// `u` or more, and four digits.
+pub(super) fn unescaped(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text.contains("\\u") {
+        return text.into();
+    }
+    let (mut found, mut rest) = (String::with_capacity(text.len()), text);
+    while let Some(at) = rest.find('\\') {
+        found.push_str(&rest[..at]);
+        let after = &rest[at + 1..];
+        let digits = after.trim_start_matches('u');
+        let code = digits.get(..4).filter(|_| digits.len() < after.len());
+        let letter = code.and_then(|it| u32::from_str_radix(it, 16).ok());
+        if let Some(letter) = letter.and_then(char::from_u32) {
+            found.push(letter);
+            rest = &digits[4..];
+            continue;
+        }
+        // The one after it is escaped, and starts nothing.
+        let pair = after.strip_prefix('\\');
+        found.push_str(if pair.is_some() { "\\\\" } else { "\\" });
+        rest = pair.unwrap_or(after);
+    }
+    found.push_str(rest);
+    found.into()
 }
 
 /// Every identifier (JLS §3.8) of the text, sorted, and the names that a statement may leave out.

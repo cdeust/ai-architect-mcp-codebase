@@ -196,23 +196,39 @@ impl<'m, 'b> Index<'m, 'b> {
         let directory = self.modules[module].directory;
         let outer = above(directory).filter_map(|it| self.by_directory.get(it));
         let outer = outer.flat_map(|it| &self.modules[*it as usize].builds);
-        let mut found = Vec::new();
+        let (mut found, mut managed) = (Vec::new(), Managed::default());
         for build in own.iter().chain(outer).chain(shared) {
             if build.is_open {
                 return None;
             }
+            managed.is_cut |= self.excludes(build);
             for it in &build.uses {
                 let to = self.by_directory(&it.of.name, directory)?;
+                let doubt = match (it.is_special, it.is_of_tests) {
+                    (true, _) => Doubt::Other,
+                    (_, true) => Doubt::OfTests,
+                    _ => Doubt::None,
+                };
                 found.extend(to.map(|to| Edge {
                     to,
-                    doubt: Doubt::None,
-                    is_kept: false,
+                    doubt,
+                    is_kept: it.is_kept,
                 }));
             }
         }
         Some(Asked {
             edges: found,
-            ..Asked::default()
+            managed,
+        })
+    }
+
+    /// Whether a build file takes a module of the project away from what its dependencies bring.
+    fn excludes(&self, build: &BuildFile) -> bool {
+        build.excluded.iter().any(|it| {
+            let is_any = it.contains(['*', '$']);
+            is_any
+                || self.by_artifact.contains_key(&**it)
+                || self.by_key.contains_key(&module_key(it))
         })
     }
 
@@ -305,6 +321,7 @@ impl<'m, 'b> Index<'m, 'b> {
     ) -> Option<()> {
         let (chain, is_whole) = self.inherited(own)?;
         for build in &chain {
+            found.is_cut |= self.excludes(build);
             let mut of_build: HashMap<u32, Given> = HashMap::new();
             for it in &build.managed {
                 let Some((to, doubt)) = self.artifact(&it.of)? else {

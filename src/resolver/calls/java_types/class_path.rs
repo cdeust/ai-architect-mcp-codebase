@@ -56,6 +56,8 @@ pub(super) struct Managed {
     pub(super) given: HashMap<u32, Given>,
     /// Something was not read, which may give one to any other module.
     pub(super) is_open: bool,
+    /// Something takes a module of the project away from what a dependency brings: another artifact may have its classes.
+    pub(super) is_cut: bool,
 }
 
 /// The modules on the class path of one, by their place: its own dependencies first, then those that these bring.
@@ -69,8 +71,9 @@ pub(super) fn class_path(module: u32, direct: &[Option<Asked>]) -> Option<HashMa
     let mut seen = HashMap::from([(module, own)]);
     let mut open = VecDeque::from([(module, Doubt::None)]);
     while let Some((at, doubt)) = open.pop_front() {
+        let asked = direct[at as usize].as_ref()?;
         // What a dependency brings that its build file does not say may be anything.
-        for it in &direct[at as usize].as_ref()?.edges {
+        for it in &asked.edges {
             let is_kept = it.is_kept && at != module;
             let doubt = if is_kept {
                 Doubt::Other
@@ -89,7 +92,8 @@ pub(super) fn class_path(module: u32, direct: &[Option<Asked>]) -> Option<HashMa
                 }
                 Entry::Vacant(free) => {
                     free.insert(Seen { place, doubt });
-                    open.push_back((it.to, doubt));
+                    let is_cut = asked.managed.is_cut;
+                    open.push_back((it.to, if is_cut { Doubt::Other } else { doubt }));
                 }
             }
         }

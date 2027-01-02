@@ -307,3 +307,22 @@ fn what_a_class_writes_once_is_not_held_by_each_of_its_members() {
     };
     assert_eq!([wide(1_000), wide(3_000)], [[false; 2], [true; 2]]);
 }
+
+/// Review of #679: `R {}` has the variable number of arguments of its record (JLS §8.10.4.2).
+#[test]
+fn a_compact_constructor_takes_as_many_arguments_as_its_record() {
+    let varargs = |text: &str| unit(text).types[0].methods[0].mods.has(Mods::VARARGS);
+    assert!(varargs("record R(int a, String... b) { R { } }"));
+    assert!(!varargs("record R(String[] b) { R { } }"));
+}
+
+/// Review of #679: `A.\\u006d()` calls `m`, and the parser reads an error there.
+#[test]
+fn a_name_written_with_escapes_is_a_mention() {
+    let found = unit("class B { static void t() { A.\\u006d(); A.g\\uuu006f(); } }");
+    for name in ["m", "go"] {
+        assert!(found.mentions.iter().any(|it| **it == *name), "{name}");
+    }
+    let text = super::mentions::unescaped("\\\\u006d \\u00e9 \\u12 \\");
+    assert_eq!(text, "\\\\u006d \u{e9} \\u12 \\");
+}

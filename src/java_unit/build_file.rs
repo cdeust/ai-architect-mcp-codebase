@@ -22,6 +22,8 @@ pub(crate) struct BuildFile {
     /// The lists of versions that it imports: what one of them manages counts here too.
     /// source: maven.apache.org, "Introduction to the Dependency Mechanism", "Importing Dependencies"
     pub(crate) lists: Vec<Artifact>,
+    /// The modules that it takes away from what its dependencies bring, by name; `*` for all.
+    pub(crate) excluded: Vec<Name>,
     /// It may ask for others: it adds sources of its own choice, or computes a name.
     pub(crate) is_open: bool,
     /// The release of Java that it asks for.
@@ -106,6 +108,10 @@ fn maven(text: &str) -> BuildFile {
         name: found.name,
     };
     let places = (&artifact, &parent);
+    let excluded = text.split("<exclusion>").skip(1).map(|it| {
+        let it = it.split("</exclusion>").next().unwrap_or(it);
+        between(it, "<artifactId>", "</artifactId>").map_or("*", str::trim)
+    });
     let (lists, managed): (Vec<_>, Vec<_>) =
         managed.partition(|it| between(it, "<scope>", "</scope>").map(str::trim) == Some("import"));
     let managed = managed.into_iter().map(|it| dependency(it, places));
@@ -122,6 +128,7 @@ fn maven(text: &str) -> BuildFile {
         is_open: is_open || uses.iter().any(|it| it.of.name.contains('$')),
         managed: managed.filter(|it| !it.is_special).collect(),
         lists: lists.collect(),
+        excluded: excluded.map(Name::from).collect(),
         uses,
         artifact,
         parent,
@@ -185,6 +192,7 @@ fn gradle(text: &str) -> BuildFile {
         ..BuildFile::default()
     };
     let is_path = |c: char| c.is_alphanumeric() || matches!(c, ':' | '-' | '_' | '.' | '/');
+    let mut last = Use::default();
     for (at, start) in text.match_indices("project(") {
         let rest = text[at + start.len()..].trim_start();
         let rest = rest
@@ -194,7 +202,11 @@ fn gradle(text: &str) -> BuildFile {
             Some(quoted) => {
                 let end = quoted.find(|c| !is_path(c)).unwrap_or(quoted.len());
                 found.is_open |= quoted[end..].starts_with('$');
-                found.uses.push(module(&quoted[..end]));
+                last = configured(&text[..at], &last);
+                // `project(path: ':a', configuration: 'tests')` is another thing than the classes of the module.
+                let more = quoted[end..].split(')').next().unwrap_or_default();
+                last.is_special |= more.contains("configuration");
+                found.uses.push(module(&quoted[..end], &last));
             }
             None => found.is_open = true,
         }
@@ -206,20 +218,64 @@ fn gradle(text: &str) -> BuildFile {
         }
         let rest = &text[at + start.len()..];
         let end = rest.find(|c| !is_name(c)).unwrap_or(rest.len());
-        found.uses.push(module(&rest[..end].replace('.', ":")));
+        last = configured(&text[..at], &last);
+        found
+            .uses
+            .push(module(&rest[..end].replace('.', ":"), &last));
     }
     found.is_open |= text.contains("srcDir");
+    found.excluded = excluded(text);
     found
 }
 
-/// A module of the same build of Gradle.
-fn module(path: &str) -> Use {
+/// The modules that the script excludes, and everything for a dependency that brings nothing.
+/// source: docs.gradle.org, "Excluding transitive dependencies"
+fn excluded(text: &str) -> Vec<Name> {
+    let of_line = |it: &str| it.split('\n').next().unwrap_or_default().to_owned();
+    let lines = text.split("exclude").skip(1).map(of_line);
+    let named = lines.filter_map(|it| {
+        let rest = it.split_once("module")?.1;
+        let quoted = rest.split(['"', '\'']).nth(1)?;
+        Some(Name::from(quoted))
+    });
+    let brings_nothing = text.contains("ransitive").then(|| "*".into());
+    named.chain(brings_nothing).collect()
+}
+
+/// What the configuration written before a dependency says of who sees it: `testImplementation(`. After a comma it is the
+/// one of the dependency before. One that is not known here may be anything.
+/// source: docs.gradle.org, "The Java Library Plugin", "The Java Library plugin configurations"
+fn configured(before: &str, last: &Use) -> Use {
+    let line = before.trim_end_matches([' ', '\t']);
+    let inner = before.trim_end().strip_suffix('(').map(str::trim_end);
+    let before = inner.unwrap_or(line);
+    if before.ends_with(',') && before.trim_end_matches(',').trim_end().ends_with(')') {
+        return last.clone();
+    }
+    let before = before.strip_suffix("rootProject.").unwrap_or(before);
+    let before = before.trim_end_matches([' ', '\t', '(', '"', '\'']);
+    let is_name = |c: char| c.is_alphanumeric() || c == '_';
+    let start = before.trim_end_matches(is_name).len();
+    let name = &before[start..];
+    let is_of_tests = name.starts_with("test") || name.contains("Test");
+    let goes_on = matches!(name, "api" | "compile" | "compileOnlyApi");
+    let is_compiled = goes_on || matches!(name, "implementation" | "compileOnly");
+    Use {
+        is_of_tests,
+        is_kept: !goes_on,
+        is_special: name.ends_with("untimeOnly") || !is_compiled && !is_of_tests,
+        ..Use::default()
+    }
+}
+
+/// A module of the same build of Gradle, seen as `configured` says.
+fn module(path: &str, configured: &Use) -> Use {
     Use {
         of: Artifact {
             name: key(path).into(),
             ..Artifact::default()
         },
-        ..Use::default()
+        ..configured.clone()
     }
 }
 
@@ -308,6 +364,48 @@ mod tests {
         assert_eq!(names(found), uses);
         assert!(read("build.gradle", "api project(name)").is_open);
         assert!(read("pom.xml", "<dependency><artifactId>${x}</artifactId>").is_open);
+    }
+
+    /// Review of #679: what a configuration does not put before the compiler.
+    #[test]
+    fn a_configuration_of_gradle_says_who_sees_a_module() {
+        let of = |text: &str| -> Vec<(bool, bool, bool)> {
+            let uses = read("build.gradle", text).uses.into_iter();
+            uses.map(|it| (it.is_of_tests, it.is_kept, it.is_special))
+                .collect()
+        };
+        let (api, own, tests) = (
+            (false, false, false),
+            (false, true, false),
+            (true, true, false),
+        );
+        let other = (false, true, true);
+        for (text, expected) in [
+            ("api project(':a')", vec![api]),
+            ("api(project(':a'))", vec![api]),
+            ("\"api\"(project(\":a\"))", vec![api]),
+            ("implementation(\n  project(':a')\n)", vec![own]),
+            ("implementation projects.a", vec![own]),
+            ("implementation rootProject.project(':a')", vec![own]),
+            ("api project(':a'), project(':b')", vec![api, api]),
+            ("testImplementation project(':a')", vec![tests]),
+            ("integrationTestImplementation(projects.a)", vec![tests]),
+            ("testRuntimeOnly project(':a')", vec![(true, true, true)]),
+            ("runtimeOnly(project(':a'))", vec![other]),
+            ("annotationProcessor project(':a')", vec![other]),
+            ("api\nproject(':a') { }", vec![other]),
+            (
+                "api project(path: ':a', configuration: 'x')",
+                vec![(false, false, true)],
+            ),
+        ] {
+            assert_eq!(of(text), expected, "{text}");
+        }
+        let excluded = |text: &str| read("build.gradle", text).excluded;
+        let text =
+            "api(project(':a')) { exclude group: 'g', module: 'b'\n exclude(module = \"c\") }";
+        assert_eq!(excluded(text), ["b".into(), "c".into()]);
+        assert_eq!(excluded("api(x) { transitive = false }"), ["*".into()]);
     }
 
     #[test]

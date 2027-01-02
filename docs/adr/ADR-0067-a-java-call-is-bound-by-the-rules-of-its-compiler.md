@@ -183,8 +183,9 @@ counts of 0.17.0 are in [the evaluation](../evaluation.md#calls-of-java-compared
 - A method or a constructor of an anonymous class has no node, so a call of it has no edge.
 - A supertype without source can declare a field that hides the name of a class (JLS §6.4.2). The name is taken for the
   class.
-- A build file is read as text. A dependency that it computes, a version catalog, an exclusion and the order of the class
-  path are not followed; Maven and Gradle are the only two that are read.
+- A build file is read as text. A dependency that it computes, a version catalog, an exclusion by group alone and the
+  order of the class path are not followed; Maven and Gradle are the only two that are read. An exclusion that names a
+  module of the project leaves open all that the dependencies bring.
 - Delegation in Kotlin (`class A : I by it`) calls each method of a Java interface, and nothing in the source names them.
 - A generated source that the repository holds is read as it stands there. The next build may write another one.
 - ADR-0068 compares names: a `::getName` in a Java file makes every method `getName` a `lower-bound`, although the rules

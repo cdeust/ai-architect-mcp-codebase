@@ -72,6 +72,37 @@ fn a_gradle_build_says_it_by_the_path_of_the_project() {
     assert_eq!(with("", on_b), ["b true", "b true"]);
     assert_eq!(with("", ""), [OUT, OUT]);
     assert_eq!(calls(&[]), ["a false", "a false"]);
+    // Review of #679: the compiler of the main sources does not read what the tests or the program ask for.
+    for other in ["testImplementation", "runtimeOnly", "jmh"] {
+        let on_b = format!("dependencies {{ {other}(project(':b')) }}");
+        assert_eq!(with(&on_b, ""), ["b false", "b false"], "{other}");
+    }
+}
+
+/// Review of #679: a module that is taken away from what a dependency brings is not seen through it.
+#[test]
+fn an_exclusion_leaves_open_what_a_dependency_brings() {
+    let pom = |name: &str, more: &str| {
+        format!("<project><artifactId>{name}</artifactId><version>1</version><dependencies>{more}</dependencies></project>")
+    };
+    let of = |excluded: &str| {
+        let on = |it: &str, more: &str| {
+            format!(
+                "<dependency><artifactId>{it}</artifactId><version>1</version>{more}</dependency>"
+            )
+        };
+        let without = format!("<exclusions><exclusion><groupId>g</groupId><artifactId>{excluded}</artifactId></exclusion></exclusions>");
+        let (app, mid) = (pom("app", &on("mid", &without)), pom("mid", &on("b", "")));
+        calls(&[
+            ("app/pom.xml", &app),
+            ("mid/pom.xml", &mid),
+            ("b/pom.xml", &pom("b", "")),
+            ("a/pom.xml", &pom("a", "")),
+        ])
+    };
+    assert_eq!(of("slf4j"), ["b true", "b true"]);
+    assert_eq!(of("b"), ["b false", "b false"]);
+    assert_eq!(of("*"), ["b false", "b false"]);
 }
 
 /// Gradle 8.14 ran this script: `next` was called from it.
