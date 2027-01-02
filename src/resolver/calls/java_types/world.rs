@@ -57,6 +57,9 @@ pub(super) struct Facts<'a> {
     pub(super) function: OnceLock<Option<super::functions::Functions>>,
 }
 
+/// The copy of a class that a file means, and whether it is sure, by the first copy of its name and the file.
+type Nearest = HashMap<(ClassId, u32), Option<(ClassId, bool)>>;
+
 pub(super) struct World<'a> {
     pub(super) files: &'a [File],
     pub(super) library: &'a Library,
@@ -77,7 +80,7 @@ pub(super) struct World<'a> {
     /// The classes that have a copy, by the first of them.
     pub(super) copies: HashMap<ClassId, Vec<ClassId>>,
     /// Which class of a name each file sees, by the first class of that name and the file.
-    nearest: RwLock<HashMap<(ClassId, u32), Option<(ClassId, bool)>>>,
+    nearest: RwLock<Nearest>,
     /// The directory that holds the packages of each file.
     pub(super) roots: Vec<&'a str>,
     pub(super) modules: Modules,
