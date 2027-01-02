@@ -15,6 +15,7 @@ mod completion;
 mod declarations;
 mod expressions;
 mod generated;
+mod gradle_build;
 mod gradle_release;
 mod java_release;
 mod lombok;

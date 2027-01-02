@@ -308,6 +308,59 @@ fn what_a_class_writes_once_is_not_held_by_each_of_its_members() {
     assert_eq!([wide(1_000), wide(3_000)], [[false; 2], [true; 2]]);
 }
 
+/// Second review of #679: each of these constructors read every field of its record again.
+#[test]
+fn the_fields_of_a_record_are_not_read_again_for_each_constructor() {
+    let (fields, makers) = (",a".repeat(200_000), "A{} ".repeat(100_000));
+    let found = unit(&format!("record A() {{ static int a{fields}; {makers} }}"));
+    assert_eq!(found.types[0].methods.len(), 100_000);
+}
+
+/// Second review of #679: each of these annotations read every later type of the file, and every method of the builder.
+#[test]
+fn a_builder_is_found_again_without_reading_the_file() {
+    let many = |of: &dyn Fn(usize) -> String| (0..10_000).map(of).collect::<String>();
+    let (makers, types) = (
+        many(&|it| format!("@Builder(toBuilder=true) A(int a{it}) {{ }} ")),
+        many(&|it| format!("class C{it} {{ }} ")),
+    );
+    let methods = many(&|it| format!("void m{it}() {{ }} "));
+    let found = unit(&format!(
+        "import lombok.Builder; class A {{ {types} {makers} static class ABuilder {{ {methods} ABuilder a7(int a7) {{ return this; }} }} }}"
+    ));
+    let builders: Vec<_> = found
+        .types
+        .iter()
+        .filter(|it| &*it.name == "ABuilder")
+        .collect();
+    assert_eq!(builders.len(), 1);
+    let marked = builders[0]
+        .methods
+        .iter()
+        .filter(|it| it.mods.has(Mods::MARKED));
+    assert_eq!(marked.map(|it| &*it.name).collect::<Vec<_>>(), ["a7"]);
+}
+
+/// A local class that has the name of a builder is another class.
+#[test]
+fn a_local_class_is_not_the_builder_of_the_class_around_it() {
+    let found =
+        unit("import lombok.Builder; @Builder class A { int a; void m() { class ABuilder { } } }");
+    let builders = found.types.iter().filter(|it| &*it.name == "ABuilder");
+    assert_eq!(
+        builders.map(|it| it.is_local).collect::<Vec<_>>(),
+        [true, false]
+    );
+}
+
+/// Second review of #679: an accent of its own is a letter for Java.
+#[test]
+fn a_name_with_a_combining_accent_is_doubted_where_no_parser_reads_it() {
+    let mentions = |text: &str| super::mentions::unread("a.jsp", Some(text)).mentions;
+    assert!(mentions("a.m\u{301}()").contains(&LOST.into()));
+    assert!(!mentions("a.\u{1e3f}()").contains(&LOST.into()));
+}
+
 /// Review of #679: `R {}` has the variable number of arguments of its record (JLS §8.10.4.2).
 #[test]
 fn a_compact_constructor_takes_as_many_arguments_as_its_record() {

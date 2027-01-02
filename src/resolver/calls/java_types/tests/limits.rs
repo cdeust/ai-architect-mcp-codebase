@@ -332,3 +332,47 @@ fn a_file_sees_its_own_class_then_the_nearest_of_a_name() {
     let sites = bound(&files);
     assert_eq!(sites.len(), 1, "{sites:?}");
 }
+
+/// Second review of #679: each component asked each bound of its type again.
+#[test]
+fn a_type_variable_is_asked_once_for_the_methods_of_its_bounds() {
+    let (bounds, list) = (vec!["I"; 50_000].join(" & "), ", T a".repeat(50_000));
+    let text = format!(
+        "package p; interface I {{ String toString(); }} record R<T extends {bounds}>(T b{list}) {{ }}"
+    );
+    let found = super::libraries::doubts(&[("p/A.java", &text)]);
+    assert!(
+        found.iter().any(|it| it.0.starts_with("I::toString")),
+        "{found:?}"
+    );
+}
+
+/// Second review of #679: the package stood in the name of each class of the file, and was read again for each name.
+#[test]
+fn a_long_package_or_import_is_held_once() {
+    let many = |of: &dyn Fn(usize) -> String| (0..20_000).map(of).collect::<String>();
+    let (package, path) = ("p".repeat(200_000), "q".repeat(200_000));
+    let types = many(&|it| format!("class C{it} {{ Gone{it} f; }} "));
+    let calls = many(&|it| format!("C{it}.f(); "));
+    let text = format!(
+        "package {package}; import {path}.Far; import {path}.in.*; {types} class Z {{ Far x; void m() {{ x.g(); {calls} }} }}"
+    );
+    assert!(text.len() < 1 << 20);
+    let sites = bound(&[("p/A.java", &text)]);
+    assert_eq!(sites.len(), 20_001);
+    assert!(sites[0].ends_with("g -> -"), "{}", sites[0]);
+}
+
+/// Second review of #679: what a shared supertype names was read again for each class under it.
+#[test]
+fn the_arguments_of_a_shared_supertype_are_read_once() {
+    let args = vec!["B"; 30_000].join(", ");
+    let many: String = (0..10_000)
+        .map(|it| format!("@Made abstract class C{it} extends A {{ }} "))
+        .collect();
+    let text = format!(
+        "package p; class B {{ B() {{ }} }} interface I<T> {{ }} interface M<T> {{ }} abstract class A implements I<M<{args}>> {{ }} {many}"
+    );
+    let found = super::libraries::doubts(&[("p/A.java", &text)]);
+    assert!(found.iter().any(|it| it.0.starts_with("B::")), "{found:?}");
+}

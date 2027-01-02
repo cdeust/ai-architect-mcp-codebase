@@ -432,7 +432,7 @@ impl World<'_> {
             Ty::Extends(it) => self.erased(it),
             Ty::Any | Ty::Super(_) => self.object.clone(),
             Ty::Array(it) => Ty::array_of(self.erased(it)),
-            Ty::Outside(name, _) => Ty::outside(name),
+            Ty::Outside(name, _) => Ty::outside(*name),
             _ => ty.clone(),
         }
     }

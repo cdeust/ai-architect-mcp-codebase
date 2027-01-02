@@ -215,7 +215,8 @@ fn settings(text: &str) -> Vec<Name> {
         let length = value.find(|c: char| !is_part(c)).unwrap_or(value.len());
         found.extend(value[..length].split('.'));
     }
-    found.extend(text.contains(LOST).then_some(LOST));
+    let is_other = |c: char| !c.is_ascii() && !c.is_alphanumeric();
+    found.extend(text.contains(is_other).then_some(LOST));
     found
         .into_iter()
         .filter(|it| !it.is_empty())
@@ -255,7 +256,9 @@ pub(super) fn names(text: &str) -> Vec<Name> {
     let is_part = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
     let words = text.split(|c| !is_part(c));
     let named = words.filter(|it| it.starts_with(|c: char| !c.is_ascii_digit()));
-    let lost = text.contains(LOST).then_some(LOST);
+    // An accent of its own, as in `n\u{303}`, is a part of a name for Java, and none here: a name may have lost it.
+    let is_other = |c: char| !c.is_ascii() && !c.is_alphanumeric();
+    let lost = text.contains(is_other).then_some(LOST);
     let all: BTreeSet<&str> = named.chain(UNNAMED).chain(lost).collect();
     all.into_iter().map(Name::from).collect()
 }

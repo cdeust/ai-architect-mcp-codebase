@@ -68,11 +68,14 @@ impl Doubts<'_, '_> {
 
     /// The classes in the signatures that an implementation of `class` has to fill.
     fn named_in_signatures(&mut self, class: ClassId, found: &mut Vec<ClassId>) {
-        for (above, args) in &self.world.ancestry(class).all {
-            args.iter().for_each(|it| classes_of(it, found));
+        for (above, _) in &self.world.ancestry(class).all {
             if !self.world.is_project(*above) || !self.asked.insert((*above, "signatures of")) {
                 continue;
             }
+            // The arguments of each supertype, from the class that writes them.
+            let above_it = self.world.direct(*above);
+            let written = above_it.iter().filter(|it| matches!(it, Ty::Class(..)));
+            written.for_each(|it| it.parts().iter().for_each(|it| classes_of(it, found)));
             let methods = self.world.decl(*above).methods.iter();
             for (method, signature) in methods.zip(self.world.signatures(*above)) {
                 if method.mods.has(Mods::ABSTRACT) {

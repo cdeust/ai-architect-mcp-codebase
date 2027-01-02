@@ -94,7 +94,7 @@ impl<'a> Walk<'_, 'a> {
             RefTarget::Expr(id) => match self.head(*id) {
                 Head::Value(value) => (value, false),
                 Head::Type(ty) => (Value::of(ty), true),
-                Head::Package(name) => (Value::of(Ty::outside(&name)), true),
+                Head::Package(name) => (Value::of(Ty::outside(name)), true),
             },
         };
         let is_settled = self.is_settled(&on.ty);
@@ -252,6 +252,7 @@ impl<'a> Walk<'_, 'a> {
             sure,
             poly: false,
             mixed: Mixed::No,
+            hides: false,
             tied: false,
         }
     }

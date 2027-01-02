@@ -1,8 +1,10 @@
 //! What the name of a type means where it is written (JLS §6.3, §6.4.1, §6.5.5).
+use super::imports::Imported;
+use super::paths::{Path, ROOT};
 use super::types::{ClassId, Ty, VarId};
 use super::walk::Slot;
-use super::world::{join, World};
-use crate::java_unit::{Import, Name, TypeParam, TypeRef};
+use super::world::World;
+use crate::java_unit::{Name, TypeParam, TypeRef};
 use std::sync::Arc;
 
 /// A place in the source, for the scope of a name.
@@ -96,7 +98,7 @@ impl World<'_> {
 
     /// `a.b.C.D`: the shortest prefix that names a class, then its member types (JLS §6.5.5.2).
     fn qualified(&self, parts: &[Part], at: &At, args: &dyn Fn(&Part) -> Arc<[Ty]>) -> Ty {
-        let mut name = String::new();
+        let mut name = ROOT;
         let mut found: Option<Ty> = None;
         for part in parts {
             found = match found {
@@ -105,14 +107,13 @@ impl World<'_> {
                     None => return Ty::Unknown,
                 },
                 _ => {
-                    name = join(&name, &part.0);
-                    let id = self.find(&name, at.file.unwrap_or(0));
+                    name = self.paths.under(name, &part.0);
+                    let id = self.find_at(name, at.file.unwrap_or(0));
                     id.map(|id| Ty::Class(id, args(part)))
                 }
             };
         }
-        found
-            .unwrap_or_else(|| Ty::Outside(name.into(), parts.last().map(args).unwrap_or_default()))
+        found.unwrap_or_else(|| Ty::Outside(name, parts.last().map(args).unwrap_or_default()))
     }
 
     /// A simple name: a type variable, a type declared around, one that the file imports, one of its package.
@@ -200,8 +201,8 @@ impl World<'_> {
         let declared = |id: ClassId| match self.file(id) {
             Some(_) => self.members.get(&(id, name)).copied(),
             None => {
-                let outer = self.library.name(id.0 - self.file_of.len() as u32);
-                self.find(&join(outer, name), 0)
+                let outer = self.api_paths[id.0 as usize - self.file_of.len()];
+                self.find_at(self.paths.known(outer, name)?, 0)
             }
         };
         if let Some(found) = declared(class) {
@@ -219,20 +220,19 @@ impl World<'_> {
     /// The types that a file sees without declaring them (JLS §7.5, §6.4.1): a single import first, then its own package,
     /// then the imports on demand.
     fn in_file(&self, name: &str, file: u32) -> Option<Ty> {
-        let unit = &self.files[file as usize].unit;
         let imports = &self.imports[file as usize];
         let Some(single) = imports.single(name) else {
             return Some(Ty::Unknown);
         };
         for it in single {
-            if let Some(found) = self.find_path(&it.path, file) {
+            if let Some(found) = self.find_path(it.path, file) {
                 return Some(Ty::plain(found));
             }
             if !it.is_static {
-                return Some(Ty::outside(&it.path));
+                return Some(Ty::outside(it.path));
             }
         }
-        if let Some(found) = self.find(&join(&unit.package, name), file) {
+        if let Some(found) = self.find_in(self.packages[file as usize], name, file) {
             return Some(Ty::plain(found));
         }
         let Some(on_demand) = imports.on_demand() else {
@@ -243,12 +243,14 @@ impl World<'_> {
 
     /// The type that an import on demand gives, that of `java.lang` among them. A name that two of them give is an error
     /// (JLS §6.4.1): then the program has an API without the younger one, and one of the project is as old as the program.
-    fn on_demand(&self, name: &str, file: u32, imports: &[&Import]) -> Option<ClassId> {
+    fn on_demand(&self, name: &str, file: u32, imports: &[Imported]) -> Option<ClassId> {
         let imported = imports.iter().filter_map(|it| {
-            let found = self.find(&join(&it.path, name), file);
-            found.or_else(|| self.member_type(self.find_path(&it.path, file)?, name))
+            let found = self.find_in(it.path, name, file);
+            found.or_else(|| self.member_type(self.find_path(it.path, file)?, name))
         });
-        let all = imported.chain(self.find(&join("java.lang", name), file));
+        let of_language = self.paths.known_all("java.lang");
+        let of_language = of_language.and_then(|it| self.find_in(it, name, file));
+        let all = imported.chain(of_language);
         let found = all.min_by_key(|it| (!self.is_project(*it), self.born(*it)))?;
         let is_late = self.is_late_type(found, file);
         let is_open = is_late && self.any_unread(file);
@@ -270,19 +272,18 @@ impl World<'_> {
     /// Whether an import on demand is that of a package, or of a type, that no source shows.
     fn any_unread(&self, file: u32) -> bool {
         let imports = &self.imports[file as usize];
-        let is_unread =
-            |it: &&Import| !it.path.starts_with("java.") && self.find(&it.path, file).is_none();
+        let is_unread = |it: &Imported| !it.is_of_java && self.find_at(it.path, file).is_none();
         let found = || imports.all_on_demand().iter().any(is_unread);
         *imports.any_unread.get_or_init(found)
     }
 
     /// `a.b.Outer.Inner`, where `Inner` may be inherited by `Outer`.
-    pub(super) fn find_path(&self, path: &str, file: u32) -> Option<ClassId> {
-        if let Some(found) = self.find(path, file) {
+    pub(super) fn find_path(&self, path: Path, file: u32) -> Option<ClassId> {
+        if let Some(found) = self.find_at(path, file) {
             return Some(found);
         }
-        let (outer, name) = path.rsplit_once('.')?;
-        self.member_type(self.find(outer, file)?, name)
+        let outer = self.find_at(self.paths.outer(path), file)?;
+        self.paths.named(path, |it| self.member_type(outer, it))
     }
 
     /// A name that no source declares: a class of a library, or one that a build generates.
@@ -290,13 +291,12 @@ impl World<'_> {
         let Some(file) = at.file else {
             return Ty::Unknown;
         };
-        let unit = &self.files[file as usize].unit;
         let inherits = std::iter::successors(at.class, |it| self.parent(*it))
             .any(|it| !self.ancestry(it).outside.is_empty());
         if inherits || self.any_unread(file) {
-            return Ty::outside(&format!("?{name}"));
+            return self.paths.guessed(name);
         }
-        Ty::outside(&join(&unit.package, name))
+        Ty::outside(self.paths.under(self.packages[file as usize], name))
     }
 }
 

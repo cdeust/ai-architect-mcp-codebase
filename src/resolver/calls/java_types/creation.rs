@@ -64,8 +64,16 @@ impl<'a> Walk<'_, 'a> {
             let own = ClassId(start + body);
             self.class_body(own);
             // The expression has the type of this class (JLS §15.9.5), which may give a method a result of its own. That of
-            // `new T<>() {..}` stays the one of `T`, whose arguments no source writes.
-            if !new.diamond && matches!(value.ty, Ty::Class(..)) {
+            // `new T<>() {..}` stays the one of `T`, whose arguments no source writes: what its members are is then open.
+            if new.diamond {
+                let decl = self.world.decl(own);
+                let is_bare = decl.methods.is_empty() && decl.fields.is_empty();
+                return Value {
+                    hides: !is_bare,
+                    ..value
+                };
+            }
+            if matches!(value.ty, Ty::Class(..)) {
                 return Value {
                     ty: Ty::Class(own, std::sync::Arc::from([])),
                     ..value

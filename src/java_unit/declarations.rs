@@ -73,8 +73,13 @@ impl Lower<'_> {
     }
 
     pub(super) fn push_type(&mut self, decl: TypeDecl) -> TypeId {
+        let id = self.unit.types.len() as TypeId;
+        if let Some(parent) = decl.parent.filter(|_| !decl.is_local) {
+            let named = (parent, decl.name.clone());
+            self.members.entry(named).or_insert(id);
+        }
         self.unit.types.push(decl);
-        (self.unit.types.len() - 1) as TypeId
+        id
     }
 
     /// Runs `read` with the reader inside the type `id`.
@@ -175,21 +180,20 @@ impl Lower<'_> {
         let method = if compact {
             // JLS §8.10.4.2: its parameters are those of the record header.
             let size = |it: &TypeDecl| components(it).map(|it| 1 + it.ty.size()).sum();
-            let params = if self.may_copy(id, size) {
-                components(&self.unit.types[id as usize])
-                    .map(|it| (it.name.clone(), it.ty.clone()))
-                    .collect()
+            // Past the limit nothing is read: a record may have as many of these constructors as the file has room for.
+            if self.may_copy(id, size) {
+                let of_record = components(&self.unit.types[id as usize]);
+                let varargs = of_record.clone().last();
+                let varargs = varargs.is_some_and(|it| it.mods.has(Mods::VARARGS));
+                Method {
+                    params: of_record
+                        .map(|it| (it.name.clone(), it.ty.clone()))
+                        .collect(),
+                    mods: method.mods.when(varargs, Mods::VARARGS),
+                    ..method
+                }
             } else {
-                Vec::new()
-            };
-            let fields = &self.unit.types[id as usize];
-            let last = components(fields).last();
-            let varargs = last.is_some_and(|it| it.mods.has(Mods::VARARGS)) && !params.is_empty();
-            let mods = method.mods.when(varargs, Mods::VARARGS);
-            Method {
-                params,
-                mods,
-                ..method
+                method
             }
         } else {
             method
@@ -350,8 +354,13 @@ impl Lower<'_> {
         let id = self.type_declaration(node)?;
         let decl = &mut self.unit.types[id as usize];
         decl.is_local = true;
+        let named = decl.parent.map(|it| (it, decl.name.clone()));
         // JLS §6.3: the rest of the block, or of the group of a `switch`.
         decl.until = node.parent().unwrap_or(node).end_byte() as u32;
+        // It was read as a member.
+        if let Some(named) = named.filter(|it| self.members.get(it) == Some(&id)) {
+            self.members.remove(&named);
+        }
         Some(Stmt::Type(id))
     }
 
@@ -360,7 +369,8 @@ impl Lower<'_> {
     }
 }
 
-/// The components of a record.
-fn components(decl: &TypeDecl) -> impl Iterator<Item = &Field> {
-    decl.fields.iter().filter(|it| it.mods.has(Mods::GENERATED))
+/// The components of a record: its first fields, before those that its body declares.
+fn components(decl: &TypeDecl) -> impl Iterator<Item = &Field> + Clone {
+    let fields = decl.fields.iter();
+    fields.take_while(|it| it.mods.has(Mods::GENERATED))
 }

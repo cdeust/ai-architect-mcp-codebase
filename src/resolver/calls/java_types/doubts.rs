@@ -2,7 +2,7 @@
 //! bound, with the reason in words. The causes are those of the language, of Lombok and of the annotations that the
 //! sources write; none is a guess on a name.
 use super::names::{At, Locals};
-use super::types::{ClassId, MethodId, Ty};
+use super::types::{ClassId, MethodId, Ty, VarId};
 use super::walk::{Found, Target};
 use super::world::World;
 use super::Around;
@@ -16,6 +16,7 @@ pub(super) fn all(world: &World, found: &[Found], around: &Around) -> BTreeMap<S
         world,
         all: BTreeMap::new(),
         asked: HashSet::new(),
+        whole: HashSet::new(),
     };
     for id in found.iter().flat_map(|it| &it.inserted) {
         doubts.add(*id, Doubt::Inserted);
@@ -62,6 +63,14 @@ pub(super) struct Doubts<'w, 'a> {
     all: BTreeMap<String, Doubt>,
     /// What was asked of a class: the methods of a name, or what a caller says of it.
     pub(super) asked: HashSet<(ClassId, &'static str)>,
+    /// The classes, with all that they inherit, and the type variables that were asked for the methods of a name.
+    whole: HashSet<(Whole, &'static str)>,
+}
+
+#[derive(PartialEq, Eq, Hash)]
+enum Whole {
+    Class(ClassId),
+    Var(VarId),
 }
 
 impl Doubts<'_, '_> {
@@ -138,6 +147,9 @@ impl Doubts<'_, '_> {
         let world = self.world;
         match on {
             Ty::Class(class, _) => {
+                if !self.whole.insert((Whole::Class(*class), name)) {
+                    return;
+                }
                 let all = &world.ancestry(*class).all;
                 // No class inherits a constructor.
                 let all = &all[..if name == CONSTRUCTOR { 1 } else { all.len() }];
@@ -160,6 +172,9 @@ impl Doubts<'_, '_> {
                 }
             }
             Ty::Var(var) => {
+                if !self.whole.insert((Whole::Var(*var), name)) {
+                    return;
+                }
                 let bounds = world.var_bounds(*var).iter();
                 bounds.for_each(|it| self.called(it, (name, count), doubt));
             }

@@ -27,6 +27,10 @@ pub(super) struct Lower<'a> {
     pub(super) bodies: HashMap<usize, TypeId>,
     /// The methods that the source gives a type to which a processor adds some, by their names in lower case.
     pub(super) written: HashMap<TypeId, HashSet<String>>,
+    /// The first member type of each name in a type.
+    pub(super) members: HashMap<(TypeId, Name), TypeId>,
+    /// The methods of a builder that the source gives it, by name, without those that are marked.
+    pub(super) unmarked: HashMap<TypeId, HashMap<Name, Vec<usize>>>,
     /// What the annotations ask of the imports, which a file may have as many of.
     pub(super) imported: Imported,
     /// How many names and types stand in members that no text writes.
@@ -61,6 +65,8 @@ pub(crate) fn lower(source: &str, root: Node, ids: &GraphIds) -> Unit {
         place: Place::default(),
         bodies: HashMap::new(),
         written: HashMap::new(),
+        members: HashMap::new(),
+        unmarked: HashMap::new(),
         imported: Imported {
             in_full: source.contains("@lombok."),
             ..Imported::default()

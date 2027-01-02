@@ -283,7 +283,7 @@ impl<'w, 'a> Relation<'w, 'a> {
     }
 
     fn is_foreign(&self, ty: &Ty) -> bool {
-        matches!(ty, Ty::Outside(name, _) if self.world.is_foreign(name))
+        matches!(ty, Ty::Outside(name, _) if self.world.paths.is_foreign(*name))
     }
 
     /// Whether a class that no source shows can be a subtype of `b`: never of a final class (JLS §8.1.1.2).
@@ -346,7 +346,7 @@ impl<'w, 'a> Relation<'w, 'a> {
                     Fit::Maybe
                 } else if x == y {
                     self.same_args(xs, ys)
-                } else if x.starts_with('?') || y.starts_with('?') {
+                } else if [x, y].iter().any(|it| self.world.paths.is_guessed(**it)) {
                     Fit::Maybe
                 } else {
                     Fit::No

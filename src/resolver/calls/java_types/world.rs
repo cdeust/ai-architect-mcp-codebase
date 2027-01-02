@@ -2,6 +2,7 @@
 use super::imports::Imports;
 use super::library::Library;
 use super::modules::{Modules, Sight};
+use super::paths::{Path, Paths, ROOT};
 use super::types::{box_name, ClassId, MethodId, Ty, VarId, BOXED};
 use crate::java_unit::{Method, Prim, TypeDecl, TypeKind, Unit};
 use std::collections::HashMap;
@@ -60,6 +61,13 @@ pub(super) struct Facts<'a> {
 /// The copy of a class that a file means, and whether it is sure, by the first copy of its name and the file.
 type Nearest = HashMap<(ClassId, u32), Option<(ClassId, bool)>>;
 
+/// The classes of one full name: those of the project, in the order of their files, and that of the Java API.
+#[derive(Default)]
+struct OfName {
+    classes: Vec<ClassId>,
+    api: Option<u32>,
+}
+
 pub(super) struct World<'a> {
     pub(super) files: &'a [File],
     pub(super) library: &'a Library,
@@ -67,14 +75,19 @@ pub(super) struct World<'a> {
     pub(super) starts: Vec<u32>,
     /// The file of each class of the project.
     pub(super) file_of: Vec<u32>,
-    pub(super) names: HashMap<String, Vec<ClassId>>,
+    pub(super) paths: Paths<'a>,
+    /// The classes of each full name.
+    names: HashMap<Path, OfName>,
+    /// The package of each file.
+    pub(super) packages: Vec<Path>,
+    /// The name of each class of the Java API, and its package.
+    pub(super) api_paths: Vec<Path>,
+    api_packages: Vec<Path>,
     /// The types that stand in the body of a class, by name: its members, and those of its methods.
     pub(super) inside: HashMap<(ClassId, &'a str), Vec<ClassId>>,
     /// The first member type of each name in the body of a class.
     pub(super) members: HashMap<(ClassId, &'a str), ClassId>,
     pub(super) imports: Vec<Imports<'a>>,
-    /// The first two identifiers of each package of the project.
-    pub(super) packages: std::collections::HashSet<String>,
     /// The first class of the same full name: two copies of a class are one type for the compiler of each.
     pub(super) same_as: Vec<ClassId>,
     /// The classes that have a copy, by the first of them.
@@ -98,11 +111,14 @@ impl<'a> World<'a> {
             library,
             starts: Vec::with_capacity(files.len()),
             file_of: Vec::new(),
+            paths: Paths::new(),
             names: HashMap::new(),
+            packages: Vec::with_capacity(files.len()),
+            api_paths: Vec::with_capacity(library.len()),
+            api_packages: Vec::with_capacity(library.len()),
             inside: HashMap::new(),
             members: HashMap::new(),
-            imports: files.iter().map(|it| Imports::of(&it.unit)).collect(),
-            packages: Default::default(),
+            imports: Vec::with_capacity(files.len()),
             same_as: Vec::new(),
             copies: HashMap::new(),
             nearest: Default::default(),
@@ -116,7 +132,10 @@ impl<'a> World<'a> {
         for (index, file) in files.iter().enumerate() {
             world.add_file(index as u32, file);
         }
-        let copied = world.names.values().filter(|it| it.len() > 1);
+        world.add_library();
+        world.paths.close();
+        let copied = world.names.values().map(|it| &it.classes);
+        let copied = copied.filter(|it| it.len() > 1);
         world.copies = copied.map(|it| (it[0], it.clone())).collect();
         let count = world.file_of.len() + library.len();
         world.facts.resize_with(count, Facts::default);
@@ -133,8 +152,11 @@ impl<'a> World<'a> {
     fn add_file(&mut self, index: u32, file: &'a File) {
         let start = self.file_of.len() as u32;
         self.starts.push(start);
-        self.packages.insert(owner(&file.unit.package).to_owned());
-        let mut names: Vec<Option<String>> = Vec::with_capacity(file.unit.types.len());
+        let package = self.paths.add_package(&file.unit.package);
+        self.packages.push(package);
+        let imports = Imports::of(&file.unit, &mut self.paths);
+        self.imports.push(imports);
+        let mut names: Vec<Option<Path>> = Vec::with_capacity(file.unit.types.len());
         for (i, decl) in file.unit.types.iter().enumerate() {
             let id = ClassId(start + i as u32);
             self.file_of.push(index);
@@ -147,17 +169,34 @@ impl<'a> World<'a> {
             }
             let outer = match decl.parent {
                 _ if decl.is_local => None,
-                None => Some(file.unit.package.to_string()),
-                Some(parent) => names.get(parent as usize).cloned().flatten(),
+                None => Some(package),
+                Some(parent) => names.get(parent as usize).copied().flatten(),
             };
-            let name = outer.map(|it| join(&it, &decl.name));
-            let same = name.as_ref().map_or(id, |name| {
-                let list = self.names.entry(name.clone()).or_default();
+            let name = outer.map(|it| self.paths.add(it, &decl.name));
+            let same = name.map_or(id, |name| {
+                let list = &mut self.names.entry(name).or_default().classes;
                 list.push(id);
                 list[0]
             });
             self.same_as.push(same);
             names.push(name);
+        }
+    }
+
+    fn add_library(&mut self) {
+        let library: &'a Library = self.library;
+        for index in 0..library.len() as u32 {
+            let (mut path, mut package, mut is_package) = (ROOT, ROOT, true);
+            for name in library.name(index).split('.') {
+                is_package &= !name.starts_with(char::is_uppercase);
+                path = self.paths.add(path, name);
+                if is_package {
+                    package = path;
+                }
+            }
+            self.names.entry(path).or_default().api = Some(index);
+            self.api_paths.push(path);
+            self.api_packages.push(package);
         }
     }
 
@@ -226,26 +265,30 @@ impl<'a> World<'a> {
         at
     }
 
-    pub(super) fn package(&self, class: ClassId) -> &str {
-        if self.is_project(class) {
-            return &self.unit(class).package;
+    /// The package of a class.
+    pub(super) fn package(&self, class: ClassId) -> Path {
+        match self.file(class) {
+            Some(file) => self.packages[file as usize],
+            None => self.api_packages[class.0 as usize - self.file_of.len()],
         }
-        let name = self.library.name(class.0 - self.file_of.len() as u32);
-        let of_type = |it: &str| it.starts_with(char::is_uppercase);
-        let end = name.split('.').take_while(|it| !of_type(it));
-        let length: usize = end.map(|it| it.len() + 1).sum();
-        &name[..length.saturating_sub(1)]
     }
 
     /// The class of that full name, as the file `from` sees it.
     pub(super) fn find(&self, name: &str, from: u32) -> Option<ClassId> {
-        if let Some(list) = self.names.get(name) {
-            if let Some(found) = self.nearest(list, from) {
-                return Some(found.0);
-            }
-        }
-        let found = self.library.find(name)?;
-        Some(ClassId(self.file_of.len() as u32 + found))
+        self.find_at(self.paths.known_all(name)?, from)
+    }
+
+    pub(super) fn find_in(&self, outer: Path, name: &str, from: u32) -> Option<ClassId> {
+        self.find_at(self.paths.known(outer, name)?, from)
+    }
+
+    pub(super) fn find_at(&self, path: Path, from: u32) -> Option<ClassId> {
+        let named = self.names.get(&path)?;
+        let found = self.nearest(&named.classes, from).map(|it| it.0);
+        found.or_else(|| {
+            let api = named.api?;
+            Some(ClassId(self.file_of.len() as u32 + api))
+        })
     }
 
     /// Among classes of one name, the one that `from` sees; and whether it can be no other. None when its build shows none
@@ -359,26 +402,6 @@ impl<'a> World<'a> {
         )
     }
 
-    /// Whether a class without source belongs to a library, and not to code that a build generates from the project: its
-    /// full name is known, and no package of the project shares its first two identifiers.
-    pub(super) fn is_foreign(&self, name: &str) -> bool {
-        let Some((outer, _)) = name.rsplit_once('.') else {
-            return false;
-        };
-        // JLS §6.1: a package is written in small letters, a class is not.
-        let end = name
-            .match_indices('.')
-            .find(|it| name[it.0 + 1..].starts_with(char::is_uppercase));
-        let package = end.map_or(outer, |it| &name[..it.0]);
-        !name.starts_with('?') && !self.packages.contains(owner(package))
-    }
-
-    /// Whether a package of the project starts with this identifier.
-    pub(super) fn starts_a_package(&self, name: &str) -> bool {
-        let mut packages = self.packages.iter();
-        packages.any(|it| it.split('.').next() == Some(name))
-    }
-
     /// The type of `this` in `class`: its own variables are its arguments.
     pub(super) fn this_type(&self, class: ClassId) -> Ty {
         let count = self.decl(class).params.len() as u16;
@@ -400,20 +423,6 @@ impl<'a> World<'a> {
     pub(super) fn api_name(&self, class: ClassId) -> &str {
         let index = (class.0 as usize).checked_sub(self.file_of.len());
         index.map_or("", |it| self.library.name(it as u32))
-    }
-}
-
-/// `com.acme` of `com.acme.shop.Cart`.
-fn owner(name: &str) -> &str {
-    let second = name.match_indices('.').nth(1);
-    second.map_or(name, |it| &name[..it.0])
-}
-
-pub(super) fn join(package: &str, name: &str) -> String {
-    if package.is_empty() {
-        name.to_owned()
-    } else {
-        format!("{package}.{name}")
     }
 }
 

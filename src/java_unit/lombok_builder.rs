@@ -3,7 +3,7 @@ use super::generated::method;
 use super::lombok::{capitalized, with_parameters, Annotations, Read, MOST_OF_A_CLASS};
 use super::lower::{children, Lower, Place};
 use super::{Method, Mods, Name, TypeDecl, TypeId, TypeKind, TypeParam, TypeRef};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
 /// What one annotation asks for.
@@ -136,9 +136,18 @@ fn singular(marks: &Annotations) -> Option<String> {
 impl Lower<'_> {
     /// Marks the methods of these names that the source declares: the code of Lombok calls them.
     fn mark_written(&mut self, id: TypeId, names: &HashSet<Name>) {
-        let methods = self.unit.types[id as usize].methods.iter_mut();
-        for it in methods.filter(|it| !it.mods.has(Mods::GENERATED) && names.contains(&it.name)) {
-            it.mods = it.mods.with(Mods::MARKED);
+        let methods = &mut self.unit.types[id as usize].methods;
+        // Each `@Builder` of a class may ask the same builder.
+        let unmarked = self.unmarked.entry(id).or_insert_with(|| {
+            let mut all: HashMap<Name, Vec<usize>> = HashMap::new();
+            let written = methods.iter().enumerate();
+            for (index, it) in written.filter(|it| !it.1.mods.has(Mods::GENERATED)) {
+                all.entry(it.name.clone()).or_default().push(index);
+            }
+            all
+        });
+        for index in names.iter().filter_map(|it| unmarked.remove(it)).flatten() {
+            methods[index].mods = methods[index].mods.with(Mods::MARKED);
         }
     }
 }
@@ -223,12 +232,8 @@ fn setters(part: &Part, own: &TypeRef, prefix: &str) -> Vec<Method> {
 
 /// The nested class of that name, which the source may have begun.
 fn builder_class(lower: &mut Lower, id: TypeId, asked: &Asked, name: &str) -> TypeId {
-    // A type stands after the one around it, and those before are all of the file.
-    let mut later = lower.unit.types.iter().enumerate().skip(id as usize + 1);
-    let written =
-        later.find(|(_, it)| it.parent == Some(id) && !it.is_local && it.name.as_ref() == name);
-    if let Some((found, _)) = written {
-        return found as TypeId;
+    if let Some(written) = lower.members.get(&(id, name.into())) {
+        return *written;
     }
     let before = std::mem::replace(
         &mut lower.place,

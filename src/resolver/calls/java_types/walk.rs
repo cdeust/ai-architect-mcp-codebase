@@ -21,6 +21,8 @@ pub(super) struct Value {
     pub(super) poly: bool,
     /// It is one of several values, as an argument each has to fit the parameter by its own type (JLS §15.25, §15.28.1).
     pub(super) mixed: Mixed,
+    /// Its class declares members that its type does not show.
+    pub(super) hides: bool,
     /// A type parameter that its type leaves open is not free for that: it has a bound, or stands in two places.
     pub(super) tied: bool,
 }
@@ -44,6 +46,7 @@ impl Value {
             sure: true,
             poly: false,
             mixed: Mixed::No,
+            hides: false,
             tied: false,
         }
     }
@@ -303,7 +306,7 @@ impl<'w, 'a> Walk<'w, 'a> {
     /// can generate the type.
     pub(super) fn outside(&self, ty: &Ty) -> (Target, bool) {
         match ty {
-            Ty::Outside(name, _) => (Target::Outside, self.world.is_foreign(name)),
+            Ty::Outside(name, _) => (Target::Outside, self.world.paths.is_foreign(*name)),
             Ty::Class(..) | Ty::Array(_) | Ty::Var(_) | Ty::All(_) => (Target::Outside, false),
             _ => (Target::Unknown, false),
         }
@@ -374,7 +377,7 @@ impl<'w, 'a> Walk<'w, 'a> {
             return Some(Value::unknown());
         };
         let single = single.iter().filter(|it| it.is_static);
-        for (class, _) in single.filter_map(|it| it.path.rsplit_once('.')) {
+        for class in single.map(|it| self.world.paths.outer(it.path)) {
             let Some(id) = self.world.find_path(class, self.file) else {
                 return Some(Value::unknown());
             };
@@ -387,7 +390,7 @@ impl<'w, 'a> Walk<'w, 'a> {
             if !fuel::spend(fuel::OF_AN_IMPORT) {
                 return Some(Value::unknown());
             }
-            let id = self.world.find_path(&it.path, self.file)?;
+            let id = self.world.find_path(it.path, self.file)?;
             self.static_field(id, name)
         })
     }

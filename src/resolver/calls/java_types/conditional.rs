@@ -89,6 +89,7 @@ impl<'a> Walk<'_, 'a> {
             poly: values.iter().any(|it| it.0.poly),
             mixed,
             tied: values.iter().any(|it| it.0.tied),
+            hides: values.iter().any(|it| it.0.hides),
             ty,
         })
     }
@@ -96,6 +97,8 @@ impl<'a> Walk<'_, 'a> {
     /// The value where no target fixes the type arguments that are left open (JLS §18.5.2.1): each of them is `Object`, or
     /// what its bounds say, which is not read here.
     pub(super) fn standalone(&self, value: Value) -> Value {
+        let hides = value.hides;
+        let value = value.doubted(!hides);
         let is_open = |it: &Ty| *it == Ty::Free;
         if !value.ty.any(&is_open) {
             // Another of its values may have left open what this type says.

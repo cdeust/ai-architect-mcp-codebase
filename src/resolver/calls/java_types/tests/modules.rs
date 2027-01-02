@@ -79,6 +79,29 @@ fn a_gradle_build_says_it_by_the_path_of_the_project() {
     }
 }
 
+/// Review of #679: only what is not transitive leaves open what a dependency brings.
+#[test]
+fn a_gradle_dependency_brings_its_own_unless_it_says_no() {
+    let of = |app: &str| {
+        calls(&[
+            ("app/build.gradle", app),
+            ("mid/build.gradle", "dependencies { api(project(':b')) }"),
+            ("b/build.gradle", ""),
+            ("a/build.gradle", ""),
+        ])
+    };
+    let on_mid = "api(project(':mid'))";
+    assert_eq!(of(on_mid), ["b true", "b true"]);
+    for (more, is_sure) in [("isTransitive = true", true), ("transitive = false", false)] {
+        let found = of(&format!("{on_mid} {{ {more} }}"));
+        assert_eq!(
+            found,
+            [format!("b {is_sure}"), format!("b {is_sure}")],
+            "{more}"
+        );
+    }
+}
+
 /// Review of #679: a module that is taken away from what a dependency brings is not seen through it.
 #[test]
 fn an_exclusion_leaves_open_what_a_dependency_brings() {

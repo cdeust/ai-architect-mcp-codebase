@@ -1,4 +1,5 @@
 //! The types of the resolver (JLS §4), and the substitution of their variables.
+use super::paths::Path;
 use crate::java_unit::Prim;
 use std::sync::Arc;
 
@@ -26,8 +27,8 @@ pub(super) enum Ty {
     Null,
     /// The arguments are empty for a class without parameters and for a raw type (JLS §4.8).
     Class(ClassId, Arc<[Ty]>),
-    /// A class that no source shows, by its full name; with a leading `?` when only its simple name is known.
-    Outside(Arc<str>, Arc<[Ty]>),
+    /// A class that no source shows, by its full name.
+    Outside(Path, Arc<[Ty]>),
     Array(Arc<Ty>),
     Var(VarId),
     /// An inference variable of the call being resolved (JLS §18.1.1).
@@ -75,8 +76,8 @@ impl Ty {
     }
 
     /// The class of that full name, which no source shows.
-    pub(super) fn outside(name: &str) -> Ty {
-        Ty::Outside(name.into(), Arc::new([]))
+    pub(super) fn outside(name: Path) -> Ty {
+        Ty::Outside(name, Arc::new([]))
     }
 
     pub(super) fn is_void(&self) -> bool {
@@ -136,9 +137,7 @@ impl Ty {
         let mut one = |it: &Ty| it.replaced(of, left);
         Some(match self {
             Ty::Class(id, args) if !args.is_empty() => Ty::Class(*id, each(args, one)?),
-            Ty::Outside(name, args) if !args.is_empty() => {
-                Ty::Outside(name.clone(), each(args, one)?)
-            }
+            Ty::Outside(name, args) if !args.is_empty() => Ty::Outside(*name, each(args, one)?),
             Ty::Near(parts) => Ty::Near(each(parts, one)?),
             Ty::All(parts) => Ty::All(each(parts, one)?),
             Ty::Array(it) => match one(it)? {

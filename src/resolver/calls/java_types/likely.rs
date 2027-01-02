@@ -149,7 +149,7 @@ impl Walk<'_, '_> {
             |ty: &Ty| matches!(ty, Ty::Class(..)) && relation_to(self, ty, &throwable) == Fit::Yes;
         match &value.ty {
             // By convention (JLS §6.1) the name of a `Throwable` ends so.
-            Ty::Outside(name, _) if name.ends_with("Exception") || name.ends_with("Error") => {
+            Ty::Outside(name, _) if self.world.paths.named(*name, is_of_a_throwable) => {
                 i32::from(is_throwable(param))
             }
             Ty::Near(list) => {
@@ -161,8 +161,7 @@ impl Walk<'_, '_> {
                 let is_own = matches!(param, Ty::Class(id, _) if self.world.is_project(*id));
                 let says =
                     |it: &Ty| is_named(self, it, param) || relation_to(self, it, param) == Fit::Yes;
-                let is_attribute =
-                    |it: &Ty| matches!(it, Ty::Outside(name, _) if name.starts_with('?'));
+                let is_attribute = |it: &Ty| matches!(it, Ty::Outside(name, _) if self.world.paths.is_guessed(*name));
                 if list.iter().any(says) {
                     1
                 } else if matches!(param, Ty::Outside(..)) && list.iter().any(is_attribute) {
@@ -203,18 +202,18 @@ fn is_named(walk: &Walk, a: &Ty, b: &Ty) -> bool {
         let before = a.strip_suffix(b.as_str());
         before.is_some_and(|it| it.is_empty() || b.starts_with(char::is_uppercase))
     };
-    let a = simple(a);
-    ends(a) || a.strip_suffix('s').is_some_and(ends)
+    let named = |a: &str| ends(a) || a.strip_suffix('s').is_some_and(ends);
+    walk.world.paths.named(*a, named)
+}
+
+fn is_of_a_throwable(name: &str) -> bool {
+    name.ends_with("Exception") || name.ends_with("Error")
 }
 
 fn name_of(walk: &Walk, ty: &Ty) -> Option<String> {
     match ty {
-        Ty::Outside(name, _) => Some(simple(name).to_owned()),
+        Ty::Outside(name, _) => Some(walk.world.paths.named(*name, str::to_owned)),
         Ty::Class(id, _) => Some(walk.world.decl(*id).name.to_string()),
         _ => None,
     }
-}
-
-fn simple(name: &str) -> &str {
-    name.rsplit(['.', '?']).next().unwrap_or(name)
 }

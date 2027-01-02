@@ -332,3 +332,30 @@ class A {{
         );
     }
 }
+
+/// Second review of #679: `javac` 21 takes `pick(String)`, by the result that the class without a name declares.
+#[test]
+fn an_anonymous_diamond_with_members_proves_no_result() {
+    check(
+        "package p;
+class A {
+  static class Base<T> { Base(T x) { } Object value() { return null; } }
+  void pick(Object o) { }
+  void pick(String s) { }
+  void t() {
+    var v = new Base<>(\"\") { @Override public String value() { return \"\"; } };
+    pick(v.value());
+    var w = new Base<>(\"\") { };
+    pick(w.value());
+  }
+}",
+        &[
+            "7 Base -> A.Base.Base:3",
+            "8 pick -> A.pick:4?",
+            "8 value -> A.Base.value:3?",
+            "9 Base -> A.Base.Base:3",
+            "10 pick -> A.pick:4",
+            "10 value -> A.Base.value:3",
+        ],
+    );
+}

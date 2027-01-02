@@ -115,8 +115,8 @@ impl<'a> Walk<'_, 'a> {
     fn suggested(&self, name: &str, on: &Ty) -> Option<Ty> {
         let attribute = name.strip_prefix("get").filter(|it| !it.is_empty());
         let suggested = match (attribute, on) {
-            (Some(it), Ty::Outside(..) | Ty::Near(_)) => Ty::outside(&format!("?{it}")),
-            (None, Ty::Outside(name, _)) => Ty::outside(name),
+            (Some(it), Ty::Outside(..) | Ty::Near(_)) => self.world.paths.guessed(it),
+            (None, Ty::Outside(name, _)) => Ty::outside(*name),
             _ => return None,
         };
         Some(Ty::Near([suggested].into()))

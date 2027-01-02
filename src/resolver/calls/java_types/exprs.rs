@@ -2,6 +2,7 @@
 use super::fuel;
 use super::functions::Function;
 use super::members::Asked;
+use super::paths::{Path, ROOT};
 use super::relate::Relation;
 use super::types::{promoted, ClassId, Ty};
 use super::walk::{Mixed, Value, Walk};
@@ -12,7 +13,7 @@ use std::sync::Arc;
 pub(super) enum Head {
     Value(Value),
     Type(Ty),
-    Package(String),
+    Package(Path),
 }
 
 /// The value of an expression that takes the type of its target (JLS §15.27.3, §15.13.2). Not every type is one: `Object`
@@ -223,6 +224,7 @@ impl<'a> Walk<'_, 'a> {
             sure,
             poly: false,
             mixed: Mixed::No,
+            hides: false,
             tied: false,
         }
     }
@@ -273,8 +275,8 @@ impl<'a> Walk<'_, 'a> {
                 }
                 match found {
                     // The same holds of a package: `com.acme.shop.Cart` in full in a class of an unread supertype.
-                    Some(value) if !self.world.starts_a_package(name) => Head::Value(value),
-                    _ => Head::Package(name.to_string()),
+                    Some(value) if !self.world.paths.starts_a_package(name) => Head::Value(value),
+                    _ => Head::Package(self.world.paths.under(ROOT, name)),
                 }
             }
             Expr::Field(on, name) => match self.head(*on) {
@@ -288,8 +290,8 @@ impl<'a> Walk<'_, 'a> {
                 }
                 Head::Type(ty) => self.static_member(&ty, name),
                 Head::Package(package) => {
-                    let full = format!("{package}.{name}");
-                    match self.world.find(&full, self.file) {
+                    let full = self.world.paths.under(package, name);
+                    match self.world.find_at(full, self.file) {
                         Some(id) => Head::Type(Ty::plain(id)),
                         None => Head::Package(full),
                     }
@@ -349,6 +351,7 @@ impl<'a> Walk<'_, 'a> {
             sure: on.sure,
             poly: false,
             mixed: Mixed::No,
+            hides: false,
             tied: false,
         }
     }
@@ -370,7 +373,7 @@ impl<'a> Walk<'_, 'a> {
             Ty::Outside(outer, _) => {
                 // By convention alone (JLS §6.1), and neither reading proves anything.
                 if name.starts_with(char::is_uppercase) && name.contains(char::is_lowercase) {
-                    Head::Type(Ty::outside(&format!("{outer}.{name}")))
+                    Head::Type(Ty::outside(self.world.paths.under(*outer, name)))
                 } else {
                     // A constant of a type is most often one of its instances.
                     Head::Value(Value::of(ty.clone()).doubted(false))

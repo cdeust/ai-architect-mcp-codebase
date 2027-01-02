@@ -82,7 +82,7 @@ impl<'w, 'a> Walk<'w, 'a> {
                     is_type = true;
                     Value::of(ty)
                 }
-                Head::Package(name) => Value::of(Ty::outside(&name)),
+                Head::Package(name) => Value::of(Ty::outside(name)),
             },
         };
         let is_settled = self.is_settled(&value.ty);
@@ -174,9 +174,9 @@ impl<'w, 'a> Walk<'w, 'a> {
                     break;
                 }
                 let class = if on_demand {
-                    it.path.as_ref()
+                    it.path
                 } else {
-                    it.path.rsplit_once('.').map_or("", |it| it.0)
+                    self.world.paths.outer(it.path)
                 };
                 let Some(id) = self.world.find_path(class, self.file) else {
                     found.outside = Some(Ty::outside(class));
@@ -270,11 +270,11 @@ impl<'w, 'a> Walk<'w, 'a> {
         };
         let ty = self.class_of_value(one.id, &on.on).unwrap_or(ty);
         Value {
-            ty: self.localized(self.world.opened(ty)),
             sure: sure && (all_sure || !poly),
             poly,
             mixed,
             tied,
+            ..Value::of(self.localized(self.world.opened(ty)))
         }
     }
 
