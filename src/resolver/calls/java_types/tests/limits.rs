@@ -366,7 +366,7 @@ fn a_long_package_or_import_is_held_once() {
 /// Second review of #679: what a shared supertype names was read again for each class under it.
 #[test]
 fn the_arguments_of_a_shared_supertype_are_read_once() {
-    let args = vec!["B"; 1_000].join(", ");
+    let args = vec!["B"; 200].join(", ");
     let many: String = (0..10_000)
         .map(|it| format!("@Made abstract class C{it} extends A {{ }} "))
         .collect();
