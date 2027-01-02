@@ -136,8 +136,8 @@ fn a_type_of_any_form_is_read_back_however_deep() {
     }
 }
 
-/// Each type argument is an array of 250 dimensions, a level each when `[]` made one: 40,000 of them in a source of 80 KB
-/// ended the process.
+/// Each type argument is an array of 250 dimensions. When `[]` made a level, these 40,000 in a source of 80 KB overflowed
+/// the stack of this test; the release program read them.
 #[test]
 fn the_dimensions_of_an_array_are_no_levels() {
     let close = format!("{}>", "[]".repeat(250)).repeat(160);

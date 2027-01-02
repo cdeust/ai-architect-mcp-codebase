@@ -440,7 +440,7 @@ class A {{ {open}I{close} f; {open}I{close} m() {{ return f; }}
     assert!(sites.iter().all(|it| !it.ends_with('?')), "{sites:?}");
 }
 
-/// 40,000 dimensions, 250 in each of 160 type arguments, ended the process.
+/// 40,000 dimensions, 250 in each of 160 type arguments, overflowed the stack of a test.
 #[test]
 fn a_type_of_arrays_of_arrays_ends_no_walk() {
     let ty = format!(
