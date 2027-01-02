@@ -176,6 +176,12 @@ counts of 0.17.0 are in [the evaluation](../evaluation.md#calls-of-java-compared
   held all the type parameters of its class. Names are shared, a property is asked once, and a type that each variable of
   one declaration or each generated method would hold has a bound. Twelve hostile projects of one file each end in 1 to 16
   seconds with at most 500 MB, on four cores (1 January 2027).
+- **A full name is a place in a tree.** Each class held its full name as a text, and each lookup in a package or through an
+  import made another: a package of 500,000 letters over 50,000 classes took gigabytes. Each identifier now stands once
+  under the name before it (`paths.rs`), and two names are compared by their place. A limit on the length of a name was
+  tried and left out: it refuses such a file and keeps the cause. For the same reason the components of a record, the
+  builder of a class, the bounds of a type variable, the arguments of a shared supertype and the parentheses of a Gradle
+  script are each read once, and not once for each part that asks for them (second review of #679).
 
 ## What it does not do
 

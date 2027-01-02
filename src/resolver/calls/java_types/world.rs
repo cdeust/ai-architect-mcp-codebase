@@ -284,7 +284,9 @@ impl<'a> World<'a> {
 
     pub(super) fn find_at(&self, path: Path, from: u32) -> Option<ClassId> {
         let named = self.names.get(&path)?;
-        let found = self.nearest(&named.classes, from).map(|it| it.0);
+        // A project without a file of Java still asks for `java.lang.Object`.
+        let own = Some(&named.classes).filter(|it| !it.is_empty());
+        let found = own.and_then(|it| self.nearest(it, from)).map(|it| it.0);
         found.or_else(|| {
             let api = named.api?;
             Some(ClassId(self.file_of.len() as u32 + api))
