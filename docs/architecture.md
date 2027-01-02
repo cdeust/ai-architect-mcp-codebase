@@ -151,7 +151,7 @@ ai-architect-mcp-codebase/
 | `java_unit` | keeps of a Java file what a compiler reads to bind its calls |  | `parser` |
 | `language_provider` | how each language names its modules and its entry points |  |  |
 | `macro_expansion` | the calls that a known macro stands for |  |  |
-| `compiler_http` | reads the web routes that a compiler has listed |  | `graph_store`, `indexer` |
+| `compiler_http` | reads the web routes that a compiler has listed |  | `graph_store`, `indexer`, `parser` |
 | `git_provenance` | which commit the files are at |  |  |
 | **7 Graph** | Keep the graph on your disk. Symbols and links are stored in a database, in the folder that you choose. | | |
 | `graph_store` | opens the database, writes the graph into it and reads it back |  | `language_provider`, `runtime_policy`, `write_diagnostics`, `decisions`, `java_unit` |
