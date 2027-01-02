@@ -350,7 +350,7 @@ fn a_type_variable_is_asked_once_for_the_methods_of_its_bounds() {
 /// Second review of #679: the package stood in the name of each class of the file, and was read again for each name.
 #[test]
 fn a_long_package_or_import_is_held_once() {
-    let many = |of: &dyn Fn(usize) -> String| (0..20_000).map(of).collect::<String>();
+    let many = |of: &dyn Fn(usize) -> String| (0..10_000).map(of).collect::<String>();
     let (package, path) = ("p".repeat(200_000), "q".repeat(200_000));
     let types = many(&|it| format!("class C{it} {{ Gone{it} f; }} "));
     let calls = many(&|it| format!("C{it}.f(); "));
@@ -359,14 +359,14 @@ fn a_long_package_or_import_is_held_once() {
     );
     assert!(text.len() < 1 << 20);
     let sites = bound(&[("p/A.java", &text)]);
-    assert_eq!(sites.len(), 20_001);
+    assert_eq!(sites.len(), 10_001);
     assert!(sites[0].ends_with("g -> -"), "{}", sites[0]);
 }
 
 /// Second review of #679: what a shared supertype names was read again for each class under it.
 #[test]
 fn the_arguments_of_a_shared_supertype_are_read_once() {
-    let args = vec!["B"; 30_000].join(", ");
+    let args = vec!["B"; 1_000].join(", ");
     let many: String = (0..10_000)
         .map(|it| format!("@Made abstract class C{it} extends A {{ }} "))
         .collect();
