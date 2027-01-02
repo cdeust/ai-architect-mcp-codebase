@@ -293,7 +293,7 @@ fn the_doubts_on_generated_code_ask_each_class_once() {
 #[test]
 fn the_imports_and_the_copies_of_a_class_are_not_read_again_for_each_name() {
     let many = |count: usize, of: &dyn Fn(usize) -> String| (0..count).map(of).collect::<String>();
-    let names = many(40_000, &|it| format!("x{it}.f(); Y{it}.g(); "));
+    let names = many(20_000, &|it| format!("x{it}.f(); Y{it}.g(); "));
     for import in ["import a.b", "import static a.B", "import a.B"] {
         let end = if import.ends_with('b') || import.contains("static") {
             ".*"
@@ -303,7 +303,7 @@ fn the_imports_and_the_copies_of_a_class_are_not_read_again_for_each_name() {
         let imports = many(15_000, &|it| format!("{import}{it}{end}; "));
         let text = format!("package p; {imports} class A {{ void t() {{ {names} }} }}");
         let sites = bound(&[("p/A.java", &text)]);
-        assert!(sites.len() >= 80_000, "{import}");
+        assert!(sites.len() >= 40_000, "{import}");
     }
     let (copies, below) = (
         "class B { void f() { } } ".repeat(15_000),

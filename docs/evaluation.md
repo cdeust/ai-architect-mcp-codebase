@@ -147,7 +147,8 @@ that these sets rarely hold. The corrected program was run again on each set:
 These are second runs, so they are not a final test: they show that the
 corrections lost nothing there. The row of the 268 is the program of `62d1dd3`.
 The commits after it bound what a hostile file may cost, and correct what a
-`break` reaches and which `equals` a record has. They were not measured on it;
+`break` reaches, which `equals` a record has, and what a configuration of Gradle
+or an exclusion puts before the compiler. They were not measured on it;
 the twelve repositories had the same figures up to `057468d`. The 67 are in 14 repositories, and the upper
 bound of their rate at 95 % is 0.29 %, or 0.13 % with the correlation that these
 repositories show. No correction was chosen from these sets. The
