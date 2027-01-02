@@ -126,7 +126,10 @@ fn a_constant_condition_ends_no_loop() {
         "-2147483648 < 0",
         "1 << 33 == 2",
         "true ? 1 < 2 : false",
-        "go() ? true : true || GO",
+        "go() ? true : true",
+        "((true ? 1 : 2L) << 32) != 1",
+        "((false ? 1L : 1) << 32) != 1",
+        "((true ? 1 : 2) << 32) == 1",
     ] {
         let expected = (!condition.starts_with("go"), false);
         assert_eq!(of(condition), expected, "{condition}");
@@ -138,6 +141,11 @@ fn a_constant_condition_ends_no_loop() {
         "'a' == 97",
         "\"a\" == \"a\"",
         "1.0 > 0",
+        "true || Flags.flag",
+        "Flags.flag || true",
+        "!(false && Flags.flag)",
+        "true ? true : Flags.flag",
+        "(true ? 1 : 'a') == 1",
     ] {
         assert_eq!(of(condition), (false, true), "{condition}");
     }
@@ -149,6 +157,8 @@ fn a_constant_condition_ends_no_loop() {
         "1 / 0 == 0",
         "go()",
         "n == n",
+        "((true ? 1 : 2L) << 32) == 1",
+        "true || go",
     ] {
         assert_eq!(of(condition), (false, false), "{condition}");
     }

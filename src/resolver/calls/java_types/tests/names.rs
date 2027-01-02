@@ -105,6 +105,33 @@ class A {
     );
 }
 
+/// Review of #680. Each target is that of `javac` 21: a loop whose condition is true, and is no constant expression, ends
+/// (JLS §14.22), so that `s` is the field after it. `?`: another file decides whether the condition is a constant.
+#[test]
+fn a_variable_of_a_pattern_is_not_in_scope_after_a_loop_that_may_end() {
+    check(
+        "package p;
+class A {
+  static Object s;
+  static void m(Object o) {}
+  static void m(String o) {}
+  void a(Object o) { if (!(o instanceof String s)) while (true || Flags.flag) { } m(s); }
+  void b(Object o) { if (!(o instanceof String s)) while (!(false && Flags.flag)) { } m(s); }
+  void c(Object o) { if (!(o instanceof String s)) while (true ? true : Flags.flag) { } m(s); }
+  void d(Object o) { if (!(o instanceof String s)) do { } while (((true ? 1 : 2L) << 32) == 1); m(s); }
+  void e(Object o) { if (!(o instanceof String s)) do { } while (((true ? 1 : 2) << 32) == 1); m(s); }
+}
+class Flags { static boolean flag; }",
+        &[
+            "6 m -> A.m:4?",
+            "7 m -> A.m:4?",
+            "8 m -> A.m:4?",
+            "9 m -> A.m:4",
+            "10 m -> A.m:5",
+        ],
+    );
+}
+
 #[test]
 fn an_inherited_method_is_the_one_that_no_nearer_class_overrides() {
     check(

@@ -11,7 +11,8 @@ enum Constant {
     Bool(bool),
     Int(i32),
     Long(i64),
-    /// It may be one, of a value that is not read here: that of a variable, a text, a number with a fraction.
+    /// It may be one, of a value that is not read here: that of a variable, a text, a number with a fraction. What is made
+    /// of it stays open: `true || flag` is true, and no constant expression when `flag` is none.
     Open,
     /// It is none.
     No,
@@ -75,12 +76,7 @@ impl Lower<'_> {
             "ternary_expression" => {
                 let parts = ["condition", "consequence", "alternative"];
                 let parts = parts.map(|it| field(it).map_or(Constant::No, |it| self.constant(it)));
-                match parts {
-                    it if it.contains(&Constant::No) => Constant::No,
-                    [Constant::Bool(true), then, _] => then,
-                    [Constant::Bool(false), _, other] => other,
-                    _ => Constant::Open,
-                }
+                ternary(parts)
             }
             _ => Constant::No,
         }
@@ -197,13 +193,27 @@ fn unary(operator: &str, operand: Constant) -> Constant {
     }
 }
 
+/// The type is that of both branches: `true ? 1 : 2L` is a `long` (JLS §15.25).
+fn ternary([condition, then, other]: [Constant; 3]) -> Constant {
+    use Constant::{Bool, Int, Long, No, Open};
+    if [condition, then, other].contains(&No) {
+        return No;
+    }
+    let Bool(is_then) = condition else {
+        return Open;
+    };
+    let chosen = if is_then { then } else { other };
+    match (then, other) {
+        (Bool(_), Bool(_)) | (Int(_), Int(_)) => chosen,
+        (Int(_) | Long(_), Int(_) | Long(_)) => Long(wide(chosen)),
+        _ => Open,
+    }
+}
+
 fn binary(operator: &str, left: Constant, right: Constant) -> Constant {
     use Constant::{Bool, Int, Long, No, Open};
     match (operator, left, right) {
         (_, No, _) | (_, _, No) => No,
-        // Whatever the value of the other side.
-        ("||", Bool(true), _) | ("||", _, Bool(true)) => Bool(true),
-        ("&&", Bool(false), _) | ("&&", _, Bool(false)) => Bool(false),
         (_, Open, _) | (_, _, Open) => Open,
         (_, Bool(a), Bool(b)) => match operator {
             "&&" | "&" => Bool(a & b),
