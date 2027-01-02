@@ -96,7 +96,7 @@ renamed `no-known-gap` after the measure, by the same rules
 | Calls found | 45.79 % | 99.89 % (30,094 of 30,128) |
 | Edges that are right | 68.26 % | 99.94 % (30,105 of 30,124) |
 | `exact` answers that are wrong | 1,406 | 0 |
-| `exact` answers that are right | 1,111 | 4,093 |
+| `exact` answers that are right | 1,111 | 3,814 |
 
 Twenty-five other public applications were measured with the same
 program. The resolver was not tuned on them, but they served to choose between its
@@ -144,24 +144,33 @@ that these sets rarely hold. The corrected program was run again on each set:
 
 | Run again with the corrected program | Calls found | Edges that are right | `exact` answers that are wrong |
 |---|---:|---:|---:|
-| the 268 repositories | 586,368 of 591,211 (99.18 %) | 589,548 of 590,663 (99.81 %) | 68 of 90,650 (0.08 %) |
+| the 268 repositories | 586,368 of 591,211 (99.18 %) | 589,548 of 590,663 (99.81 %) | 67 of 90,012 (0.07 %) |
 | the last 25 repositories | 84,386 of 85,429 (98.78 %) | 84,805 of 84,839 (99.96 %) | 0 of 7,472 |
-| the other 25 repositories | 113,626 of 114,043 (99.63 %) | 113,800 of 114,283 (99.58 %) | 37 of 11,252 (0.33 %) |
+| the other 25 repositories | 113,626 of 114,043 (99.63 %) | 113,800 of 114,283 (99.58 %) | 37 of 11,115 (0.33 %) |
 
 These are second runs, so they are not a final test: they show that the
-corrections lost nothing there. The 68 are in 14 repositories, and the upper
+corrections lost nothing there. The 67 are in 14 repositories, and the upper
 bound of their rate at 95 % is 0.29 %, or 0.13 % with the correlation that these
 repositories show. No correction was chosen from these sets. The
 twelve repositories have the figures of the first table, which had 4,104 right
-`exact` answers before the corrections.
+`exact` answers before the corrections. Most of those lost since are in one
+repository, whose first list of versions is not in it.
+
+The other answers, those labelled `lower-bound`, were counted on the 268
+repositories with the program of `3f754d7`: of 63,652, 2,030 were wrong (3.19 %;
+2.2 to 4.3 at 95 %, the repositories resampled). Of these, 1,092 miss a caller
+that only generated code holds, 455 a call that the source writes, 255 a call
+that `javac` inserts, and 228 name a caller that does not call. This rate and
+that of the 90,006 are the ones that `get_impact` gives (ADR-0072).
 
 The generated programs look for what the repositories do not hold. Each is a
 small program made of overloads, raw types, wildcards, lambdas and references,
 and `javac` 21 says what each call means. They found errors again and again while
-the program was corrected, and each of those is a test. The program as it is
-here was then run on fourteen new batches: 47,461 programs held 1,870,312 answers
-that the program called certain, and 4 were wrong, about 2 in a million. They are
-open:
+the program was corrected, and each of those is a test. The program was then run
+on nineteen new batches: 61,580 programs held 2,731,854 answers that it called
+certain, and 5 were wrong, about 2 in a million. After the corrections of the last
+review it was run on nine more: 29,424 programs, 1,355,362 certain answers, none
+wrong. No correction was made for the five, so they are open:
 
 | What the source writes | The program takes | `javac` takes |
 |---|---|---|
@@ -169,6 +178,7 @@ open:
 | `h6(c ? () -> { } : b ? () -> h0(s) : () -> { })` | `h0(Object)` | `h0(X)`, `X extends CharSequence` |
 | `f(n())` after an anonymous class on one line | `<X> f(X)` | `f(C2)` |
 | `h1(i, cmp(null))` | `h1(Integer, UnaryOperator<String>)` | `h1(int, Number)` |
+| `h6(new Q1().st(y -> { return l.isEmpty(); }), 1)` | `<X> h6(Number, X)` | `h6(Long, float)` |
 
 The batches just before showed two more, where the program and `javac` take one
 overload each: `h1(x -> h2(c), ..)` between `h2(C1<?>)` and `h2(Object)`, and

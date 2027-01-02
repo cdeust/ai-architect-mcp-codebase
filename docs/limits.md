@@ -210,7 +210,8 @@ call site:
 - An update changed the graph, and its calls were not resolved again. Every
   method of Java is then a `lower-bound`.
 - The compiler inserts the call: `super()`, the iterator of a `for`, the
-  `close()` of a `try`.
+  `close()` of a `try`, the `toString()` of what `+` joins to a string, and the
+  `equals`, `hashCode` and `toString` of the components of a record.
 - A file that no Java parser reads in full holds its name: Kotlin, Groovy or
   Scala, a grammar, a server page, a template of sources, the full name of a
   class in an XML file, a source with a syntax error. One of these that is
@@ -220,7 +221,9 @@ call site:
   a comment or a literal costs nothing, a syntax error beside it makes every
   method a `lower-bound`. A script of Gradle counts
   for the classes of `buildSrc`, which alone it sees. A source that a tool wrote
-  and that is in the repository is read as it stands there.
+  and that is in the repository is read as it stands there. An index limited to
+  Java by its `language` filter reads none of these files but the sources of
+  Java: a method that only they call can then be `exact`.
 
 An answer without a known gap can still miss a caller. Of the 42 wrong ones on twenty-five
 other repositories, 30 lack a caller that exists only in code that the build

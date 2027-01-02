@@ -1,4 +1,5 @@
 //! Functional interfaces (JLS §9.8, §9.9).
+use super::relate::{Fit, Relation};
 use super::types::{ClassId, Ty};
 use super::world::World;
 use crate::java_unit::Mods;
@@ -21,6 +22,49 @@ pub(super) struct Functions {
     raw: Function,
 }
 
+/// What the result of another declaration of the same method makes of the one that a function has.
+enum Narrowed {
+    Kept,
+    Taken,
+    /// Neither is known to stand for the other.
+    Open,
+}
+
+impl Function {
+    /// Takes the other result when it is the more specific of the two: the function has the one that may stand for all the
+    /// others (JLS §8.4.5, §9.9).
+    fn narrow(&mut self, world: &World, result: Ty) -> Narrowed {
+        let below = |a: &Ty, b: &Ty| Relation::new(world).sub(a, b);
+        let (down, up) = (below(&result, &self.result), below(&self.result, &result));
+        if up == Fit::Yes || result == self.result {
+            return Narrowed::Kept;
+        }
+        if down == Fit::Yes {
+            self.result = result;
+            return Narrowed::Taken;
+        }
+        self.sure = false;
+        Narrowed::Open
+    }
+
+    /// The function of two interfaces together, `(I & J) () -> ..`.
+    fn with(mut self, world: &World, other: Self) -> Self {
+        self.sure &= other.sure && world.same_erasure(&self.params, &other.params);
+        self.narrow(world, other.result);
+        self
+    }
+}
+
+impl Functions {
+    fn narrow(&mut self, world: &World, result: Ty, declared: &Ty) {
+        match self.own.narrow(world, result) {
+            Narrowed::Kept => {}
+            Narrowed::Taken => self.raw.result = world.erased(declared),
+            Narrowed::Open => self.raw.sure = false,
+        }
+    }
+}
+
 impl World<'_> {
     /// The function type of `ty`; none for a type that is no functional interface, or that no source shows.
     pub(super) fn function(&self, ty: &Ty) -> Option<Function> {
@@ -36,10 +80,13 @@ impl World<'_> {
                 Some(Function {
                     params: found.params.iter().map(through).collect(),
                     result: through(&found.result),
-                    sure: true,
+                    sure: found.sure,
                 })
             }
-            Ty::All(list) => list.iter().find_map(|it| self.function(it)),
+            Ty::All(list) => {
+                let all = list.iter().filter_map(|it| self.function(it));
+                all.reduce(|one, other| one.with(self, other))
+            }
             Ty::Extends(it) | Ty::Super(it) => self.function(it),
             _ => None,
         }
@@ -89,12 +136,18 @@ impl World<'_> {
                 let params: Vec<Ty> = params.map(|it| it.with_args(*class, args)).collect();
                 let same = |other: &Vec<Ty>| self.same_erasure(other, &params);
                 let mut before = concrete.get(name).into_iter().flatten();
-                if self.is_of_object(name, &params)
-                    || found
-                        .as_ref()
-                        .is_some_and(|it| it.0 == name && same(&it.1.own.params))
-                    || before.any(same)
-                {
+                if self.is_of_object(name, &params) || before.any(same) {
+                    continue;
+                }
+                let again = found.as_mut().filter(|it| it.0 == name);
+                if let Some((_, it)) = again.filter(|it| same(&it.1.own.params)) {
+                    if method.mods.has(Mods::ABSTRACT) {
+                        it.narrow(
+                            self,
+                            signature.result.with_args(*class, args),
+                            &signature.result,
+                        );
+                    }
                     continue;
                 }
                 if !method.mods.has(Mods::ABSTRACT) {

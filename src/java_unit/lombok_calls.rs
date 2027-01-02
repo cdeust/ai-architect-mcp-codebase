@@ -54,6 +54,7 @@ fn named_types(lower: &mut Lower, id: TypeId, marks: &Annotations, written: &[No
     if marks.has("StandardException") {
         found.extend(lower.unit.types[id as usize].extends.iter().cloned());
     }
+    let found = found.into_iter().map(|it| (Some(id), it));
     lower.unit.named_by_annotations.extend(found);
 }
 

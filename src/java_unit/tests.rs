@@ -28,6 +28,20 @@ fn is_generated(it: &Method) -> bool {
     it.mods.has(Mods::GENERATED)
 }
 
+/// Review of #678: each component was looked for among all the accessors before it.
+#[test]
+fn a_record_of_many_components_has_an_accessor_for_each() {
+    let count = 40_000;
+    let components: Vec<String> = (0..count).map(|it| format!("int c{it}")).collect();
+    let text = format!(
+        "record R({}) {{ public int c7() {{ return 1; }} }}",
+        components.join(",")
+    );
+    let found = unit(&text);
+    // And the canonical constructor.
+    assert_eq!(found.types[0].methods.len(), count + 1);
+}
+
 #[test]
 fn a_record_and_an_enum_have_the_members_that_the_language_writes() {
     let unit = unit(
@@ -140,6 +154,14 @@ fn settings_name_a_class_in_full() {
     let unit = unread("src/beans.xml", Some(text));
     let names: Vec<&str> = unit.mentions.iter().map(AsRef::as_ref).collect();
     assert_eq!(names, ["Dates", "Final", "open"]);
+    for spaced in [
+        "init-method = \"open\"",
+        "init-method=\n'open'",
+        "method =\"open\"",
+    ] {
+        let unit = unread("src/beans.xml", Some(spaced));
+        assert!(unit.mentions.iter().any(|it| **it == *"open"), "{spaced}");
+    }
     assert!(is_kept("a/Api.java.ftl") && is_kept("build.gradle.kts") && is_kept("pom.xml"));
 }
 

@@ -166,7 +166,7 @@ class TheBannerFollowsTheServer(Views):
         self.told_again(banner, more, "- **joined**: `src/new.py::<Late>::joined`")
 
     def test_an_answer_that_the_words_do_not_fit_is_refused(self) -> None:
-        for other in ({"epistemic": "exact"}, {"callers_total": 5}, {"tool": "get_symbol"}, {"callers": []}):
+        for other in ({"epistemic": "no-known-gap"}, {"callers_total": 5}, {"tool": "get_symbol"}, {"callers": []}):
             with self.subTest(other):
                 self.refused(banner, self.answered(lambda answer: answer.update(other)), "EXAMPLE_NOT_READ ")
         self.refused(banner, self.said(banner, lambda d: d["example"].pop("release")), "DATA_BAD_SHAPE example")

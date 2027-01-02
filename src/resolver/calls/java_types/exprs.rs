@@ -89,7 +89,10 @@ impl<'a> Walk<'_, 'a> {
             }
             Expr::Cast(ty, value) => {
                 let ty = self.world.resolve(ty, &self.at());
-                self.eval(*value, Some(&ty));
+                // JLS §15.12, §15.25: a cast gives no target to a call or to a choice, unlike an assignment. `javac` gives it
+                // to a lambda and to a method reference alone.
+                let want = Some(&ty).filter(|_| self.is_function(*value));
+                self.eval(*value, want);
                 Value::of(ty)
             }
             Expr::Conditional(condition, then, other) => {
@@ -137,6 +140,9 @@ impl<'a> Walk<'_, 'a> {
             Expr::Binary(op, left, right) => {
                 let left = self.eval(*left, None);
                 let right = self.eval(*right, None);
+                if *op == Op::Plus {
+                    self.joins(&left.ty, &right.ty);
+                }
                 self.binary(*op, left, right)
             }
             Expr::Unary(it) => {
@@ -149,7 +155,11 @@ impl<'a> Walk<'_, 'a> {
             Expr::Assign(left, right) => {
                 let left = self.eval(*left, None);
                 let want = Some(&left.ty).filter(|it| it.is_known());
-                self.eval(*right, want);
+                let right = self.eval(*right, want);
+                // A string takes another object by `+=` alone.
+                if left.ty == self.world.string {
+                    self.joins(&left.ty, &right.ty);
+                }
                 left
             }
             Expr::Index(array, index) => {
@@ -162,6 +172,23 @@ impl<'a> Walk<'_, 'a> {
                 Value { ty, ..array }
             }
             _ => Value::unknown(),
+        }
+    }
+
+    fn is_function(&self, mut id: ExprId) -> bool {
+        while let Expr::Grouped(it) = self.unit.expr(id) {
+            id = *it;
+        }
+        matches!(self.unit.expr(id), Expr::Lambda(_) | Expr::MethodRef(_))
+    }
+
+    /// A string and another object are joined by the `toString` of this one (JLS §5.1.11, §15.18.1).
+    fn joins(&mut self, left: &Ty, right: &Ty) {
+        let string = self.world.string.clone();
+        for (one, other) in [(left, right), (right, left)] {
+            if *one == string && *other != string {
+                self.insert(other, "toString");
+            }
         }
     }
 

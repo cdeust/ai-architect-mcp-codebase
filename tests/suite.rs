@@ -37,6 +37,7 @@ mod codebase_verify_stdio;
 mod common;
 mod community_process_id_audit;
 mod compiler_http;
+mod completeness_probability;
 mod constructed_receiver_355;
 mod coverage_cargo_attribution;
 mod coverage_feature_gated;

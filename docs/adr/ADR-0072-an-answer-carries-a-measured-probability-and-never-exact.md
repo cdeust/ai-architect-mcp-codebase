@@ -36,7 +36,15 @@ The theorem gives no number. It says that certainty is out of reach, and a proba
 **Reason.** A reader who decides whether to delete a function needs to know how often such an answer is wrong. A word
 cannot say it, and the one in place said the opposite of what is provable.
 
-**Result.** ROWS
+**Result.** For Java, over public repositories that served no rule:
+
+| Label | Answers | Wrong | Share that was right | At least, at 95 % | Repositories |
+|---|---:|---:|---:|---:|---:|
+| `no-known-gap` | 90,006 | 67 | 0.9992 | 0.9971 | 262 |
+| `lower-bound` | 63,652 | 2,030 | 0.9681 | 0.9590 | 268 |
+
+A `lower-bound` is wrong forty times as often: the label tells two kinds of answers apart, and the reasons of the second
+say where to look. No other language has a row yet.
 
 ## What the number is not
 
@@ -47,7 +55,7 @@ cannot say it, and the one in place said the opposite of what is provable.
 - The projects were drawn from public repositories, and at most 1,000 methods were asked about in each. A private code
   base can differ. The errors of one project go together, so `at_least_95` is computed with a correlation of 0.19
   between the answers of one project, which was fixed before the measure. This is why it is wider than a bound that
-  takes each answer for itself.
+  takes each answer for itself. For `lower-bound` the repositories are resampled instead.
 - The run on these projects is a second one: an earlier version of the program had been run on them, and no rule was
   chosen from it.
 

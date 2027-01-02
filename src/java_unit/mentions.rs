@@ -180,8 +180,12 @@ fn settings(text: &str) -> Vec<Name> {
         let class = parts.iter().position(is_type).filter(|it| *it > 0);
         found.extend(class.map_or(&[][..], |it| &parts[it..]));
     }
-    for (at, end) in text.match_indices("ethod=") {
-        let value = text[at + end.len()..].trim_start_matches(['"', '\'']);
+    // XML allows space on both sides of the sign (XML 1.0 §2.3, `Eq`).
+    for (at, end) in text.match_indices("ethod") {
+        let Some(value) = text[at + end.len()..].trim_start().strip_prefix('=') else {
+            continue;
+        };
+        let value = value.trim_start().trim_start_matches(['"', '\'']);
         let length = value.find(|c: char| !is_part(c)).unwrap_or(value.len());
         found.extend(value[..length].split('.'));
     }

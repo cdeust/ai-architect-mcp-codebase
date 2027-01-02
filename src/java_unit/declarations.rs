@@ -124,6 +124,7 @@ impl Lower<'_> {
     }
 
     fn members(&mut self, id: TypeId, body: Node) {
+        self.bodies.insert(body.id(), id);
         for member in children(body) {
             match member.kind() {
                 "method_declaration" | "annotation_type_element_declaration" => {

@@ -1,6 +1,7 @@
 //! The members that the language itself declares without source: the accessors and the canonical constructor of a record
 //! (JLS §8.10.3 and §8.10.4), `values()` and `valueOf(String)` of an enum (JLS §8.9.3).
 use super::{Field, Method, Mods, Name, Prim, TypeDecl, TypeKind, TypeRef, Unit, CONSTRUCTOR};
+use std::collections::HashSet;
 
 pub(super) fn complete(unit: &mut Unit) {
     for decl in &mut unit.types {
@@ -32,12 +33,14 @@ pub(super) fn constructor(params: Vec<(Name, TypeRef)>) -> Method {
 fn record(decl: &mut TypeDecl) {
     let is_component = |it: &&Field| it.mods.has(Mods::GENERATED);
     let components: Vec<Field> = decl.fields.iter().filter(is_component).cloned().collect();
-    for it in &components {
-        let written = |method: &Method| method.name == it.name && method.params.is_empty();
-        if !decl.methods.iter().any(written) {
-            decl.methods
-                .push(method(&it.name, Vec::new(), it.ty.clone()));
-        }
+    let bare = decl.methods.iter().filter(|it| it.params.is_empty());
+    let mut written: HashSet<Name> = bare.map(|it| it.name.clone()).collect();
+    for it in components
+        .iter()
+        .filter(|it| written.insert(it.name.clone()))
+    {
+        let accessor = method(&it.name, Vec::new(), it.ty.clone());
+        decl.methods.push(accessor);
     }
     let types: Vec<&TypeRef> = components.iter().map(|it| &it.ty).collect();
     let canonical = |method: &Method| {

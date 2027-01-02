@@ -217,12 +217,11 @@ fn setters(part: &Part, own: &TypeRef, prefix: &str) -> Vec<Method> {
 
 /// The nested class of that name, which the source may have begun.
 fn builder_class(lower: &mut Lower, id: TypeId, asked: &Asked, name: &str) -> TypeId {
-    let written = lower
-        .unit
-        .types
-        .iter()
-        .position(|it| it.parent == Some(id) && !it.is_local && it.name.as_ref() == name);
-    if let Some(found) = written {
+    // A type stands after the one around it, and those before are all of the file.
+    let mut later = lower.unit.types.iter().enumerate().skip(id as usize + 1);
+    let written =
+        later.find(|(_, it)| it.parent == Some(id) && !it.is_local && it.name.as_ref() == name);
+    if let Some((found, _)) = written {
         return found as TypeId;
     }
     let before = std::mem::replace(

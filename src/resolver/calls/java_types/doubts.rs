@@ -91,6 +91,7 @@ impl Doubts<'_, '_> {
         if decl.methods.iter().any(is_equality) {
             self.object_methods(class);
         }
+        self.of_values(class);
     }
 
     /// A file that was not read may call every method that it names.
@@ -148,17 +149,39 @@ impl Doubts<'_, '_> {
         }
     }
 
+    /// The `equals`, `hashCode` and `toString` that a record has without writing them, or that Lombok writes, call the same
+    /// method of each value that they compare or print (JLS §8.10.3).
+    fn of_values(&mut self, class: ClassId) {
+        let decl = self.world.decl(class);
+        for (name, count) in [("equals", 1), ("hashCode", 0), ("toString", 0)] {
+            let mut own = decl.methods.iter();
+            let own = own.find(|it| &*it.name == name && it.params.len() == count);
+            let doubt = match own {
+                None if decl.kind == TypeKind::Record => Doubt::Inserted,
+                Some(it) if it.mods.has(Mods::GENERATED) => Doubt::Annotated,
+                _ => continue,
+            };
+            let asked = Asked::of_itself(name, class);
+            let fields = decl.fields.iter().zip(self.world.field_types(class));
+            for (_, ty) in fields.filter(|it| !it.0.mods.has(Mods::STATIC)) {
+                for it in self.world.methods(ty, asked).list {
+                    self.add(it.id, doubt);
+                }
+            }
+        }
+    }
+
     /// Every method of a class that an annotation names, except a private one, may be called by what reads the annotation.
     fn of_annotations(&mut self) {
         for (file, it) in self.world.files.iter().enumerate() {
-            let at = At {
-                file: Some(file as u32),
-                class: None,
-                method: None,
-                header_of: None,
-                locals: Locals::At(None),
-            };
-            for ty in &it.unit.named_by_annotations {
+            for (of, ty) in &it.unit.named_by_annotations {
+                let at = At {
+                    file: Some(file as u32),
+                    class: of.map(|it| ClassId(self.world.starts[file] + it)),
+                    method: None,
+                    header_of: None,
+                    locals: Locals::At(None),
+                };
                 let Ty::Class(class, _) = self.world.resolve(ty, &at) else {
                     continue;
                 };

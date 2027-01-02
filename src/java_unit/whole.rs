@@ -30,29 +30,36 @@ impl Unit {
             stmts: vec![false; self.stmts.len()],
             types: vec![false; self.types.len()],
         };
+        let all = 0..self.types.len();
+        let (members, locals): (Vec<usize>, _) = all.partition(|it| !self.types[*it].is_local);
+        // A local type is met in the code around it. One that no code holds is read as well: a walk may start there.
         self.has_sound_owners()
-            && (0..self.types.len()).all(|id| {
-                let is_first = !self.types[id].is_local;
-                !is_first || visit.part(&Part::Type(id as TypeId), self.nesting(id))
+            && members.into_iter().chain(locals).all(|id| {
+                let is_met = self.types[id].is_local && visit.types[id];
+                is_met || visit.part(&Part::Type(id as TypeId), self.nesting(id))
             })
     }
 
     /// Whether each type comes after the one around it, in a method that this one has, with the variable parameter that
-    /// its modifiers promise.
+    /// its modifiers promise, and each annotation stands in one of them.
     fn has_sound_owners(&self) -> bool {
-        self.types.iter().enumerate().all(|(id, decl)| {
-            let outer = decl.parent.map(|it| it as usize);
-            let methods = match outer {
-                Some(it) if it < id => self.types[it].methods.len(),
-                Some(_) => return false,
-                None => 0,
-            };
-            decl.within.is_none_or(|it| (it as usize) < methods)
-                && decl
-                    .methods
-                    .iter()
-                    .all(|it| !it.mods.has(Mods::VARARGS) || !it.params.is_empty())
-        })
+        let is_type = |it: &TypeId| (*it as usize) < self.types.len();
+        let annotated = |(of, _): &(Option<TypeId>, _)| of.as_ref().is_none_or(is_type);
+        let has_owners = self.named_by_annotations.iter().all(annotated);
+        has_owners
+            && self.types.iter().enumerate().all(|(id, decl)| {
+                let outer = decl.parent.map(|it| it as usize);
+                let methods = match outer {
+                    Some(it) if it < id => self.types[it].methods.len(),
+                    Some(_) => return false,
+                    None => 0,
+                };
+                decl.within.is_none_or(|it| (it as usize) < methods)
+                    && decl
+                        .methods
+                        .iter()
+                        .all(|it| !it.mods.has(Mods::VARARGS) || !it.params.is_empty())
+            })
     }
 
     /// precondition: each type comes after the one around it.

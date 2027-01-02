@@ -2,6 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-12-31
+**Changed by:** ADR-0072: the label that this text calls `exact` is `no-known-gap`, by the same rules.
 **Decision-makers:** cdeust
 **Related:** `src/parser/value_reads/`; `src/graph_store/value_reads.rs`; `src/clustering/impact_value_reads.rs`;
 `tests/impact_value_reads.rs`; `docs/limits.md`, "Epistemic boundary on impact"; ADR-0064 (`graph_boundary`, the proved

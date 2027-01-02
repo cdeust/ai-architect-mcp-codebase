@@ -278,10 +278,10 @@ What is proved of them, for any number of runs, jobs, comments, threads, files, 
 | `prd_claim` `claim` | is_resolved, backticked, is_there_already | `resolved`, `by_name`, `by_file`, `unscored` | `prd_validator/verdict.rs` | what a text claims |
 | `name` | is_a_name, has_a_near_name, is_known | `absent`, `unscored` | `prd_validator/verdict.rs` | the names of the graph |
 | `file` | names_a_file, has_no_parser, is_indexed | `hallucinated`, `no_parser`, `not_indexed` | `prd_validator/verdict.rs` | the coverage record |
-| `graph_boundary` `symbol` | is_dispatched, has_a_guessed_edge, is_called_openly, is_an_unread_file, has_a_twin | `exact`, `lower-bound` | `clustering/impact_reasons.rs` | the confidence of an edge |
-| `change` | some_symbol_is_lower, some_part_is_unread, base_is_lower | `exact`, `lower-bound` | `git_diff.rs`, `detect_changes_page.rs` | the hunks of a diff |
-| `impact` | is_lower, has_foreign_callers, is_covered | `exact`, `lower-bound` | `coverage_evidence.rs` | the coverage record |
-| `callers` | is_exact, some_caller | `exact`, `none_found`, `found_more_may_exist` | `impact.rs` | — |
+| `graph_boundary` `symbol` | is_dispatched, has_a_guessed_edge, is_called_openly, is_an_unread_file, has_a_twin | `no-known-gap`, `lower-bound` | `clustering/impact_reasons.rs` | the confidence of an edge |
+| `change` | some_symbol_is_lower, some_part_is_unread, base_is_lower | `no-known-gap`, `lower-bound` | `git_diff.rs`, `detect_changes_page.rs` | the hunks of a diff |
+| `impact` | is_lower, has_foreign_callers, is_covered | `no-known-gap`, `lower-bound` | `coverage_evidence.rs` | the coverage record |
+| `callers` | has_no_known_gap, some_caller | `no_known_gap`, `none_found`, `found_more_may_exist` | `impact.rs` | — |
 | `language_server` `wait` | says_its_state, some_work, some_work_is_open | `standstill`, `onset`, `quiet` | `lsp_client/readiness.rs` | the times, and what the server sends |
 | `end` | is_ready, says_its_state, some_work, some_work_is_open | `server_reported_quiescent`, `no_progress_reported`, `all_progress_ended`, `deadline_expired` | `lsp_client/readiness.rs` | — |
 | `next` | last_expired, one_before_expired | `ask`, `leave` | `lsp_resolver/pass.rs` | the time for one answer |
@@ -308,7 +308,7 @@ What is proved of them, for any list, text, graph or history:
   does not hold never widens the search.
 - **A claim of a PRD.** A blamed text has a claim that the graph lacks, and the graph was asked for it. A question that
   failed blames nobody.
-- **The boundary of an answer.** `exact` for a change means that each of its symbols is exact, on both sides, and that every
+- **The boundary of an answer.** `exact` (`no-known-gap` since ADR-0072) for a change means that each of its symbols is exact, on both sides, and that every
   part of the diff reached a symbol. A part found unread later gives the answer that it would have given at first.
 - **A language server.** "Ready" is what the server said. While it says that it loads, no short time ends the wait. A server
   that no longer answers costs two requests, whatever the number of call sites; one that answers every other time is asked

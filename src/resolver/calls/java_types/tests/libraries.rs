@@ -274,6 +274,109 @@ class E {
     assert_eq!(doubts(&sources), named(&expected));
 }
 
+/// Review of #678: an annotation that names a class as the code around it may left no doubt.
+#[test]
+fn a_class_named_by_an_annotation_is_found_from_where_it_stands() {
+    let of = |name: &str| {
+        let text = format!(
+            "package p;
+class Outer {{
+  @org.lib.Mapper(uses = {name}.class) interface Maps {{ }}
+  static class Helpers {{ String day(Long at) {{ return null; }} }}
+}}"
+        );
+        doubts(&[("p/Outer.java", &text)])
+    };
+    let expected = named(&[("Outer::Helpers::day", Doubt::Annotated)]);
+    assert_eq!(of("Outer.Helpers"), expected);
+    assert_eq!(of("Helpers"), expected);
+}
+
+/// Review of #678: what a record does not write calls the method of its components (JLS §8.10.3).
+#[test]
+fn a_record_compares_and_prints_its_components() {
+    let of = |record: &str| {
+        let text = format!(
+            "package p;
+class A {{
+  public boolean equals(Object o) {{ return true; }}
+  public boolean equals(A a, A b) {{ return true; }}
+  public int hashCode() {{ return 1; }}
+  public String toString() {{ return null; }}
+  void other() {{ }}
+}}
+{record}"
+        );
+        let all = doubts(&[("p/A.java", &text)]);
+        all.into_iter()
+            .filter(|it| it.0.starts_with("A::"))
+            .collect::<Vec<_>>()
+    };
+    let equals = ("A::equals", Doubt::Inserted);
+    let hash = ("A::hashCode", Doubt::Inserted);
+    let print = ("A::toString", Doubt::Inserted);
+    // The name alone is asked for, so an overload counts as well.
+    assert_eq!(
+        of("record R(A value) { }"),
+        named(&[equals, equals, hash, print])
+    );
+    let written = "record R(A value) { public String toString() { return null; } }";
+    assert_eq!(of(written), named(&[equals, equals, hash]));
+    assert_eq!(of("record R(int value) { static A a; }"), []);
+    assert_eq!(of("class R { A value; }"), []);
+    let of_lombok = of("@lombok.ToString class R { A value; }");
+    assert_eq!(of_lombok, named(&[("A::toString", Doubt::Annotated)]));
+}
+
+/// Review of #678: a pattern of a record asks its accessors (JLS §14.30.2).
+#[test]
+fn a_pattern_of_a_record_calls_its_accessors() {
+    let text = "package p;
+record R(int x, S s) { public int x() { return x; } public S s() { return s; } void other() { } }
+record S(int y) { public int y() { return y; } }
+class A {
+  boolean t(Object o) { return o instanceof R(int a, S(var b)); }
+}";
+    let expected = [
+        ("R::s", Doubt::Inserted),
+        ("R::x", Doubt::Inserted),
+        ("S::y", Doubt::Inserted),
+    ];
+    assert_eq!(doubts(&[("p/A.java", text)]), named(&expected));
+}
+
+/// Review of #678: `+` calls the `toString` of what it joins to a string (JLS §5.1.11).
+#[test]
+fn a_string_joined_to_an_object_calls_its_to_string() {
+    let of = |code: &str| {
+        let text = format!(
+            "package p;
+class A {{ public String toString() {{ return null; }} }}
+class B extends A {{ }}
+class C {{ void t(A a, B b, String s, int i, Object o) {{ {code} }} }}"
+        );
+        doubts(&[("p/A.java", &text)])
+    };
+    let expected = named(&[("A::toString", Doubt::Inserted)]);
+    for code in [
+        "s = \"x\" + a;",
+        "s = b + s;",
+        "s += a;",
+        "s = s + 1 + a + 2;",
+    ] {
+        assert_eq!(of(code), expected, "{code}");
+    }
+    for code in [
+        "s = s + i;",
+        "s += s;",
+        "s = s + null;",
+        "s = s + o;",
+        "i = i + 1;",
+    ] {
+        assert_eq!(of(code), [], "{code}");
+    }
+}
+
 #[test]
 fn a_java_file_with_an_error_leaves_a_doubt_on_what_it_names_alone() {
     let sources = [

@@ -69,12 +69,12 @@ impl Lower<'_> {
         if !self.source.contains(".class") && !self.source.contains(')') {
             return;
         }
-        let mut open = vec![(root, false)];
-        while let Some((node, inside)) = open.pop() {
+        let mut open = vec![(root, false, None)];
+        while let Some((node, inside, of)) = open.pop() {
             if inside && node.kind() == "class_literal" {
                 if let Some(ty) = children(node).first() {
                     let ty = self.type_ref(*ty);
-                    self.unit.named_by_annotations.push(ty);
+                    self.unit.named_by_annotations.push((of, ty));
                 }
                 continue;
             }
@@ -88,7 +88,8 @@ impl Lower<'_> {
                 continue;
             }
             let inside = inside || node.kind() == "annotation";
-            open.extend(children(node).into_iter().map(|it| (it, inside)));
+            let of = self.bodies.get(&node.id()).copied().or(of);
+            open.extend(children(node).into_iter().map(|it| (it, inside, of)));
         }
     }
 }
