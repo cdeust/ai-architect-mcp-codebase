@@ -173,6 +173,13 @@ pub(crate) fn unread(path: &str, text: Option<&str>) -> Unit {
     }
 }
 
+impl Unit {
+    /// Whether it stands for a file that was not read, as [`unread`] gives it without a text.
+    pub(crate) fn is_unread(&self) -> bool {
+        self.types.is_empty() && matches!(&self.mentions[..], [it] if **it == *ANY)
+    }
+}
+
 /// Adds the accessors that each of the names may stand for, as a property.
 pub(super) fn with_accessors(names: &mut Vec<Name>) {
     let accessors = names.iter().flat_map(|it| {

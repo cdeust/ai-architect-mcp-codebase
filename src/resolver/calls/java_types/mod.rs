@@ -86,7 +86,7 @@ enum Answer {
 pub(super) struct JavaTypes {
     /// By file, then by the number of the site in it.
     answers: HashMap<String, HashMap<u32, Answer>>,
-    /// The files whose walk ended before their last site (see [`fuel`]).
+    /// The files whose walk ended before their last site (see [`fuel`]), and the sources that have no facts.
     cut: HashSet<String>,
     /// The methods that may have a caller which no site shows, by the id of the node.
     doubts: BTreeMap<String, Doubt>,
@@ -102,12 +102,18 @@ struct Around {
     scripts: HashSet<Name>,
     /// The build files, by path.
     builds: Vec<(String, BuildFile)>,
+    /// The Java sources whose facts no row could hold.
+    unread: Vec<String>,
 }
 
 /// Reads the files that are no Java source, which then leave the list.
 fn around(files: &mut Vec<File>) -> Around {
     mark_renamed(files);
     let builds = Modules::take(files);
+    let unread = files
+        .iter()
+        .filter(|it| crate::java_unit::is_source(&it.path) && it.unit.is_unread());
+    let unread = unread.map(|it| it.path.clone()).collect();
     let (mut mentions, mut scripts) = (HashSet::new(), HashSet::new());
     for file in files.iter_mut() {
         let is_script = crate::java_unit::is_gradle(&file.path);
@@ -123,6 +129,7 @@ fn around(files: &mut Vec<File>) -> Around {
         mentions,
         scripts,
         builds,
+        unread,
     }
 }
 
@@ -185,7 +192,11 @@ impl JavaTypes {
         let found = in_parallel(files.len(), |index| walk_file(&world, index as u32))?;
         let mut answers = HashMap::new();
         let cut = files.iter().zip(&found).filter(|it| it.1.is_cut);
-        let cut = cut.map(|it| it.0.path.clone()).collect();
+        let cut = cut
+            .map(|it| &it.0.path)
+            .chain(&around.unread)
+            .cloned()
+            .collect();
         for (file, it) in files.iter().zip(&found) {
             let of_file = it.bound.iter().map(|it| (it.site, answer(&world, *it)));
             answers.insert(file.path.clone(), of_file.collect());

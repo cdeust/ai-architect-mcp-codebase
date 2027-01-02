@@ -400,6 +400,25 @@ fn a_wide_declaration_is_not_read_again_at_each_use() {
     }
 }
 
+/// The sites of a source whose facts no row could hold were looked for by the name alone, each among all the methods of
+/// that name.
+#[test]
+fn no_rule_by_the_name_answers_for_a_source_without_facts() {
+    let source = |path: &str, unit| File {
+        path: path.to_owned(),
+        unit,
+    };
+    let mut files = vec![
+        source("p/A.java", crate::java_unit::unread("p/A.java", None)),
+        source("p/B.java", crate::java_unit::Unit::default()),
+        source("p/C.kt", crate::java_unit::unread("p/C.kt", None)),
+    ];
+    let library = Library::load().expect("the table of the API is read");
+    let around = super::super::around(&mut files);
+    let found = super::super::JavaTypes::of(&files, &library, &around).expect("the types resolve");
+    assert_eq!(found.cut, ["p/A.java".to_owned()].into());
+}
+
 /// Each `super` read every interface of the class.
 #[test]
 fn the_superclass_is_looked_for_once() {

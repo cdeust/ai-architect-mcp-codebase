@@ -108,6 +108,7 @@ fn a_unit_without_a_row_is_written_as_a_file_that_may_call_every_name() {
     let of = |levels: usize| typed(TypeRef::Prim(Prim::Int).array(levels));
     assert!(of(100).is_some_and(|it| it.types.len() == 1));
     assert_eq!(of(200), anything);
+    assert!(of(200).is_some_and(|it| it.is_unread()) && of(100).is_some_and(|it| !it.is_unread()));
     assert_eq!(typed(TypeRef::named(&"x".repeat(33 << 20))), anything);
     assert_eq!(anything.map(|it| it.mentions), Some(vec![ANY.into()]));
 }
