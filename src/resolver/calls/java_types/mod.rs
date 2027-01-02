@@ -45,6 +45,7 @@ mod relate;
 mod select;
 mod settled;
 mod signatures;
+mod source_sets;
 mod stmts;
 mod types;
 mod unread;
