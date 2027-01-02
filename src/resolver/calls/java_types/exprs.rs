@@ -100,6 +100,7 @@ impl<'a> Walk<'_, 'a> {
                 self.conditional((*condition, *then, *other), want)
             }
             Expr::Switch(it) => self.switch(it, want),
+            Expr::MaybeTrue(it) => self.eval(*it, want),
             Expr::Grouped(it) => {
                 let value = self.eval(*it, want);
                 let is_number = matches!(value.ty, Ty::Prim(_));

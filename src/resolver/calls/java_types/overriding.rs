@@ -17,12 +17,15 @@ impl World<'_> {
         };
         // JLS §8.4.4: the type parameters are the same only with the same bounds.
         let is_like = a.bounds.len() == b.bounds.len()
-            && a.bounds.iter().zip(&b.bounds).all(|(x, y)| *x == named(y));
+            && a.bounds
+                .iter()
+                .zip(b.bounds.iter())
+                .all(|(x, y)| *x == named(y));
         let same = |(x, y): (&Ty, &Ty)| is_like && x.is_known() && x == y;
         if !is_like && !a.bounds.is_empty() {
             return false;
         }
-        let mut pairs = a.params.iter().zip(named(&b.params)).zip(&b.params);
+        let mut pairs = a.params.iter().zip(named(&b.params)).zip(b.params.iter());
         // JLS §8.4.2: or the signature of `a` is the erasure of that of `b`, and then it writes no type argument itself.
         let is_erased =
             |x: &Ty, y: &Ty| a.bounds.is_empty() && x.is_known() && *x == self.erased(y);
@@ -38,7 +41,12 @@ impl World<'_> {
             methods[it.id.index as usize].mods.has(Mods::STATIC)
         };
         let named = |it: &Ty| it.map(&|it| renamed(it, b.id, a.id));
-        is_static(a) && is_static(b) && a.params.iter().zip(&b.params).any(|(x, y)| *x != named(y))
+        is_static(a)
+            && is_static(b)
+            && a.params
+                .iter()
+                .zip(b.params.iter())
+                .any(|(x, y)| *x != named(y))
     }
 
     /// Whether a compiler may prefer `b` to `a`, found first, of which neither overrides the other: two interfaces without
@@ -63,7 +71,7 @@ impl World<'_> {
         !self.is_interface(a.id.class)
             && self.is_interface(b.id.class)
             && x.len() == y.len()
-            && x.iter().zip(y).all(|(x, y)| self.erases_to(x, y))
+            && x.iter().zip(y.iter()).all(|(x, y)| self.erases_to(x, y))
             && !self.overrides(a, b)
     }
 }

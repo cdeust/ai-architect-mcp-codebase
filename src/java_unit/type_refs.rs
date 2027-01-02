@@ -111,12 +111,17 @@ impl Lower<'_> {
     }
 }
 
-/// The number of `[]` in a `dimensions` node.
 /// How many dimensions an array has at most. `javac` refuses one more, and a source of a few kilobytes writes thousands,
 /// each a level of the type that the walks of it descend.
 /// source: JVMS §4.3.2, "an array type descriptor is valid only if it represents a type with 255 or fewer dimensions".
 pub(super) const MOST_DIMENSIONS: usize = 255;
 
+/// How many parameters a method or a constructor has at most: `javac` refuses one more with "too many parameters".
+/// source: JVMS §4.3.3, "a method descriptor is valid only if it represents method parameters with a total length of 255 or
+/// less, where that length includes the contribution for `this`".
+pub(super) const MOST_PARAMS: usize = 255;
+
+/// The number of `[]` in a `dimensions` node.
 pub(super) fn dimensions(node: Option<Node>) -> usize {
     let Some(node) = node else {
         return 0;

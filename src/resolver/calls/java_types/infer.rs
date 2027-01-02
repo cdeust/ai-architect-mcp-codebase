@@ -301,7 +301,7 @@ impl World<'_> {
         let list = match var.method {
             Some(index) => {
                 let all = self.signatures(var.class);
-                all.get(index as usize).map(|it| it.bounds.as_slice())
+                all.get(index as usize).map(|it| &*it.bounds)
             }
             None => Some(self.class_bounds(var.class)),
         };

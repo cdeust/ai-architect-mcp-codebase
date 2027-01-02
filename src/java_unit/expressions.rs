@@ -361,6 +361,7 @@ impl Lower<'_> {
             let gives = Gives {
                 value: true,
                 nothing,
+                is_open: false,
             };
             (LambdaBody::Expr(value), gives)
         };

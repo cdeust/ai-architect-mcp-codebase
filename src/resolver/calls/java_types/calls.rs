@@ -312,7 +312,7 @@ impl<'w, 'a> Walk<'w, 'a> {
         }
         let args = self.args(passed.args);
         let found = self.choose(all, &args, &passed.written)?;
-        let mut params = all.list.iter().flat_map(|it| &it.params);
+        let mut params = all.list.iter().flat_map(|it| it.params.iter());
         let is_settled = params.all(|it| self.is_settled(it));
         Some(if is_settled { found } else { found.likely() })
     }

@@ -59,14 +59,58 @@ pub(crate) enum Parent {
     Unread,
 }
 
+/// How many properties and values one answer may ask. Past them the release counts as unread.
+/// source: a policy value, far over what a build has: a `pom.xml` gives the compiler one number, in one property or two.
+const MOST_ASKED: usize = 4_096;
+
+/// What one `pom.xml` says of the release, each value once: every module that inherits from it asks it again.
+pub(crate) struct Told<'r> {
+    is_open: bool,
+    has_release: bool,
+    asked: Vec<&'r str>,
+    in_part: Vec<&'r str>,
+    /// The first value that it gives to a property in every case.
+    always: HashMap<&'r str, &'r str>,
+    /// Those of the profiles.
+    maybe: HashMap<&'r str, Vec<&'r str>>,
+}
+
+impl<'r> Told<'r> {
+    pub(crate) fn of(it: &'r JavaRelease) -> Self {
+        let (mut always, mut maybe) = (HashMap::new(), HashMap::<_, Vec<_>>::new());
+        let mut seen = HashSet::new();
+        for (name, value, is_of_profile) in &it.properties {
+            if !is_of_profile {
+                always.entry(&**name).or_insert(&**value);
+            } else if seen.insert((name, value)) {
+                maybe.entry(&**name).or_default().push(&**value);
+            }
+        }
+        Told {
+            is_open: it.is_open,
+            has_release: it.has_release,
+            asked: once_each(&it.asked),
+            in_part: once_each(&it.in_part),
+            always,
+            maybe,
+        }
+    }
+}
+
+fn once_each(texts: &[Name]) -> Vec<&str> {
+    let mut seen = HashSet::new();
+    let texts = texts.iter().map(|it| &**it);
+    texts.filter(|it| seen.insert(*it)).collect()
+}
+
 /// The oldest release that the sources of a module of Maven may see. `chain`: what its build file says, then those that it
 /// inherits from, the nearest first. None when they do not say.
-pub(crate) fn of_maven(chain: &[&JavaRelease], parent: Parent) -> Option<u8> {
+pub(crate) fn of_maven(chain: &[&Told], parent: Parent) -> Option<u8> {
     if chain.iter().any(|it| it.is_open) {
         return None;
     }
-    let properties = Properties::of(chain);
-    let has = |name: &&str| properties.always.contains_key(name);
+    let always = |name: &str| chain.iter().find_map(|it| it.always.get(name).copied());
+    let has = |name: &&str| always(name).is_some();
     let spring = (parent == Parent::Spring).then_some("java.version");
     // By its name, so that a profile that gives it another value counts too.
     let named: Vec<&str> = READ.into_iter().chain(spring).filter(has).collect();
@@ -78,77 +122,103 @@ pub(crate) fn of_maven(chain: &[&JavaRelease], parent: Parent) -> Option<u8> {
     if !is_told || named.is_empty() && asked().next().is_none() {
         return None;
     }
-    let of_tests = READ_BY_TESTS
-        .iter()
-        .filter_map(|it| properties.always.get(it));
+    let of_tests = READ_BY_TESTS.iter().filter_map(|it| always(it));
     let in_part = chain.iter().flat_map(|it| &it.in_part);
-    let texts = asked().chain(in_part).map(|it| &**it);
-    properties.least(named, texts.chain(of_tests.copied()).collect())
+    let texts = asked().chain(in_part).copied().chain(of_tests);
+    least(chain, named, texts.take(MOST_ASKED + 1).collect())
 }
 
-/// The properties of a chain of build files, by name.
-struct Properties<'c> {
-    /// The value that the nearest build file gives in every case.
-    always: HashMap<&'c str, &'c str>,
-    /// Those of the profiles.
-    maybe: HashMap<&'c str, Vec<&'c str>>,
-}
-
-impl<'c> Properties<'c> {
-    fn of(chain: &[&'c JavaRelease]) -> Self {
-        let (mut always, mut maybe) = (HashMap::new(), HashMap::<_, Vec<_>>::new());
-        for (name, value, is_of_profile) in chain.iter().flat_map(|it| &it.properties) {
-            if *is_of_profile {
-                maybe.entry(&**name).or_default().push(&**value);
-            } else {
-                always.entry(&**name).or_insert(&**value);
+/// The least number that these properties and these texts stand for, whichever profile is active. Each property is asked
+/// once: with each of its values at each use, a few profiles made more steps than an index has time for.
+fn least<'r>(chain: &[&Told<'r>], mut names: Vec<&'r str>, mut texts: Vec<&'r str>) -> Option<u8> {
+    let (mut seen, mut read) = (HashSet::new(), 0);
+    let mut least: Option<u8> = None;
+    loop {
+        while let Some(text) = texts.pop() {
+            read += 1;
+            if read > MOST_ASKED {
+                return None;
             }
-        }
-        Properties { always, maybe }
-    }
-
-    /// The least number that these properties and these texts stand for, whichever profile is active. Each property is asked
-    /// once: with each of its values at each use, a few profiles made more steps than an index has time for.
-    fn least(&self, mut names: Vec<&'c str>, mut texts: Vec<&'c str>) -> Option<u8> {
-        let mut seen = HashSet::new();
-        let mut least: Option<u8> = None;
-        loop {
-            while let Some(text) = texts.pop() {
-                let text = text.trim();
-                match text.strip_prefix("${").and_then(|it| it.strip_suffix('}')) {
-                    Some(name) => names.push(name),
-                    None => {
-                        let found = number(text)?;
-                        least = Some(least.map_or(found, |it| it.min(found)));
-                    }
+            let text = text.trim();
+            match text.strip_prefix("${").and_then(|it| it.strip_suffix('}')) {
+                Some(name) => names.push(name),
+                None => {
+                    let found = number(text)?;
+                    least = Some(least.map_or(found, |it| it.min(found)));
                 }
             }
-            let Some(name) = names.pop() else {
-                return least;
-            };
-            if seen.insert(name) {
-                texts.push(self.always.get(name)?);
-                texts.extend(self.maybe.get(name).into_iter().flatten());
-            }
+        }
+        let Some(name) = names.pop() else {
+            return least;
+        };
+        if seen.insert(name) {
+            // The value that the nearest build file gives.
+            texts.push(chain.iter().find_map(|it| it.always.get(name))?);
+            let maybe = chain.iter().filter_map(|it| it.maybe.get(name));
+            texts.extend(maybe.flatten().take(MOST_ASKED + 1));
+        }
+    }
+}
+
+/// The oldest release of a list. None for an empty one, and no number when one of its values is not read.
+#[derive(Debug, Default, Clone, Copy)]
+struct Least(Option<Option<u8>>);
+
+impl Least {
+    fn of(values: &[Name]) -> Self {
+        Least(values.iter().map(|it| number(it)).min())
+    }
+
+    fn and(self, other: Least) -> Self {
+        match (self.0, other.0) {
+            // What is not read comes before every number.
+            (Some(a), Some(b)) => Least(Some(a.min(b))),
+            (a, b) => Least(a.or(b)),
+        }
+    }
+}
+
+/// What the build files of Gradle of one directory, or of several, say of the release.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct Oldest {
+    is_open: bool,
+    asked: Least,
+    below: Least,
+    in_part: Least,
+}
+
+impl Oldest {
+    pub(crate) fn of(it: &JavaRelease) -> Self {
+        Oldest {
+            is_open: it.is_open,
+            asked: Least::of(&it.asked),
+            below: Least::of(&it.below),
+            in_part: Least::of(&it.in_part),
+        }
+    }
+
+    pub(crate) fn and(self, other: Oldest) -> Self {
+        Oldest {
+            is_open: self.is_open || other.is_open,
+            asked: self.asked.and(other.asked),
+            below: self.below.and(other.below),
+            in_part: self.in_part.and(other.in_part),
         }
     }
 }
 
 /// The oldest release that the sources of a module of Gradle may see. `own`: what its build files say. `around`: what those
 /// of the directories above say, and the scripts that any build file may apply.
-pub(crate) fn of_gradle(own: &[&JavaRelease], around: &[&JavaRelease]) -> Option<u8> {
-    let all = || own.iter().chain(around);
-    if all().any(|it| it.is_open) {
+pub(crate) fn of_gradle(own: Oldest, around: Oldest) -> Option<u8> {
+    if own.is_open || around.is_open {
         return None;
     }
-    let asked = own.iter().flat_map(|it| &it.asked);
-    let asked = asked.chain(around.iter().flat_map(|it| &it.below));
-    let least = asked.map(|it| number(it)).min()??;
-    let in_part = all().flat_map(|it| it.in_part.iter().chain(&it.below));
-    let in_part = in_part.chain(around.iter().flat_map(|it| &it.asked));
-    in_part
-        .map(|it| number(it))
-        .try_fold(least, |least, it| Some(least.min(it?)))
+    let least = own.asked.and(around.below).0??;
+    let in_part = own.in_part.and(own.below).and(around.in_part);
+    match in_part.and(around.below).and(around.asked).0 {
+        Some(it) => Some(least.min(it?)),
+        None => Some(least),
+    }
 }
 
 /// `text`: a `pom.xml` without its comments.
@@ -229,8 +299,13 @@ mod tests {
     use super::super::gradle_release::read_gradle;
     use super::*;
 
+    fn of_chain(chain: &[&JavaRelease], parent: Parent) -> Option<u8> {
+        let told: Vec<Told> = chain.iter().map(|it| Told::of(it)).collect();
+        of_maven(&told.iter().collect::<Vec<_>>(), parent)
+    }
+
     fn maven(pom: &str) -> Option<u8> {
-        of_maven(&[&read_maven(pom)], Parent::Nothing)
+        of_chain(&[&read_maven(pom)], Parent::Nothing)
     }
 
     fn compiler(settings: &str) -> String {
@@ -298,14 +373,14 @@ mod tests {
         let parent = "<properties><jdk>11</jdk><maven.compiler.release>${jdk}</maven.compiler.release></properties>";
         let own = "<properties><jdk>17</jdk></properties>";
         let (parent, own) = (read_maven(parent), read_maven(own));
-        assert_eq!(of_maven(&[&parent], Parent::Nothing), Some(11));
-        assert_eq!(of_maven(&[&own, &parent], Parent::Nothing), Some(17));
+        assert_eq!(of_chain(&[&parent], Parent::Nothing), Some(11));
+        assert_eq!(of_chain(&[&own, &parent], Parent::Nothing), Some(17));
         let boot = read_maven("<properties><java.version>21</java.version></properties>");
-        assert_eq!(of_maven(&[&boot], Parent::Spring), Some(21));
-        assert_eq!(of_maven(&[&boot], Parent::Unread), None);
+        assert_eq!(of_chain(&[&boot], Parent::Spring), Some(21));
+        assert_eq!(of_chain(&[&boot], Parent::Unread), None);
         // Maven gives `java.version` of the active profile to the same `release`.
         let profile = "<properties><java.version>21</java.version></properties><profiles><profile><properties><java.version>17</java.version></properties></profile></profiles>";
-        assert_eq!(of_maven(&[&read_maven(profile)], Parent::Spring), Some(17));
+        assert_eq!(of_chain(&[&read_maven(profile)], Parent::Spring), Some(17));
     }
 
     /// Maven 3 with `spring-boot-starter-parent` 3: `release` is 17 there when no one writes `java.version`, and `javac`
@@ -315,21 +390,21 @@ mod tests {
         let source = read_maven(
             "<properties><maven.compiler.source>21</maven.compiler.source></properties>",
         );
-        assert_eq!(of_maven(&[&source], Parent::Nothing), Some(21));
-        assert_eq!(of_maven(&[&source], Parent::Spring), None);
-        assert_eq!(of_maven(&[&source], Parent::Unread), None);
+        assert_eq!(of_chain(&[&source], Parent::Nothing), Some(21));
+        assert_eq!(of_chain(&[&source], Parent::Spring), None);
+        assert_eq!(of_chain(&[&source], Parent::Unread), None);
         let release = read_maven(
             "<properties><maven.compiler.release>21</maven.compiler.release></properties>",
         );
-        assert_eq!(of_maven(&[&release], Parent::Unread), Some(21));
+        assert_eq!(of_chain(&[&release], Parent::Unread), Some(21));
         let plugin = read_maven(&compiler(
             "<configuration><release>21</release></configuration>",
         ));
-        assert_eq!(of_maven(&[&plugin], Parent::Unread), Some(21));
+        assert_eq!(of_chain(&[&plugin], Parent::Unread), Some(21));
     }
 
     fn gradle(text: &str) -> Option<u8> {
-        of_gradle(&[&read_gradle(text)], &[])
+        of_gradle(Oldest::of(&read_gradle(text)), Oldest::default())
     }
 
     #[test]
@@ -384,7 +459,7 @@ mod tests {
 
     #[test]
     fn a_script_above_says_the_release_of_the_modules_below() {
-        let above = |text: &str| of_gradle(&[], &[&read_gradle(text)]);
+        let above = |text: &str| of_gradle(Oldest::default(), Oldest::of(&read_gradle(text)));
         assert_eq!(above("subprojects { sourceCompatibility = 17 }"), Some(17));
         assert_eq!(
             above("allprojects { java { sourceCompatibility = 17 } }"),
@@ -393,6 +468,6 @@ mod tests {
         assert_eq!(above("sourceCompatibility = 17"), None);
         let own = read_gradle("sourceCompatibility = 21");
         let outer = read_gradle("subprojects { sourceCompatibility = 11 }");
-        assert_eq!(of_gradle(&[&own], &[&outer]), Some(11));
+        assert_eq!(of_gradle(Oldest::of(&own), Oldest::of(&outer)), Some(11));
     }
 }

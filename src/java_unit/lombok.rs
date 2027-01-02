@@ -5,6 +5,7 @@
 //! Log, Accessors, EqualsAndHashCode, ToString, Delegate).
 use super::generated::{constructor, method};
 use super::lower::{child, children, fields, Lower};
+use super::type_refs::{dimensions, MOST_PARAMS};
 use super::{Field, Method, Mods, Name, Prim, TypeId, TypeKind, TypeParam, TypeRef, CONSTRUCTOR};
 use std::rc::Rc;
 use tree_sitter::Node;
@@ -112,9 +113,10 @@ impl Read {
     }
 }
 
-/// How many bytes of arguments the fields of a class may ask. Past them the class is one whose members are not all known.
+/// How many bytes of arguments the members of a file may ask, all its classes and builders together. A class that asks for
+/// more is one whose members are not all known.
 /// source: a policy value: a thousand times what a class of 300 fields under annotations of 200 bytes asks.
-pub(super) const MOST_OF_A_CLASS: usize = 64 << 20;
+const MOST_ASKED: usize = 64 << 20;
 /// How many type parameters a generated method may give back, as each holds all of them. source: a policy value; the
 /// methods of `java.util.Map.of`, the widest of the API, have two.
 const MOST_PARAMETERS: usize = 64;
@@ -129,12 +131,11 @@ pub(super) fn apply(lower: &mut Lower, id: TypeId, node: Node) {
     // Each field asks the arguments of its annotations and of those of its class.
     let of_class = marks.length();
     let asked = read.iter().map(|it| it.marks.length() + of_class);
-    let is_too_long = asked.sum::<usize>() > MOST_OF_A_CLASS;
-    if is_too_long || read.iter().any(|it| it.marks.has("Delegate")) {
-        let mods = &mut lower.unit.types[id as usize].mods;
-        *mods = mods.with(Mods::BROKEN);
+    let asked = asked.sum::<usize>();
+    if read.iter().any(|it| it.marks.has("Delegate")) {
+        lower.mark_broken(id);
     }
-    if is_too_long {
+    if !lower.may_ask(id, asked) {
         return;
     }
     let writes = |it: &Annotations| it.any(&["Getter", "Setter", "Data", "Value", "With"]);
@@ -197,7 +198,9 @@ impl Lower<'_> {
             for variable in variables {
                 found.push(Read {
                     name: self.field_text(variable, "name"),
-                    ty: ty.clone(),
+                    ty: ty
+                        .clone()
+                        .array(dimensions(variable.child_by_field_name("dimensions"))),
                     marks: marks.clone(),
                     is_static: has("static"),
                     is_final: has("final"),
@@ -222,9 +225,29 @@ impl Lower<'_> {
             let methods = methods.iter().filter(|it| !it.mods.has(Mods::GENERATED));
             methods.map(|it| it.name.to_ascii_lowercase()).collect()
         });
-        if !written.contains(&method.name.to_ascii_lowercase()) {
+        if written.contains(&method.name.to_ascii_lowercase()) {
+            return;
+        }
+        // Lombok asks the methods that are already there, its own among them: two `@Builder` may share one builder.
+        let generated = (id, method.name.clone(), method.params.len());
+        if self.generated.insert(generated) {
             methods.push(method);
         }
+    }
+
+    pub(super) fn mark_broken(&mut self, id: TypeId) {
+        let mods = &mut self.unit.types[id as usize].mods;
+        *mods = mods.with(Mods::BROKEN);
+    }
+
+    /// Whether the members of `id` may ask as many bytes more of the arguments of annotations.
+    pub(super) fn may_ask(&mut self, id: TypeId, bytes: usize) -> bool {
+        self.asked = self.asked.saturating_add(bytes);
+        let may = self.asked <= MOST_ASKED;
+        if !may {
+            self.mark_broken(id);
+        }
+        may
     }
 
     /// The type `id` with its own parameters as arguments.
@@ -348,6 +371,10 @@ fn constructors(lower: &mut Lower, id: TypeId, marks: &Annotations, read: &[Read
     ];
     for (name, implied, params) in choices {
         if !marks.has(name) && !implied {
+            continue;
+        }
+        if params.len() > MOST_PARAMS {
+            lower.mark_broken(id);
             continue;
         }
         let params: Vec<_> = params

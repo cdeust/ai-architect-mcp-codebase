@@ -1,5 +1,5 @@
 //! The entry of the reader, and what each part of it shares.
-use super::{Expr, ExprId, Mods, Name, Stmt, StmtId, TypeDecl, TypeId, Unit};
+use super::{Expr, ExprId, Name, Stmt, StmtId, TypeDecl, TypeId, Unit};
 use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
@@ -29,12 +29,20 @@ pub(super) struct Lower<'a> {
     pub(super) written: HashMap<TypeId, HashSet<String>>,
     /// The first member type of each name in a type.
     pub(super) members: HashMap<(TypeId, Name), TypeId>,
+    /// The methods that a processor gave to a type, by their names and the number of their parameters.
+    pub(super) generated: HashSet<(TypeId, Name, usize)>,
     /// The methods of a builder that the source gives it, by name, without those that are marked.
     pub(super) unmarked: HashMap<TypeId, HashMap<Name, Vec<usize>>>,
     /// What the annotations ask of the imports, which a file may have as many of.
     pub(super) imported: Imported,
+    /// The root of the tree.
+    pub(super) root: Node<'a>,
+    /// What the file declares, once the condition of a loop asks for it.
+    pub(super) variables: Option<super::constants::Variables>,
     /// How many names and types stand in members that no text writes.
     copied: usize,
+    /// How many bytes of arguments the members that Lombok writes ask.
+    pub(super) asked: usize,
 }
 
 /// How many names and types a file may have in members that it does not write: a compact constructor has every component of
@@ -57,7 +65,7 @@ pub(super) struct Imported {
 
 /// Reads one file. precondition: `root` is the root of the Java tree of `source`, within the depth limit of the parser,
 /// and `ids` come from the walk of this same tree.
-pub(crate) fn lower(source: &str, root: Node, ids: &GraphIds) -> Unit {
+pub(crate) fn lower<'a>(source: &'a str, root: Node<'a>, ids: &'a GraphIds) -> Unit {
     let mut lower = Lower {
         source,
         ids,
@@ -66,12 +74,16 @@ pub(crate) fn lower(source: &str, root: Node, ids: &GraphIds) -> Unit {
         bodies: HashMap::new(),
         written: HashMap::new(),
         members: HashMap::new(),
+        generated: HashSet::new(),
         unmarked: HashMap::new(),
         imported: Imported {
             in_full: source.contains("@lombok."),
             ..Imported::default()
         },
+        root,
+        variables: None,
         copied: 0,
+        asked: 0,
     };
     for child in children(root) {
         match child.kind() {
@@ -165,8 +177,7 @@ impl Lower<'_> {
         }
         let may = self.copied <= MOST_COPIED;
         if !may {
-            let mods = &mut self.unit.types[id as usize].mods;
-            *mods = mods.with(Mods::BROKEN);
+            self.mark_broken(id);
         }
         may
     }

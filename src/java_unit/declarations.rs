@@ -1,6 +1,6 @@
 //! Types and their members (JLS §8 and §9).
 use super::lower::{child, children, fields, Lower, Place};
-use super::type_refs::dimensions;
+use super::type_refs::{dimensions, MOST_PARAMS};
 use super::{
     Expr, Field, Method, Mods, Name, New, Prim, Stmt, TypeDecl, TypeId, TypeKind, TypeRef,
     CONSTRUCTOR,
@@ -237,6 +237,9 @@ impl Lower<'_> {
     }
 
     fn with_body(&mut self, id: TypeId, method: Method, node: Node) {
+        if method.params.len() > MOST_PARAMS {
+            self.mark_broken(id);
+        }
         let methods = &mut self.unit.types[id as usize].methods;
         let index = methods.len();
         methods.push(method);
@@ -251,7 +254,9 @@ impl Lower<'_> {
     /// The parameters of a method, a constructor or a record, and whether the last one has a variable arity.
     pub(super) fn params(&self, node: Node) -> (Vec<(Name, TypeRef)>, bool) {
         let list = node.child_by_field_name("parameters");
-        let list = list.map_or_else(Vec::new, children);
+        let mut list = list.map_or_else(Vec::new, children);
+        // One more than may be says that there are too many.
+        list.truncate(MOST_PARAMS + 1);
         let mut varargs = false;
         let mut params = Vec::new();
         for it in list {
@@ -279,6 +284,9 @@ impl Lower<'_> {
 
     fn record_components(&mut self, id: TypeId, node: Node) {
         let (params, varargs) = self.params(node);
+        if params.len() > MOST_PARAMS {
+            self.mark_broken(id);
+        }
         let mods = Mods::PRIVATE.with(Mods::GENERATED);
         let last = params.len();
         let fields = params.into_iter().enumerate().map(|(i, (name, ty))| Field {

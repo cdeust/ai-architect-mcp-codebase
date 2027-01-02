@@ -111,8 +111,9 @@ impl<'w, 'a> Relation<'w, 'a> {
             }
             Ty::Extends(it) => self.unboxed(it),
             Ty::Var(var) => {
+                // Only the first bound may be a class (JLS §4.4).
                 let bounds = self.world.var_bounds(*var);
-                bounds.iter().find_map(|it| self.unboxed(it))
+                bounds.first().and_then(|it| self.unboxed(it))
             }
             _ => None,
         }

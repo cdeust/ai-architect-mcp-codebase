@@ -7,6 +7,7 @@ use super::relate::{sure, Fit, Phase, Relation, PHASES};
 use super::types::{ClassId, Ty};
 use super::walk::{Mixed, Value, Walk};
 use crate::java_unit::{Expr, ExprId, Lambda, Mods, Prim, TypeRef};
+use std::sync::Arc;
 
 /// One argument, as the choice of a method reads it.
 pub(super) enum Arg<'a> {
@@ -39,7 +40,7 @@ pub(super) struct Written {
 /// A candidate with its type parameters as the first inference variables of a relation.
 pub(super) struct Opened<'w, 'a> {
     pub(super) relation: Relation<'w, 'a>,
-    pub(super) params: Vec<Ty>,
+    pub(super) params: Arc<[Ty]>,
     pub(super) result: Ty,
     pub(super) varargs: bool,
     /// Whether the type arguments that the call writes are as many as the parameters, and within their bounds
@@ -82,14 +83,24 @@ impl<'w, 'a> Walk<'w, 'a> {
         };
         let mut relation = Relation::new(self.world);
         relation.is_shared = self.is_shared;
+        if own == 0 && written.diamond.is_none() {
+            return Opened {
+                written: Fit::Yes,
+                relation,
+                params: it.params.clone(),
+                result: it.result.clone(),
+                varargs: it.varargs,
+            };
+        }
+        let of_class = written.diamond.map(|it| self.world.class_bounds(it));
+        // Each call has inference variables of its own, in types of their own.
+        fuel::spend(own + it.params.len() + of_class.map_or(0, <[_]>::len));
         let mut bounds: Vec<Vec<Ty>> = Vec::new();
-        for list in &it.bounds {
+        for list in it.bounds.iter() {
             bounds.push(list.iter().map(&through).collect());
         }
-        if let Some(class) = written.diamond {
-            for list in self.world.class_bounds(class) {
-                bounds.push(list.iter().map(&through).collect());
-            }
+        for list in of_class.into_iter().flatten() {
+            bounds.push(list.iter().map(&through).collect());
         }
         let mut fits = sure(given || own == 0 || written.type_args.is_empty());
         for (arg, list) in written.type_args.iter().zip(&bounds).filter(|_| given) {
@@ -228,7 +239,7 @@ impl<'w, 'a> Walk<'w, 'a> {
     }
 
     fn is_declared_twice(&self, a: &Candidate, b: &Candidate) -> bool {
-        let mut pairs = a.params.iter().zip(&b.params);
+        let mut pairs = a.params.iter().zip(b.params.iter());
         a.params.len() == b.params.len() && pairs.all(|(a, b)| self.world.erases_to(a, b))
     }
 

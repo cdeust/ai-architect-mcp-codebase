@@ -40,8 +40,8 @@ const BEFORE_A_KEY: [&str; 7] = [
     "languageVersion.set(",
 ];
 /// Those whose settings are also those of the modules below; of the second, only those.
-const ALL: &str = "allprojects";
-const BELOW: &str = "subprojects";
+pub(super) const ALL: &str = "allprojects";
+pub(super) const BELOW: &str = "subprojects";
 
 pub(super) fn read_gradle(text: &str) -> JavaRelease {
     let text = code_of(text);
@@ -71,7 +71,7 @@ fn ends_a_statement(it: char) -> bool {
 }
 
 /// The head of a block in the one form that [`WHOLE`] has.
-fn head(text: &str) -> String {
+pub(super) fn head(text: &str) -> String {
     let kept = text.trim().chars();
     let kept: String = kept
         .filter(|it| !it.is_whitespace() && !matches!(it, '"' | '\''))
@@ -121,31 +121,36 @@ impl Block {
 
 /// The script without its comments. A text in quotes starts none: `'**/*.java'`, `"https://a.b"`.
 /// source: docs.groovy-lang.org, "Syntax", §1 and §4; kotlinlang.org, "Strings".
-fn code_of(text: &str) -> String {
+pub(super) fn code_of(text: &str) -> String {
     let mut code = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(at) = rest.find(['/', '"', '\'']) {
         let (before, from) = rest.split_at(at);
         code.push_str(before);
-        let long = ["\"\"\"", "'''"]
-            .into_iter()
-            .find(|it| from.starts_with(it));
         let (end, is_comment) = if let Some(inside) = from.strip_prefix("/*") {
             let end = inside.find("*/").map_or(from.len(), |it| it + 4);
             (end, true)
         } else if from.starts_with("//") {
             (from.find('\n').unwrap_or(from.len()), true)
-        } else if let Some(quotes) = long {
-            let inside = from[quotes.len()..].find(quotes);
-            let end = inside.map_or(from.len(), |it| it + 2 * quotes.len());
-            (end, false)
         } else {
-            (end_of_text(from), false)
+            (end_of_quoted(from), false)
         };
         code.push_str(if is_comment { " " } else { &from[..end] });
         rest = &from[end..];
     }
     code + rest
+}
+
+/// Where what `from` starts with ends: a text in quotes, or a sign that is no quote.
+pub(super) fn end_of_quoted(from: &str) -> usize {
+    let long = ["\"\"\"", "'''"];
+    match long.into_iter().find(|it| from.starts_with(it)) {
+        Some(quotes) => {
+            let inside = from[quotes.len()..].find(quotes);
+            inside.map_or(from.len(), |it| it + 2 * quotes.len())
+        }
+        None => end_of_text(from),
+    }
 }
 
 /// Where the text in quotes that `from` starts with ends, at the latest with its line; after the first sign when it is

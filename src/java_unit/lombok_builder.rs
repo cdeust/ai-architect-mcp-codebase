@@ -1,6 +1,6 @@
 //! The builder classes of Lombok (`@Builder`, `@SuperBuilder`).
 use super::generated::method;
-use super::lombok::{capitalized, with_parameters, Annotations, Read, MOST_OF_A_CLASS};
+use super::lombok::{capitalized, with_parameters, Annotations, Read};
 use super::lower::{children, Lower, Place};
 use super::{Method, Mods, Name, TypeDecl, TypeId, TypeKind, TypeParam, TypeRef};
 use std::collections::{HashMap, HashSet};
@@ -155,9 +155,8 @@ impl Lower<'_> {
 /// Writes the builder class, and the method that gives one.
 fn write(lower: &mut Lower, id: TypeId, asked: &Asked) {
     // Each setter may have the same prefix.
-    if asked.marks.length().saturating_mul(asked.parts.len()) > MOST_OF_A_CLASS {
-        let mods = &mut lower.unit.types[id as usize].mods;
-        *mods = mods.with(Mods::BROKEN);
+    let bytes = asked.marks.length().saturating_mul(asked.parts.len());
+    if !lower.may_ask(id, bytes) {
         return;
     }
     let text = |name| asked.marks.text(asked.annotation, name);

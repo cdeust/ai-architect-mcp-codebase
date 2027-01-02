@@ -16,17 +16,21 @@ impl World<'_> {
     /// parameters (JLS §4.8).
     pub(super) fn seen_through(&self, class: ClassId, args: &Arc<[Ty]>) -> Arc<[Ty]> {
         let params = self.decl(class).params.len();
-        if params == 0 {
+        if params == 0 || self.is_this(class, args) {
             return args.clone();
         }
-        let bounds = self.class_bounds(class).iter();
         let bound = |it: &Vec<Ty>| it.first().unwrap_or(&self.object).clone();
         if args.is_empty() {
-            return bounds.map(|it| self.erased(&bound(it))).collect();
+            let raw = self.facts[class.0 as usize].raw.get_or_init(|| {
+                let bounds = self.class_bounds(class).iter();
+                bounds.map(|it| self.erased(&bound(it))).collect()
+            });
+            return raw.clone();
         }
         if !args.contains(&Ty::Any) {
             return args.clone();
         }
+        let bounds = self.class_bounds(class).iter();
         // The capture of `?` has the bound that the class declares (JLS §5.1.10); one that names a parameter names a `?`.
         let own = vec![Ty::Any; params];
         let captured = |it: &Vec<Ty>| Ty::Extends(Arc::new(bound(it).with_args(class, &own)));
@@ -42,11 +46,18 @@ impl World<'_> {
     /// What a value of `class` gives where its class declares `ty`: as `with_args`, and the capture of `? super Integer` is
     /// also below the bound that the class declares, as in `Num<T extends Number>` (JLS §5.1.10). Inside another type
     /// nothing here holds both bounds.
-    pub(super) fn given(&self, ty: &Ty, class: ClassId, seen: &[Ty]) -> Ty {
+    pub(super) fn given(&self, ty: &Ty, class: ClassId, seen: &Arc<[Ty]>) -> Ty {
+        if self.is_this(class, seen) {
+            return ty.clone();
+        }
+        let raw = self.facts[class.0 as usize].raw.get();
+        if raw.is_some_and(|it| Arc::ptr_eq(it, seen)) {
+            return ty.with_args(class, seen);
+        }
         let bounds = self.class_bounds(class).iter();
         let bound = |it: &Vec<Ty>| it.first().filter(|it| **it != self.object).cloned();
         let bounds: Vec<Option<Ty>> = bounds
-            .zip(seen)
+            .zip(seen.iter())
             .map(|(it, arg)| bound(it).filter(|_| matches!(arg, Ty::Super(_))))
             .collect();
         if bounds.iter().all(Option::is_none) {
@@ -76,9 +87,9 @@ impl World<'_> {
     pub(super) fn without_arguments(&self, it: Candidate) -> Candidate {
         Candidate {
             params: it.params.iter().map(|it| self.erased(it)).collect(),
-            captured: Vec::new(),
+            captured: Arc::from([]),
             result: self.erased(&it.result),
-            bounds: Vec::new(),
+            bounds: Arc::from([]),
             ..it
         }
     }

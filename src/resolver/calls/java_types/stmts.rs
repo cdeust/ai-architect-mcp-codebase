@@ -4,7 +4,8 @@ use super::types::ClassId;
 use super::types::Ty;
 use super::walk::{Mixed, Results, Slot, Value, Walk};
 use crate::java_unit::{
-    Arm, Expr, ExprId, For, ForEach, Name, Op, Pattern, Stmt, StmtId, Switch, Try, TypeRef,
+    Arm, Completion, Expr, ExprId, For, ForEach, Name, Op, Pattern, Stmt, StmtId, Switch, Try,
+    TypeRef,
 };
 use std::collections::HashSet;
 
@@ -47,7 +48,7 @@ impl<'a> Walk<'_, 'a> {
         let mark = self.env.len();
         self.label = Some(label);
         self.step(body);
-        if self.unit.breaks_to(body, label) {
+        if self.env.len() > mark && self.is_so(self.unit.breaks_to(body, label)) {
             self.env.truncate(mark);
         }
     }
@@ -128,9 +129,12 @@ impl<'a> Walk<'_, 'a> {
         if let Some(other) = other {
             self.within(&scope.when_false, other);
         }
+        if scope.when_true.is_empty() && scope.when_false.is_empty() {
+            return;
+        }
         // JLS §6.3.2.2.
-        let then_completes = self.unit.completes(then);
-        let other_completes = other.is_none_or(|it| self.unit.completes(it));
+        let then_completes = self.is_so(self.unit.completes(then));
+        let other_completes = other.is_none_or(|it| self.is_so(self.unit.completes(it)));
         if !then_completes && other_completes {
             self.declare(&scope.when_false);
         } else if then_completes && !other_completes {
@@ -160,9 +164,16 @@ impl<'a> Walk<'_, 'a> {
     /// JLS §6.3.2.3 to §6.3.2.5: what the condition introduces when it is false is in scope after the loop, unless a
     /// `break` in its body leaves the loop.
     fn after_loop(&mut self, scope: Bindings<'a>, (body, label): (StmtId, Option<&str>)) {
-        if !scope.when_false.is_empty() && !self.unit.leaves(body, label) {
+        if !scope.when_false.is_empty() && !self.is_so(self.unit.leaves(body, label)) {
             self.declare(&scope.when_false);
         }
+    }
+
+    /// What decides the scope of a pattern variable. Where it may be the contrary, nothing is proved in the rest of the
+    /// method: a name there may be another variable.
+    fn is_so(&mut self, answer: Completion) -> bool {
+        self.broken |= answer.is_open;
+        answer.holds
     }
 
     fn for_each(&mut self, it: &'a ForEach) {

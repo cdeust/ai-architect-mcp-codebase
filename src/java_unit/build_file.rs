@@ -2,6 +2,7 @@
 //! are observable (JLS §7.3): with Maven or Gradle, those of the module and of its dependencies.
 //! source: maven.apache.org/pom.html, "Dependencies" and "Inheritance"; docs.gradle.org, "Declaring dependencies between
 //! projects", "Type-safe project accessors" and "Sharing build logic".
+use super::gradle_blocks::Reach;
 use super::gradle_build::gradle;
 use super::java_release::{self, JavaRelease};
 use super::Name;
@@ -64,6 +65,8 @@ pub(crate) struct Use {
     /// It names another thing than the classes of the module: those of its tests, or a file of another kind. Or only some
     /// profile asks for it.
     pub(crate) is_special: bool,
+    /// For Gradle, the modules for which the script asks it.
+    pub(crate) reach: Reach,
 }
 
 /// Whether the file declares the dependencies of a module.
@@ -77,7 +80,7 @@ pub(crate) fn is_gradle(path: &str) -> bool {
     path.ends_with(".gradle") || path.ends_with(".gradle.kts")
 }
 
-pub(super) fn read(path: &str, text: &str) -> BuildFile {
+pub(crate) fn read(path: &str, text: &str) -> BuildFile {
     if is_gradle(path) {
         gradle(text)
     } else {
@@ -183,6 +186,7 @@ fn dependency(text: &str, places: (&Artifact, &Artifact)) -> Use {
         is_of_tests: scope != "compile" && scope != "provided",
         is_kept: scope != "compile" || of("optional").is_some_and(|it| it != "false"),
         is_special: of("classifier").is_some() || of("type").is_some_and(|it| it != "jar"),
+        reach: Reach::default(),
     }
 }
 

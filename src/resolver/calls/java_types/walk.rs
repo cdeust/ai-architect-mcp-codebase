@@ -256,7 +256,7 @@ impl<'w, 'a> Walk<'w, 'a> {
         self.method = Some(index as u32);
         let signature = &self.world.signatures(id)[index];
         let mark = self.env.len();
-        for ((name, _), ty) in method.params.iter().zip(&signature.params) {
+        for ((name, _), ty) in method.params.iter().zip(signature.params.iter()) {
             self.env.push(Slot::Var(name, Value::of(ty.clone())));
         }
         let broken = self.broken;

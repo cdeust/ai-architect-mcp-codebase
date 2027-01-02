@@ -376,3 +376,90 @@ fn the_arguments_of_a_shared_supertype_are_read_once() {
     let found = super::libraries::doubts(&[("p/A.java", &text)]);
     assert!(found.iter().any(|it| it.0.starts_with("B::")), "{found:?}");
 }
+
+/// Third review of #679: each call and each name read again the whole of a declaration that one line writes.
+#[test]
+fn a_wide_declaration_is_not_read_again_at_each_use() {
+    const WIDE: usize = 20_000;
+    let many = |of: &dyn Fn(usize) -> String| (0..WIDE).map(of).collect::<Vec<_>>().join(", ");
+    let (vars, types) = (many(&|it| format!("T{it}")), many(&|_| "String".to_owned()));
+    let bounds = vec!["I"; WIDE].join(" & ");
+    let uses = "m(null); a.m(null); A.s(); a.f = null; T19999 v; b.m(a); ".repeat(2_000);
+    for (class, method) in [
+        (format!("<{vars}>"), String::new()),
+        (format!("<T19999 extends {bounds}>"), String::new()),
+        ("<T19999>".to_owned(), format!("<{vars}> ")),
+        ("<T19999>".to_owned(), format!("<T extends {bounds}> ")),
+    ] {
+        let text = format!(
+            "package p; interface I {{ }} class A{class} {{ A f; {method}void m(Object o) {{ }} static {method}void s() {{ }} void t(A a, A<{types}> b) {{ {uses} }} }}"
+        );
+        assert!(text.len() < 1 << 20);
+        let sites = bound(&[("p/A.java", &text)]);
+        assert_eq!(sites.len(), 8_000);
+    }
+}
+
+/// Third review of #679: each module kept a copy of what a build file says for all of them.
+#[test]
+fn what_a_build_file_says_for_every_module_is_held_once() {
+    const MODULES: usize = 6_000;
+    let paths: Vec<String> = (0..MODULES).map(|it| format!("m{it}/core{it}")).collect();
+    let gradle = |block: &str| -> Vec<(String, String)> {
+        let on = (0..40_000).map(|it| format!("api project(':core{}')\n", it % 1_000));
+        let root = format!(
+            "{block} {{ dependencies {{ {} }} }}",
+            on.collect::<String>()
+        );
+        let below = paths
+            .iter()
+            .map(|it| (format!("{it}/build.gradle"), String::new()));
+        below.chain([("build.gradle".to_owned(), root)]).collect()
+    };
+    let maven = |tag: &str| -> Vec<(String, String)> {
+        let on = (0..9_000).map(|it| {
+            format!(
+                "<dependency><artifactId>core{}</artifactId><version>1</version></dependency>",
+                it % 1_000
+            )
+        });
+        let on = format!("<dependencies>{}</dependencies>", on.collect::<String>());
+        let on = match tag {
+            "" => on,
+            tag => format!("<{tag}>{on}</{tag}>"),
+        };
+        let properties: String = (0..1_000)
+            .map(|it| format!("<a{it}>{it}</a{it}>"))
+            .collect();
+        let root = format!("<project><artifactId>root</artifactId><version>1</version><properties>{properties}</properties>{on}</project>");
+        let parent = "<parent><artifactId>root</artifactId><version>1</version></parent>";
+        let below = paths.iter().enumerate().map(|(i, it)| {
+            let pom = format!("<project>{parent}<artifactId>core{i}</artifactId></project>");
+            (format!("{it}/pom.xml"), pom)
+        });
+        below.chain([("pom.xml".to_owned(), root)]).collect()
+    };
+    let mut same = gradle("subprojects");
+    // Each module ends with the same key.
+    for it in &mut same {
+        it.0 = it.0.replace("/core", "/core/x/y/core");
+    }
+    for files in [
+        gradle("subprojects"),
+        gradle("ext.x ="),
+        same,
+        maven(""),
+        maven("dependencyManagement"),
+    ] {
+        let builds: Vec<(String, crate::java_unit::BuildFile)> = files
+            .iter()
+            .map(|(path, text)| (path.clone(), crate::java_unit::read_build(path, text)))
+            .collect::<Vec<_>>();
+        let start = std::time::Instant::now();
+        let modules = Modules::new(&builds, &[]);
+        assert!(modules.oldest_release(0) == 0);
+        // A minute is far over what each takes, and far under what the square of the modules did.
+        assert!(start.elapsed().as_secs() < 60, "{:?}", start.elapsed());
+        println!("{:?}", start.elapsed());
+    }
+}

@@ -102,6 +102,11 @@ impl Ty {
         self.any(&|it| matches!(it, Ty::Infer(_)))
     }
 
+    /// How many types it is made of, itself among them.
+    pub(super) fn size(&self) -> usize {
+        1 + self.parts().iter().map(Ty::size).sum::<usize>()
+    }
+
     /// The type itself, or nothing known for one past [`LARGEST`].
     pub(super) fn bounded(self) -> Ty {
         if self.takes_within(&mut LARGEST.clone()) {

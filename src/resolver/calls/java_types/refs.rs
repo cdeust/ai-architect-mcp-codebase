@@ -187,7 +187,7 @@ impl<'a> Walk<'_, 'a> {
         let takes_receiver = found.of_type && !is_static && !is_new;
         Some(Exact {
             receiver: takes_receiver.then(|| found.on.ty.clone()),
-            params: one.params.clone(),
+            params: one.params.to_vec(),
             result: if is_new {
                 found.on.ty.clone()
             } else {

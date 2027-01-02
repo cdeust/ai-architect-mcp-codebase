@@ -21,6 +21,15 @@ struct Jumps<'u> {
     /// statement by one: what follows `while (true) { break; }` is not reached (found with it on 48 statements; JLS
     /// §14.22 says the contrary).
     for_breaks: bool,
+    /// The answer depends on a condition that may be constant (JLS §15.29).
+    is_open: bool,
+}
+
+/// An answer, and whether a condition whose value is not read here may change it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Answer {
+    pub(crate) holds: bool,
+    pub(crate) is_open: bool,
 }
 
 impl<'u> Jumps<'u> {
@@ -35,8 +44,12 @@ impl<'u> Jumps<'u> {
 }
 
 impl Unit {
-    pub(crate) fn completes(&self, id: StmtId) -> bool {
-        self.ends(id, None, &mut Jumps::default())
+    pub(crate) fn completes(&self, id: StmtId) -> Answer {
+        let mut jumps = Jumps::default();
+        Answer {
+            holds: self.ends(id, None, &mut jumps),
+            is_open: jumps.is_open,
+        }
     }
 
     /// Whether the statement can complete normally. `name`: the label right before it, which a
@@ -70,16 +83,16 @@ impl Unit {
                 true
             }
             Stmt::While(condition, body) => {
-                self.loop_ends(*body, name, jumps).1 || !self.is_true(*condition)
+                self.loop_ends(*body, name, jumps).1 || !self.is_true(*condition, jumps)
             }
             // The one loop whose end asks for that of its body.
             Stmt::DoWhile(body, condition) => {
                 let (again, left) = self.loop_ends(*body, name, jumps);
-                left || again && !self.is_true(*condition)
+                left || again && !self.is_true(*condition, jumps)
             }
             Stmt::For(it) => {
                 let left = self.loop_ends(it.body, name, jumps).1;
-                left || it.condition.is_some_and(|it| !self.is_true(it))
+                left || it.condition.is_some_and(|it| !self.is_true(it, jumps))
             }
             Stmt::ForEach(it) => {
                 self.loop_ends(it.body, name, jumps);
@@ -147,43 +160,58 @@ impl Unit {
         left || ends || !has_default
     }
 
-    fn is_true(&self, id: ExprId) -> bool {
-        matches!(self.expr(id), Expr::True)
+    fn is_true(&self, condition: ExprId, jumps: &mut Jumps) -> bool {
+        jumps.is_open |= matches!(self.expr(condition), Expr::MaybeTrue(_));
+        matches!(self.expr(condition), Expr::True)
     }
 
     /// Whether a `break` in the body of a loop leaves it. `label`: that of the loop (JLS §14.15).
-    pub(crate) fn leaves(&self, body: StmtId, label: Option<&str>) -> bool {
-        let breaks = self.breaks_of(body);
-        breaks.iter().any(|it| it.is_none() || *it == label)
+    pub(crate) fn leaves(&self, body: StmtId, label: Option<&str>) -> Answer {
+        let (breaks, is_open) = self.breaks_of(body);
+        Answer {
+            holds: breaks.iter().any(|it| it.is_none() || *it == label),
+            is_open,
+        }
     }
 
     /// Whether a `break` in the statement with this label leaves it.
-    pub(crate) fn breaks_to(&self, body: StmtId, label: &str) -> bool {
-        self.breaks_of(body).contains(&Some(label))
+    pub(crate) fn breaks_to(&self, body: StmtId, label: &str) -> Answer {
+        let (breaks, is_open) = self.breaks_of(body);
+        Answer {
+            holds: breaks.contains(&Some(label)),
+            is_open,
+        }
     }
 
-    fn breaks_of(&self, id: StmtId) -> Vec<Option<&str>> {
+    fn breaks_of(&self, id: StmtId) -> (Vec<Option<&str>>, bool) {
         let mut jumps = Jumps {
             for_breaks: true,
             ..Jumps::default()
         };
         self.ends(id, None, &mut jumps);
         let breaks = jumps.all.iter().filter(|it| !it.is_continue);
-        breaks.map(|it| it.label).collect()
+        (breaks.map(|it| it.label).collect(), jumps.is_open)
     }
 
     /// The shape of a lambda block.
     pub(super) fn block_gives(&self, id: StmtId) -> Gives {
+        let completes = self.completes(id);
         let mut gives = Gives {
             value: false,
-            nothing: self.completes(id),
+            nothing: false,
+            is_open: false,
         };
         self.returns(id, &mut gives);
+        if !gives.value && !gives.nothing {
+            gives.is_open = completes.is_open;
+        }
+        gives.nothing |= completes.holds && !(gives.value && completes.is_open);
         // `() -> { throw new X(); }` fits both shapes.
         if !gives.value && !gives.nothing {
             gives = Gives {
                 value: true,
                 nothing: true,
+                is_open: false,
             };
         }
         gives

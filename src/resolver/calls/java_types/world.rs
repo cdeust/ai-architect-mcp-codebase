@@ -21,10 +21,15 @@ pub(super) struct File {
 /// The types of the signature of one method.
 #[derive(Debug, Clone)]
 pub(super) struct Signature {
-    pub(super) params: Vec<Ty>,
+    /// Shared with every call that may mean the method, as the bounds are.
+    pub(super) params: Arc<[Ty]>,
     pub(super) result: Ty,
     /// The bounds of each type parameter.
-    pub(super) bounds: Vec<Vec<Ty>>,
+    pub(super) bounds: Arc<[Vec<Ty>]>,
+    /// None of these types names a type parameter of a class: they are the same seen through any receiver.
+    pub(super) is_closed: bool,
+    /// How many types they are made of.
+    pub(super) size: usize,
 }
 
 /// A class with all its supertypes, itself first, then its superclasses, then the interfaces.
@@ -55,6 +60,12 @@ pub(super) struct Facts<'a> {
     pub(super) signatures: OnceLock<Vec<Signature>>,
     pub(super) fields: OnceLock<Vec<Ty>>,
     pub(super) bounds: OnceLock<Vec<Vec<Ty>>>,
+    /// The type of `this`.
+    pub(super) this: OnceLock<Ty>,
+    /// The arguments through which the members of the raw type are seen (JLS §4.8).
+    pub(super) raw: OnceLock<Arc<[Ty]>>,
+    /// The place of each type parameter of the class and of its methods, by the method and the name.
+    pub(super) vars: OnceLock<HashMap<(Option<u32>, &'a str), u16>>,
     pub(super) function: OnceLock<Option<super::functions::Functions>>,
 }
 
@@ -406,15 +417,46 @@ impl<'a> World<'a> {
 
     /// The type of `this` in `class`: its own variables are its arguments.
     pub(super) fn this_type(&self, class: ClassId) -> Ty {
-        let count = self.decl(class).params.len() as u16;
-        let vars = (0..count).map(|index| {
-            Ty::Var(VarId {
-                class,
-                method: None,
-                index,
-            })
+        let this = self.facts[class.0 as usize].this.get_or_init(|| {
+            let count = self.decl(class).params.len() as u16;
+            let vars = (0..count).map(|index| {
+                Ty::Var(VarId {
+                    class,
+                    method: None,
+                    index,
+                })
+            });
+            Ty::Class(class, vars.collect())
         });
-        Ty::Class(class, vars.collect())
+        this.clone()
+    }
+
+    /// Whether these are the arguments of `this` in `class`: a member seen through them is as its class declares it.
+    pub(super) fn is_this(&self, class: ClassId, args: &Arc<[Ty]>) -> bool {
+        let this = self.facts[class.0 as usize].this.get();
+        matches!(this, Some(Ty::Class(_, own)) if Arc::ptr_eq(own, args))
+    }
+
+    /// The type parameter of that name that the class declares, or its method when one is given (JLS §8.1.2, §8.4.4).
+    pub(super) fn type_var(&self, class: ClassId, method: Option<u32>, name: &str) -> Option<Ty> {
+        let all = self.facts[class.0 as usize].vars.get_or_init(|| {
+            let decl = self.decl(class);
+            let methods = decl.methods.iter().enumerate();
+            let methods = methods.map(|(i, it)| (Some(i as u32), &it.type_params));
+            let mut all = HashMap::new();
+            for (of, params) in methods.chain([(None, &decl.params)]) {
+                for (index, it) in params.iter().enumerate() {
+                    all.entry((of, &*it.name)).or_insert(index as u16);
+                }
+            }
+            all
+        });
+        let index = *all.get(&(method, name))?;
+        Some(Ty::Var(VarId {
+            class,
+            method,
+            index,
+        }))
     }
 
     pub(super) fn named(&self, name: &str) -> Ty {

@@ -123,5 +123,10 @@ fn lambda_fits(gives: Gives, params: usize, function: &Function) -> Fit {
     } else {
         gives.value
     };
-    sure(function.params.len() == params && result)
+    let fit = sure(result);
+    sure(function.params.len() == params).min(if gives.is_open {
+        fit.max(Fit::Maybe)
+    } else {
+        fit
+    })
 }

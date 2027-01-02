@@ -68,8 +68,9 @@ impl World<'_> {
                 Some(with.iter().map(|it| it.with_args(*id, args)).collect())
             }
             Ty::Var(var) => {
-                let mut bounds = self.var_bounds(*var).iter();
-                bounds.find_map(|it| self.as_super(it, target))
+                let bounds = self.var_bounds(*var);
+                let bounds = bounds.iter().take_while(|_| super::fuel::spend(1));
+                bounds.into_iter().find_map(|it| self.as_super(it, target))
             }
             Ty::All(list) => list.iter().find_map(|it| self.as_super(it, target)),
             Ty::Extends(it) => self.as_super(it, target),

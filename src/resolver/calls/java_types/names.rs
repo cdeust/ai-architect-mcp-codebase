@@ -1,10 +1,10 @@
 //! What the name of a type means where it is written (JLS §6.3, §6.4.1, §6.5.5).
 use super::imports::Imported;
 use super::paths::{Path, ROOT};
-use super::types::{ClassId, Ty, VarId};
+use super::types::{ClassId, Ty};
 use super::walk::Slot;
 use super::world::World;
-use crate::java_unit::{Name, TypeParam, TypeRef};
+use crate::java_unit::{Name, TypeRef};
 use std::sync::Arc;
 
 /// A place in the source, for the scope of a name.
@@ -119,21 +119,15 @@ impl World<'_> {
     /// A simple name: a type variable, a type declared around, one that the file imports, one of its package.
     pub(super) fn simple(&self, name: &str, at: &At) -> Option<Ty> {
         if let Some(class) = at.header_of {
-            if let Some(found) = self.class_var(class, name) {
+            if let Some(found) = self.type_var(class, None, name) {
                 return Some(found);
             }
         }
         let (mut method, mut class, mut locals) = (at.method, at.class, at.locals);
         while let Some(it) = class {
-            if let Some(index) = method {
-                let params = &self.decl(it).methods.get(index as usize)?.type_params;
-                if let Some(index) = position(params, name) {
-                    return Some(Ty::Var(VarId {
-                        class: it,
-                        method,
-                        index,
-                    }));
-                }
+            let of_method = method.and_then(|_| self.type_var(it, method, name));
+            if of_method.is_some() {
+                return of_method;
             }
             if self.has_too_many(it, name) {
                 return Some(Ty::Unknown);
@@ -141,7 +135,7 @@ impl World<'_> {
             if let Some(found) = self.local_type(it, name, locals) {
                 return Some(Ty::plain(found));
             }
-            if let Some(found) = self.class_var(it, name) {
+            if let Some(found) = self.type_var(it, None, name) {
                 return Some(found);
             }
             if let Some(found) = self.member_type(it, name) {
@@ -158,15 +152,6 @@ impl World<'_> {
         }
         let file = at.file?;
         self.in_file(name, file)
-    }
-
-    fn class_var(&self, class: ClassId, name: &str) -> Option<Ty> {
-        let index = position(&self.decl(class).params, name)?;
-        Some(Ty::Var(VarId {
-            class,
-            method: None,
-            index,
-        }))
     }
 
     /// Whether the body of `class` declares more types of that name than a name of the source may ask.
@@ -298,9 +283,4 @@ impl World<'_> {
         }
         Ty::outside(self.paths.under(self.packages[file as usize], name))
     }
-}
-
-fn position(params: &[TypeParam], name: &str) -> Option<u16> {
-    let found = params.iter().position(|it| it.name.as_ref() == name)?;
-    Some(found as u16)
 }

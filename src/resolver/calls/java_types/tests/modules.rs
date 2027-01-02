@@ -69,8 +69,37 @@ fn a_gradle_build_says_it_by_the_path_of_the_project() {
     };
     let on_b = "dependencies { implementation(project(':b')) }";
     assert_eq!(with(on_b, ""), ["b true", "b true"]);
-    assert_eq!(with("", on_b), ["b true", "b true"]);
     assert_eq!(with("", ""), [OUT, OUT]);
+    // Review of #679: what the root asks for itself is not on the class path of the modules below. `b?`: it may be.
+    for (root, expected) in [
+        ("%", [OUT; 2]),
+        ("afterEvaluate { % }", [OUT; 2]),
+        ("allprojects { % }", ["b true"; 2]),
+        (
+            "subprojects { // a }\n apply plugin: 'java'\n % }",
+            ["b true"; 2],
+        ),
+        ("configure(subprojects) { % }", ["b true"; 2]),
+        ("configure([project(':app')]) { % }", ["b false"; 2]),
+        (
+            "configure(subprojects.findAll { it.wide }) { % }",
+            ["b false"; 2],
+        ),
+        ("subprojects { if (it.wide) { % } }", ["b false"; 2]),
+        ("subprojects { def a = \"}\"\n % }", ["b true"; 2]),
+        ("ext.wide = { % }", ["b false"; 2]),
+        ("project(':app') { % }", ["b false"; 2]),
+        ("subprojects { }\n%", [OUT; 2]),
+    ] {
+        let root = root.replace('%', on_b);
+        assert_eq!(with("", &root), expected, "{root}");
+    }
+    // Nor is what a script says of the modules below for its own.
+    assert_eq!(with(&format!("subprojects {{ {on_b} }}"), ""), [OUT, OUT]);
+    assert_eq!(
+        with(&format!("allprojects {{ {on_b} }}"), ""),
+        ["b true", "b true"]
+    );
     assert_eq!(calls(&[]), ["a false", "a false"]);
     // Review of #679: the compiler of the main sources does not read what the tests or the program ask for.
     for other in ["testImplementation", "runtimeOnly", "jmh"] {

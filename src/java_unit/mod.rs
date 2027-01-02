@@ -12,9 +12,11 @@ use serde::{Deserialize, Serialize};
 mod annotations;
 mod build_file;
 mod completion;
+mod constants;
 mod declarations;
 mod expressions;
 mod generated;
+mod gradle_blocks;
 mod gradle_build;
 mod gradle_release;
 mod java_release;
@@ -23,8 +25,12 @@ mod lombok_builder;
 mod lombok_calls;
 mod lower;
 mod mentions;
+#[cfg(test)]
+pub(crate) use build_file::read as read_build;
 pub(crate) use build_file::{is_gradle, key as module_key, Artifact, BuildFile};
-pub(crate) use java_release::{of_gradle, of_maven, Parent};
+pub(crate) use completion::Answer as Completion;
+pub(crate) use gradle_blocks::Reach;
+pub(crate) use java_release::{of_gradle, of_maven, Oldest, Parent, Told};
 mod statements;
 mod stored;
 mod type_refs;
@@ -250,8 +256,10 @@ pub(crate) enum Expr {
     Typed(TypeRef),
     /// A literal of type `int` from 0 to 127, which is a value of every numeric type (JLS §5.2).
     Small,
-    /// `true`: a loop on it ends only by a `break` (JLS §14.22).
+    /// `true`: a loop on it ends only by a `break` (JLS §14.22). Also a condition such as `1 == 1`.
     True,
+    /// The condition of a loop that may be as `true` is: a compiler knows its value from that of a constant variable.
+    MaybeTrue(ExprId),
     Null,
     Name(Name),
     /// `this`, `Outer.this`.
@@ -322,6 +330,8 @@ pub(crate) struct Lambda {
 pub(crate) struct Gives {
     pub(crate) value: bool,
     pub(crate) nothing: bool,
+    /// It may be that it cannot end without one, and then it also fits a function that gives a value.
+    pub(crate) is_open: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

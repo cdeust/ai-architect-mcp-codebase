@@ -1,7 +1,8 @@
 //! The modules that a script of Gradle asks for, and who sees each of them.
 //! source: docs.gradle.org, "Declaring dependencies between projects" and "Type-safe project accessors".
 use super::build_file::{key, Artifact, BuildFile, Use};
-use super::gradle_release::read_gradle;
+use super::gradle_blocks::Reaches;
+use super::gradle_release::{code_of, read_gradle};
 use super::Name;
 
 /// The places of `what` in a text that is read from its start to its end.
@@ -32,6 +33,8 @@ pub(super) fn gradle(text: &str) -> BuildFile {
         java: read_gradle(text),
         ..BuildFile::default()
     };
+    let text = &*code_of(text);
+    let mut reaches = Reaches::of(text);
     let is_path = |c: char| c.is_alphanumeric() || matches!(c, ':' | '-' | '_' | '.' | '/');
     let is_name = |c: char| c.is_alphanumeric() || c == '.' || c == '_';
     let accessors = text.match_indices("projects.");
@@ -49,6 +52,7 @@ pub(super) fn gradle(text: &str) -> BuildFile {
         if !is_next {
             last = configured(&text[..at]);
         }
+        last.reach = reaches.at(at);
         last_end = from;
         if start == "projects." {
             let end = text[from..].find(|c| !is_name(c));

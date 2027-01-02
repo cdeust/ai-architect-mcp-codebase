@@ -23,12 +23,12 @@ impl Lower<'_> {
                 Stmt::If(condition, then, other.map(|it| self.stmt(it)))
             }
             "while_statement" => {
-                let condition = self.field_expr(node, "condition");
+                let condition = self.condition_of(node);
                 Stmt::While(condition, self.field_stmt(node, "body"))
             }
             "do_statement" => {
                 let body = self.field_stmt(node, "body");
-                Stmt::DoWhile(body, self.field_expr(node, "condition"))
+                Stmt::DoWhile(body, self.condition_of(node))
             }
             "for_statement" => self.for_loop(node),
             "enhanced_for_statement" => self.for_each(node),
@@ -49,6 +49,13 @@ impl Lower<'_> {
             },
         };
         self.add_stmt(stmt)
+    }
+
+    fn condition_of(&mut self, node: Node) -> ExprId {
+        match node.child_by_field_name("condition") {
+            Some(it) => self.loop_condition(it),
+            None => self.add(super::Expr::Unread(Vec::new())),
+        }
     }
 
     fn target(&self, jump: Node) -> Option<Name> {
@@ -129,7 +136,7 @@ impl Lower<'_> {
             });
         }
         let condition = node.child_by_field_name("condition");
-        let condition = condition.map(|it| self.expr(it));
+        let condition = condition.map(|it| self.loop_condition(it));
         let update = fields(node, "update");
         let update = update.into_iter().map(|it| self.expr(it)).collect();
         Stmt::For(Box::new(For {

@@ -2,10 +2,9 @@
 use super::access::Through;
 use super::ages::Release;
 use super::fuel;
-use super::names::{At, Locals};
 use super::relate::Fit;
 use super::types::{ClassId, MethodId, Ty};
-use super::world::{Signature, World};
+use super::world::World;
 use crate::java_unit::{Mods, CONSTRUCTOR};
 use std::sync::Arc;
 
@@ -26,11 +25,11 @@ pub(super) fn hint(ty: &Ty, into: &mut Vec<Ty>) {
 #[derive(Debug, Clone)]
 pub(super) struct Candidate {
     pub(super) id: MethodId,
-    pub(super) params: Vec<Ty>,
-    /// For each of them, whether nothing but `null` or an open type is known to fit it.
-    pub(super) captured: Vec<bool>,
+    pub(super) params: Arc<[Ty]>,
+    /// For each of them, whether nothing but `null` or an open type is known to fit it; empty when none is so.
+    pub(super) captured: Arc<[bool]>,
     pub(super) result: Ty,
-    pub(super) bounds: Vec<Vec<Ty>>,
+    pub(super) bounds: Arc<[Vec<Ty>]>,
     pub(super) varargs: bool,
     /// A nearer class, which was not read in full, may override or hide it (JLS §8.4.8), or the access to it hangs on one.
     pub(super) may_be_hidden: bool,
@@ -88,72 +87,6 @@ pub(super) struct FieldFound {
 }
 
 impl World<'_> {
-    pub(super) fn signatures(&self, class: ClassId) -> &[Signature] {
-        let slot = &self.facts[class.0 as usize].signatures;
-        if let Some(found) = slot.get() {
-            return found;
-        }
-        let methods = &self.decl(class).methods;
-        let all = methods.iter().enumerate().map(|(index, method)| {
-            let at = At {
-                file: self.file(class),
-                class: Some(class),
-                method: Some(index as u32),
-                header_of: None,
-                locals: Locals::At(None),
-            };
-            let params = method.params.iter().map(|it| self.resolve(&it.1, &at));
-            let of = |it: &crate::java_unit::TypeParam| -> Vec<Ty> {
-                it.bounds.iter().map(|it| self.resolve(it, &at)).collect()
-            };
-            Signature {
-                params: params.collect(),
-                result: self.resolve(&method.result, &at),
-                bounds: walkable(
-                    method.type_params.iter().map(of).collect(),
-                    (class, Some(index as u32)),
-                ),
-            }
-        });
-        let _ = slot.set(all.collect());
-        slot.get().map_or(&[], Vec::as_slice)
-    }
-
-    fn inside(&self, class: ClassId) -> At<'_> {
-        At {
-            file: self.file(class),
-            class: Some(class),
-            method: None,
-            header_of: None,
-            locals: Locals::At(None),
-        }
-    }
-
-    pub(super) fn class_bounds(&self, class: ClassId) -> &[Vec<Ty>] {
-        let slot = &self.facts[class.0 as usize].bounds;
-        if let Some(found) = slot.get() {
-            return found;
-        }
-        let at = self.inside(class);
-        let of = |it: &crate::java_unit::TypeParam| -> Vec<Ty> {
-            it.bounds.iter().map(|it| self.resolve(it, &at)).collect()
-        };
-        let all = self.decl(class).params.iter().map(of).collect();
-        let _ = slot.set(walkable(all, (class, None)));
-        slot.get().map_or(&[], Vec::as_slice)
-    }
-
-    pub(super) fn field_types(&self, class: ClassId) -> &[Ty] {
-        let slot = &self.facts[class.0 as usize].fields;
-        if let Some(found) = slot.get() {
-            return found;
-        }
-        let at = self.inside(class);
-        let fields = self.decl(class).fields.iter();
-        let _ = slot.set(fields.map(|it| self.resolve(&it.ty, &at)).collect());
-        slot.get().map_or(&[], Vec::as_slice)
-    }
-
     /// The field of the class that the asking place can reach (JLS §8.3), its own first, then those it inherits.
     pub(super) fn field(
         &self,
@@ -272,6 +205,10 @@ impl World<'_> {
 
     fn of_all(&self, list: &[Ty], asked: Asked) -> Candidates {
         let mut found = Candidates::default();
+        if !fuel::spend(list.len()) {
+            found.open = true;
+            return found;
+        }
         for it in list {
             let more = self.methods(it, asked);
             let may_be_hidden = found.open;
@@ -379,6 +316,27 @@ impl World<'_> {
     ) -> Option<Candidate> {
         let signature = self.signatures(id).get(index)?;
         let its = self.seen_through(id, its);
+        let at = MethodId {
+            class: id,
+            index: index as u32,
+        };
+        let varargs = self.decl(id).methods[index].mods.has(Mods::VARARGS);
+        let late = self.late_method(at, class);
+        if signature.is_closed || is_own && self.is_this(id, &its) && self.is_this(class, seen) {
+            return Some(Candidate {
+                id: at,
+                params: signature.params.clone(),
+                captured: Arc::from([]),
+                result: signature.result.clone(),
+                bounds: signature.bounds.clone(),
+                varargs,
+                may_be_hidden: false,
+                late,
+            });
+        }
+        if !fuel::spend(signature.size) {
+            return None;
+        }
         let in_class = |it: &Ty| {
             let it = if is_own {
                 it.clone()
@@ -390,19 +348,15 @@ impl World<'_> {
         let through = |it: &Ty| in_class(it).with_args(class, seen);
         let captures = |it: &Ty| it.with_args(id, &its).names_a_capture(class, seen);
         let bounds = signature.bounds.iter();
-        let at = MethodId {
-            class: id,
-            index: index as u32,
-        };
         Some(Candidate {
             id: at,
             params: signature.params.iter().map(through).collect(),
             captured: signature.params.iter().map(captures).collect(),
             result: self.given(&in_class(&signature.result), class, seen),
             bounds: bounds.map(|it| it.iter().map(through).collect()).collect(),
-            varargs: self.decl(id).methods[index].mods.has(Mods::VARARGS),
+            varargs,
             may_be_hidden: false,
-            late: self.late_method(at, class),
+            late,
         })
     }
 
@@ -436,37 +390,4 @@ impl World<'_> {
             _ => ty.clone(),
         }
     }
-}
-
-/// How many type parameters of one declaration may stand between one and the class that bounds it.
-const LONGEST: usize = 16;
-
-/// The bounds of the type parameters of `owner`, where each walk ends. Java forbids a parameter that leads back to itself,
-/// one that an array bounds, and a variable beside another bound (JLS §4.4); of such a one, no bound is known.
-fn walkable(mut all: Vec<Vec<Ty>>, owner: (ClassId, Option<u32>)) -> Vec<Vec<Ty>> {
-    for list in &mut all {
-        let is_alone = list.len() == 1;
-        let is_error =
-            |it: &Ty| matches!(it, Ty::Array(_)) || !is_alone && matches!(it, Ty::Var(_));
-        if list.iter().any(is_error) {
-            *list = vec![Ty::Unknown];
-        }
-    }
-    let next = |list: &[Ty]| match list {
-        [Ty::Var(var)] if (var.class, var.method) == owner => Some(var.index as usize),
-        _ => None,
-    };
-    let ends = |list: &Vec<Ty>| {
-        let mut at = next(list);
-        for _ in 0..LONGEST {
-            let Some(index) = at else { return true };
-            at = all.get(index).and_then(|it| next(it));
-        }
-        false
-    };
-    let ends: Vec<bool> = all.iter().map(ends).collect();
-    for (list, _) in all.iter_mut().zip(ends).filter(|it| !it.1) {
-        *list = vec![Ty::Unknown];
-    }
-    all
 }

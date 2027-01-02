@@ -28,18 +28,130 @@ fn is_generated(it: &Method) -> bool {
     it.mods.has(Mods::GENERATED)
 }
 
-/// Review of #678: each component was looked for among all the accessors before it.
+/// Third review of #679: `javac` 21 says "too many parameters" of the 256th, and each call read all of them.
 #[test]
-fn a_record_of_many_components_has_an_accessor_for_each() {
-    let count = 40_000;
-    let components: Vec<String> = (0..count).map(|it| format!("int c{it}")).collect();
-    let text = format!(
-        "record R({}) {{ public int c7() {{ return 1; }} }}",
-        components.join(",")
+fn no_method_has_more_parameters_than_a_class_file_can_hold() {
+    let many = |count: usize| -> String {
+        let all = (0..count).map(|it| format!("int c{it}"));
+        all.collect::<Vec<_>>().join(",")
+    };
+    for (count, is_broken) in [(255, false), (256, true), (40_000, true)] {
+        let params = many(count);
+        for text in [
+            format!("class A {{ void m({params}) {{}} }}"),
+            format!("class A {{ A({params}) {{}} }}"),
+            format!("record R({params}) {{ public int c7() {{ return 1; }} }}"),
+        ] {
+            let found = unit(&text);
+            let decl = &found.types[0];
+            let most = decl.methods.iter().map(|it| it.params.len()).max();
+            assert_eq!(decl.mods.has(Mods::BROKEN), is_broken, "{count} {text:.20}");
+            assert_eq!(most, Some(count.min(256)), "{count} {text:.20}");
+        }
+    }
+    // An accessor for each component, and the canonical constructor.
+    let record = unit(&format!("record R({}) {{ }}", many(255)));
+    assert_eq!(record.types[0].methods.len(), 256);
+    let fields = many(256).replace(',', ";");
+    let lombok = |mark: &str| {
+        let found = unit(&format!("import lombok.*; @{mark} class A {{ {fields}; }}"));
+        found.types[0].mods.has(Mods::BROKEN)
+    };
+    assert_eq!(
+        [lombok("AllArgsConstructor"), lombok("Data")],
+        [true, false]
     );
-    let found = unit(&text);
-    // And the canonical constructor.
-    assert_eq!(found.types[0].methods.len(), count + 1);
+}
+
+/// Third review of #679: the work of each `@Builder` was compared alone with what a class may ask, and builders of one name
+/// each kept the same setters.
+#[test]
+fn the_builders_of_a_file_are_counted_together() {
+    let params: Vec<String> = (0..200).map(|it| format!("int a{it}")).collect();
+    let builder = |index: usize, more: &str| {
+        let types = params.join(",").replacen("int", &format!("M{index}"), 1);
+        format!("@Builder(builderClassName = \"All\"{more}) static A of{index}({types}) {{ return null; }}")
+    };
+    let of = |count: usize, more: &str| {
+        let all: String = (0..count).map(|it| builder(it, more)).collect();
+        let found = unit(&format!("import lombok.*; class A {{ {all} }}"));
+        let all = found.types.iter().find(|it| &*it.name == "All");
+        let count = all.map_or(0, |it| it.methods.len());
+        (count, found.types[0].mods.has(Mods::BROKEN))
+    };
+    // A setter for each value, `build` and `toString`.
+    assert_eq!(of(100, ""), (202, false));
+    let prefix = format!(", setterPrefix = \"{}\"", "s".repeat(4_000));
+    assert!(!of(50, &prefix).1);
+    assert!(of(100, &prefix).1);
+}
+
+/// Review of #679: `values[]` is an array, whatever the type before it.
+#[test]
+fn an_accessor_has_the_dimensions_of_its_field() {
+    let found =
+        unit("import lombok.*; class A { @Getter private String values[], one, grid[][]; }");
+    let results = found.types[0].methods.iter().map(|it| it.result.clone());
+    let string = || TypeRef::named("String");
+    let expected = [string().array(1), string(), string().array(2)];
+    assert_eq!(results.collect::<Vec<_>>(), expected);
+}
+
+/// Review of #679: a loop ends only by a `break` when its condition is a constant expression of the value `true` (JLS
+/// §14.22, §15.29). `true`: `javac` 21 takes the lambda for a function that gives a value, and for one that gives none.
+#[test]
+fn a_constant_condition_ends_no_loop() {
+    let of = |condition: &str| {
+        let source = format!(
+            "class A {{ static final boolean GO = true; boolean go; int n; Object f = (F) () -> {{ while ({condition}) {{ }} }}; }}"
+        );
+        let found = unit(&source);
+        let mut all = found.exprs.iter();
+        let gives = all.find_map(|it| match it {
+            Expr::Lambda(it) => Some(it.gives),
+            _ => None,
+        });
+        let gives = gives.expect("a lambda");
+        assert!(gives.nothing, "{condition}");
+        (gives.value, gives.is_open)
+    };
+    for condition in [
+        "true",
+        "(true)",
+        "1 == 1",
+        "!false",
+        "2 * 3 > 5 && true",
+        "0x10 == 16",
+        "1_000L >= 010",
+        "-2147483648 < 0",
+        "1 << 33 == 2",
+        "true ? 1 < 2 : false",
+        "go() ? true : true || GO",
+    ] {
+        let expected = (!condition.starts_with("go"), false);
+        assert_eq!(of(condition), expected, "{condition}");
+    }
+    for condition in [
+        "GO",
+        "A.GO",
+        "INHERITED",
+        "'a' == 97",
+        "\"a\" == \"a\"",
+        "1.0 > 0",
+    ] {
+        assert_eq!(of(condition), (false, true), "{condition}");
+    }
+    for condition in [
+        "go",
+        "this.go",
+        "n < 1",
+        "1 == 2",
+        "1 / 0 == 0",
+        "go()",
+        "n == n",
+    ] {
+        assert_eq!(of(condition), (false, false), "{condition}");
+    }
 }
 
 /// Security review of #678: `toBuilder` looked through the whole builder for each setter.
@@ -287,7 +399,8 @@ fn what_a_class_writes_once_is_not_held_by_each_of_its_members() {
         };
         [of("A"), of("B")]
     };
-    assert_eq!(prefixed(10), [(true, false); 2]);
+    // No constructor has a thousand parameters.
+    assert_eq!(prefixed(10), [(true, false), (true, true)]);
     assert_eq!(prefixed(70_000), [(false, true); 2]);
 
     let wide = |count: usize| {
