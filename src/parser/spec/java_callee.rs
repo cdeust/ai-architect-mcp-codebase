@@ -5,15 +5,20 @@
 //! `C` must find the sites that stay open.
 use tree_sitter::Node;
 
-use crate::parser::{node_field_text, node_text};
+use crate::parser::identity::shortened;
 
-/// None for a method invocation, whose callee is the name it writes.
+/// None for a method invocation, whose callee is the name it writes. An enum constant, `this(..)` and `super(..)` do not
+/// write the name: each holds a copy of it.
 pub(super) fn callee(source: &str, node: Node) -> Option<String> {
+    name_of(source, node).map(shortened)
+}
+
+fn name_of<'s>(source: &'s str, node: Node) -> Option<&'s str> {
+    let text = |it: Node| source.get(it.byte_range());
+    let name = |it: Node| text(it.child_by_field_name("name")?);
     match node.kind() {
         "object_creation_expression" => simple_name(source, node.child_by_field_name("type")?),
-        "enum_constant" => {
-            enclosing(node, &["enum_declaration"]).map(|it| node_field_text(source, it, "name"))
-        }
+        "enum_constant" => enclosing(node, &["enum_declaration"]).and_then(name),
         "explicit_constructor_invocation" => {
             let class = enclosing(node, &["class_declaration", "record_declaration"]);
             let is_this = node
@@ -21,7 +26,7 @@ pub(super) fn callee(source: &str, node: Node) -> Option<String> {
                 .is_some_and(|it| it.kind() == "this");
             if is_this {
                 let class = class.or_else(|| enclosing(node, &["enum_declaration"]))?;
-                return Some(node_field_text(source, class, "name"));
+                return name(class);
             }
             let above = class?.child_by_field_name("superclass")?;
             simple_name(source, above.named_child(0)?)
@@ -31,7 +36,7 @@ pub(super) fn callee(source: &str, node: Node) -> Option<String> {
             if last.kind() == "new" {
                 return simple_name(source, node.named_child(0)?);
             }
-            Some(node_text(source, last))
+            text(last)
         }
         _ => None,
     }
@@ -53,7 +58,7 @@ fn enclosing<'t>(node: Node<'t>, kinds: &[&str]) -> Option<Node<'t>> {
 }
 
 /// `C` for `a.b.C<D>[]`.
-fn simple_name(source: &str, ty: Node) -> Option<String> {
+fn simple_name<'s>(source: &'s str, ty: Node) -> Option<&'s str> {
     let mut at = ty;
     loop {
         let mut cursor = at.walk();
@@ -69,6 +74,5 @@ fn simple_name(source: &str, ty: Node) -> Option<String> {
             None => break,
         }
     }
-    let name = node_text(source, at);
-    (!name.is_empty()).then_some(name)
+    source.get(at.byte_range()).filter(|it| !it.is_empty())
 }

@@ -8,6 +8,7 @@
 //! Expressions and statements live in two arenas and name each other by index. The nesting of a source file is as deep
 //! as its author wrote it (a builder chain of a hundred calls), and a recursive format would have to refuse such a file.
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 mod annotations;
 mod build_file;
@@ -44,7 +45,7 @@ pub(crate) use lower::{lower, GraphIds};
 pub(crate) use mentions::{
     configured_by, is_kept, is_of_wide_characters, is_source, renames_accessors, unread, ANY, LOST,
 };
-pub(crate) use stored::{length, pack, unpack, within_all};
+pub(crate) use stored::{length, pack, unpack, Budget};
 
 /// Shared: a name that one declaration writes can stand in each of thousands of others.
 pub(crate) type Name = std::sync::Arc<str>;
@@ -205,7 +206,8 @@ pub(crate) enum Prim {
 pub(crate) enum TypeRef {
     Prim(Prim),
     /// `java.util.Map<K, V>.Entry`: each identifier with the type arguments written after it.
-    Named(Vec<(Name, Vec<TypeRef>)>),
+    /// Shared, because each variable of one declaration has it.
+    Named(Arc<Vec<(Name, Vec<TypeRef>)>>),
     /// An array of as many dimensions, one at least: `[]` adds nothing to the depth of a type.
     Array(Box<TypeRef>, usize),
     /// `?`, `? extends T`.
@@ -454,13 +456,14 @@ impl Unit {
 
 impl TypeRef {
     /// `name` alone, as the source would write it.
-    pub(crate) fn named(name: &str) -> TypeRef {
-        TypeRef::Named(vec![(name.into(), Vec::new())])
+    pub(crate) fn named(name: impl Into<Name>) -> TypeRef {
+        TypeRef::Named(vec![(name.into(), Vec::new())].into())
     }
 
     /// A type given by its full name: `java.lang.String`.
     pub(crate) fn qualified(path: &str) -> TypeRef {
-        TypeRef::Named(path.split('.').map(|it| (it.into(), Vec::new())).collect())
+        let names = path.split('.').map(|it| (it.into(), Vec::new()));
+        TypeRef::Named(Arc::new(names.collect()))
     }
 
     pub(crate) fn array(self, dimensions: usize) -> TypeRef {

@@ -4,6 +4,7 @@
 use super::type_refs::MOST_DIMENSIONS;
 use super::{Name, Prim, TypeRef};
 use serde::{de::Error, Deserialize, Deserializer, Serialize, Serializer};
+use std::sync::Arc;
 
 /// How deep a type may be: the walks of one descend as many levels.
 /// source: the bound of the parser, which gives each type argument two levels of the syntax tree.
@@ -50,7 +51,7 @@ fn write(ty: &TypeRef, to: &mut Vec<Token>) {
         TypeRef::Prim(it) => Token::Prim(*it),
         TypeRef::Named(names) => {
             let mut token = Token::First as fn(Name, usize) -> Token;
-            for (name, args) in names {
+            for (name, args) in names.iter() {
                 all(args, to);
                 to.push(token(name.clone(), args.len()));
                 token = Token::Next;
@@ -104,14 +105,14 @@ impl Made {
             Token::Prim(it) => (TypeRef::Prim(it), 0),
             Token::First(name, count) => {
                 let (args, below) = self.take(count)?;
-                (TypeRef::Named(vec![(name, args)]), below)
+                (TypeRef::Named(vec![(name, args)].into()), below)
             }
             Token::Next(name, count) => {
                 let (args, below) = self.take(count)?;
                 let (TypeRef::Named(mut names), before) = self.0.pop()? else {
                     return None;
                 };
-                names.push((name, args));
+                Arc::make_mut(&mut names).push((name, args));
                 (TypeRef::Named(names), below.max(before - 1))
             }
             Token::Array(dimensions) if (1..=MOST_DIMENSIONS).contains(&dimensions) => {

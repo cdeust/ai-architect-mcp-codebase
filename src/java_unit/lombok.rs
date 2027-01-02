@@ -262,11 +262,8 @@ pub(super) fn with_parameters(name: &Name, params: &[TypeParam], more: &[TypeRef
     if params.len() > MOST_PARAMETERS {
         return TypeRef::Inferred;
     }
-    let args = params.iter().map(|it| TypeRef::named(&it.name));
-    TypeRef::Named(vec![(
-        name.clone(),
-        args.chain(more.iter().cloned()).collect(),
-    )])
+    let args = params.iter().map(|it| TypeRef::named(it.name.clone()));
+    TypeRef::Named(vec![(name.clone(), args.chain(more.iter().cloned()).collect())].into())
 }
 
 fn accessors(lower: &mut Lower, id: TypeId, marks: &Annotations, read: &[Read]) {

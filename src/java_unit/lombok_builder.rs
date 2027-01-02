@@ -246,10 +246,9 @@ fn builder_class(lower: &mut Lower, id: TypeId, asked: &Asked, name: &str) -> Ty
     decl.mods = Mods::PUBLIC.with(Mods::STATIC).with(Mods::GENERATED);
     decl.params = asked.params.clone();
     if asked.annotation == "SuperBuilder" {
-        let own = TypeRef::Named(vec![(
-            name.into(),
-            vec![TypeRef::named("C"), TypeRef::named("B")],
-        )]);
+        let own = TypeRef::Named(
+            vec![(name.into(), vec![TypeRef::named("C"), TypeRef::named("B")])].into(),
+        );
         decl.params.push(TypeParam {
             name: "C".into(),
             bounds: vec![asked.built.clone()],
@@ -274,5 +273,5 @@ fn parent_builder(extends: &[TypeRef]) -> Vec<TypeRef> {
     let args = vec![TypeRef::named("C"), TypeRef::named("B")];
     let mut path: Vec<_> = parts.iter().map(|it| (it.0.clone(), Vec::new())).collect();
     path.push((format!("{last}Builder").into(), args));
-    vec![TypeRef::Named(path)]
+    vec![TypeRef::Named(path.into())]
 }

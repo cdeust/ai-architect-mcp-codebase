@@ -149,7 +149,7 @@ impl LanguageConventions for DeclarativeConventions {
 
     fn def_qn(&self, scope: &str, name: &str, seq: u64) -> String {
         match self.0.qn_scheme {
-            QnScheme::SeqSuffixed => format!("{scope}::{name}#{seq}"),
+            QnScheme::SeqSuffixed => format!("{}#{seq}", qual(scope, name)),
             QnScheme::PlainDedup => qual(scope, name),
         }
     }

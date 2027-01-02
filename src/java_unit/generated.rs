@@ -63,7 +63,7 @@ fn record(decl: &mut TypeDecl) {
 }
 
 fn enumeration(decl: &mut TypeDecl) {
-    let own = TypeRef::named(&decl.name);
+    let own = TypeRef::named(decl.name.clone());
     let mut values = method("values", Vec::new(), own.clone().array(1));
     let name = ("name".into(), TypeRef::qualified("java.lang.String"));
     let mut value_of = method("valueOf", vec![name], own);

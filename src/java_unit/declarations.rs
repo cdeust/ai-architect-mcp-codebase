@@ -328,7 +328,7 @@ impl Lower<'_> {
 
     /// An enum constant is a static field that an instance creation initializes (JLS §8.9.1).
     fn enum_constant(&mut self, id: TypeId, node: Node) {
-        let ty = TypeRef::named(&self.unit.types[id as usize].name.clone());
+        let ty = TypeRef::named(self.unit.types[id as usize].name.clone());
         let name = self.field_text(node, "name");
         let new = New {
             site: self.ids.sites.get(&node.id()).copied(),

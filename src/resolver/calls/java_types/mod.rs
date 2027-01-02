@@ -39,6 +39,7 @@ mod overriding;
 mod parallel;
 mod paths;
 mod raw;
+mod read;
 mod refs;
 mod relate;
 mod select;
@@ -47,6 +48,7 @@ mod signatures;
 mod stmts;
 mod types;
 mod unread;
+mod waiting;
 mod walk;
 mod world;
 
@@ -54,10 +56,11 @@ mod world;
 mod tests;
 
 use crate::graph_store::java_units::Doubt;
-use crate::java_unit::{BuildFile, Mods, Name};
+use crate::java_unit::{Budget, BuildFile, Mods, Name};
 use library::Library;
 use modules::Modules;
 use parallel::in_parallel;
+use read::Read;
 use std::collections::{BTreeMap, HashSet};
 use std::mem::take;
 use walk::{walk_file, Bound, Target};
@@ -102,7 +105,7 @@ struct Around {
     scripts: HashSet<Name>,
     /// The build files, by path.
     builds: Vec<(String, BuildFile)>,
-    /// The Java sources whose facts no row could hold.
+    /// The Java sources whose facts no row could hold, or whose row was not read.
     unread: Vec<String>,
 }
 
@@ -156,26 +159,14 @@ fn mark_renamed(files: &mut Vec<File>) {
 impl JavaTypes {
     /// Reads the facts, resolves every site, and writes which methods may have a caller that no site shows.
     pub(super) fn load(store: &GraphStore) -> Result<Self, String> {
-        let rows = store.java_units()?;
-        if rows.is_empty() {
+        let Read { mut files, refused } = read::read(store, Budget::of_operator()?)?;
+        if files.is_empty() && refused.is_empty() {
             store.replace_java_doubts(&BTreeMap::new())?;
             return Ok(Self::default());
         }
-        let sizes: Vec<usize> = rows.iter().map(|it| it.1.len()).collect();
-        let count = crate::java_unit::within_all(&sizes, |some| {
-            let length = |index: usize| crate::java_unit::length(&rows[some.start + index].1);
-            in_parallel(some.len(), length)
-        })?;
-        let files = in_parallel(count, |index| {
-            let (path, bytes) = &rows[index];
-            crate::java_unit::unpack(bytes).map(|unit| File {
-                path: path.clone(),
-                unit,
-            })
-        })?;
-        let mut files: Vec<File> = files.into_iter().flatten().collect();
-        let is_whole = files.len() == rows.len();
-        let around = around(&mut files);
+        let is_whole = refused.is_empty();
+        let mut around = around(&mut files);
+        around.unread.extend(refused);
         let library = Library::load()?;
         let found = Self::of(&files, &library, &around)?;
         store.replace_java_doubts(&found.doubts)?;

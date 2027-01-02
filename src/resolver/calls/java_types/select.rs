@@ -52,14 +52,28 @@ pub(super) struct Opened<'w, 'a> {
 impl Opened<'_, '_> {
     /// The type of the parameter that takes the argument `index` in this phase.
     pub(super) fn param(&self, index: usize, phase: Phase) -> Ty {
-        let last = self.params.len().saturating_sub(1);
-        if phase == Phase::Variable && self.varargs && index >= last {
-            return match self.params.get(last) {
-                Some(Ty::Array(it)) => (**it).clone(),
-                _ => Ty::Unknown,
-            };
+        let index = self.param_index(index, phase);
+        let param = self.params.get(index).cloned().unwrap_or(Ty::Unknown);
+        if !(self.takes_rest(phase) && index + 1 >= self.params.len()) {
+            return param;
         }
-        self.params.get(index).cloned().unwrap_or(Ty::Unknown)
+        match param {
+            Ty::Array(it) => (*it).clone(),
+            _ => Ty::Unknown,
+        }
+    }
+
+    /// Its place: the last one takes each argument past it.
+    pub(super) fn param_index(&self, index: usize, phase: Phase) -> usize {
+        if self.takes_rest(phase) {
+            index.min(self.params.len().saturating_sub(1))
+        } else {
+            index
+        }
+    }
+
+    fn takes_rest(&self, phase: Phase) -> bool {
+        phase == Phase::Variable && self.varargs
     }
 }
 

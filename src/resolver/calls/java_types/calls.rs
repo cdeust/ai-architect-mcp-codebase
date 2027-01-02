@@ -7,6 +7,7 @@ use super::members::{Asked, Candidates};
 use super::relate::{Fit, Phase};
 use super::select::{Opened, Written};
 use super::types::{MethodId, Ty};
+use super::waiting::Waiting;
 use super::walk::{Slot, Target, Value, Walk};
 use crate::decisions::java_binding::Binding;
 use crate::java_unit::{Call, Expr, ExprId, Mods, CONSTRUCTOR};
@@ -344,10 +345,10 @@ impl<'w, 'a> Walk<'w, 'a> {
         (phase, is_known): (Phase, bool),
     ) -> (Fit, bool) {
         let (mut worst, mut sure) = (Fit::Yes, true);
-        let mut later = Vec::new();
+        let mut waiting = Waiting::default();
         for (i, arg) in passed.args.iter().enumerate() {
             if self.waits(*arg) || self.is_open(*arg) {
-                later.push(i);
+                waiting.push(self.world, open, (i, phase));
                 continue;
             }
             let value = self.pass_value(open, *arg, (&open.param(i, phase), is_known));
@@ -375,15 +376,7 @@ impl<'w, 'a> Walk<'w, 'a> {
             open.relation.is_poly = false;
             open.relation.is_unchecked = is_unchecked;
         }
-        while !later.is_empty() {
-            let ready = later.iter().position(|i| {
-                let function = self.world.function(&open.param(*i, phase));
-                function.is_none_or(|it| {
-                    let params = it.params.iter().map(|it| open.relation.applied(it));
-                    !params.into_iter().any(|it| it.any(&|it| *it == Ty::Free))
-                })
-            });
-            let i = later.remove(ready.unwrap_or(0));
+        while let Some(i) = waiting.next(&open.relation) {
             let param = open.param(i, phase);
             sure &= self.pass_function(open, passed.args[i], (&param, is_known && sure));
         }

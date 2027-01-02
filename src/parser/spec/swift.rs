@@ -184,7 +184,7 @@ impl LanguageConventions for SwiftConventions {
         // Every Swift function/method (incl. init/deinit/subscript) is keyed by a
         // per-file `#seq` suffix (matching the hand-written walker), so the
         // walker's collision dedup is a no-op.
-        format!("{scope}::{name}#{seq}")
+        format!("{}#{seq}", qual(scope, name))
     }
 
     fn def_name(&self, source: &str, node: Node, name_field: &str) -> String {

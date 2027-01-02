@@ -96,6 +96,7 @@ impl World<'_> {
         asked: Asked,
     ) -> Option<FieldFound> {
         let ancestry = self.ancestry(class);
+        fuel::spend(ancestry.all.len());
         let is_raw = self.is_raw(class, args);
         // A field hides those of the supertypes of its class, also where the call cannot reach it (JLS §8.3).
         let mut hiding: Vec<ClassId> = Vec::new();

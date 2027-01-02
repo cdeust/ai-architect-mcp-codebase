@@ -19,7 +19,7 @@ impl Lower<'_> {
             | "identifier"
             | "scoped_type_identifier"
             | "generic_type"
-            | "scoped_identifier" => TypeRef::Named(self.segments(node)),
+            | "scoped_identifier" => TypeRef::Named(self.segments(node).into()),
             "array_type" => {
                 let element = node.child_by_field_name("element");
                 let element = element.map_or(TypeRef::Inferred, |it| self.type_ref(it));
@@ -90,7 +90,7 @@ impl Lower<'_> {
     /// type: unlike `var`, it does not take that of the value.
     pub(super) fn type_of_each(&self, node: Node, count: usize) -> TypeRef {
         if node.byte_range().len().saturating_mul(count) > OF_ONE_DECLARATION {
-            return TypeRef::Named(Vec::new());
+            return TypeRef::Named(Vec::new().into());
         }
         self.type_ref(node)
     }

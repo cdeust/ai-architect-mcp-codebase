@@ -75,11 +75,13 @@ and ADR-0064 (every decision is proved); issue #614 (the proof for one shape of 
    of Java has a doubt.
    A graph can come from somebody else. A row of `JavaUnit` is read as a stream, up to 32 MiB and 256 times its size in
    the graph, and each index that it holds is checked before the resolver follows it, in a type that no code of the file
-   holds too. All the rows together have a budget
-   too, since they are in memory at once: 512 MiB plus 32 times their compressed size. Once it is spent, no
-   other row is expanded, be it to learn its length. It counts the serialized text that
-   they expand to, not the memory of the process, which holds more than that for the same facts. A row that fails is a
-   file that was not read. A type stands in its row as a
+   holds too. All the rows together have a budget too, since they are in memory at once: 1 GiB, or what
+   `AP_JAVA_FACTS_MAX_BYTES` says. It does not follow the size of the graph, which its author chose: 32 times that size
+   let a graph ask for any memory. The sizes are asked before the rows, which come in parts. Once the budget is spent no
+   other row is kept, and the message names the variable. It counts the serialized text that
+   they expand to, not the memory of the process, which holds about 3.5 times that for the same facts; over the twelve
+   repositories that text is 3.3 times the source at most, so that the default holds 300 MB of Java. A row that fails, or
+   past the budget, is a file that was not read. A type stands in its row as a
    list of tokens, so that a source is read however deep it nests one: as a tree of JSON, one of about thirty levels left
    the whole source out (the most is 4 over the 3,803 sources of the twelve repositories). The index writes no row that it
    could not read back. For a source that expands past the 32 MiB the row says that nothing was read, and no rule by the

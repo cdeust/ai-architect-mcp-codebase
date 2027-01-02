@@ -35,6 +35,8 @@ exploit is now rejected.
 | Symlink traversal | `fs::symlink_metadata`: no link is followed, so the walk stays in the repository and ends |
 | Resource exhaustion | One file at a time: a file past `MAX_PARSE_BYTES` keeps its node and is named in the coverage report, not read. The number of files, their total size and the depth of the directories have no bound: the operator chose the repository, and the work follows its size (ADR-0061) |
 | Decompression bomb in a committed artifact | `AP_ARTIFACT_MAX_BYTES` (4 GiB unless the operator sets it) bounds what `graph.zst` may expand to; past it the import is refused by name and the index is built from the sources |
+| Decompression bomb in the Java facts of a shared graph | `AP_JAVA_FACTS_MAX_BYTES` (1 GiB unless the operator sets it) bounds what they expand to together, whatever the size of the graph; the files past it are not read and take `exact` from every Java answer (ADR-0067) |
+| One long name repeated by every symbol inside it | An id holds 512 bytes of names at most: past them, their beginning and a SHA-256 digest (`src/parser/identity.rs`) |
 | Forged file manifest in a committed artifact | An import whose manifest names a file that its own graph does not hold is refused (ADR-0061) |
 | Pathological parser input | A 5-second parse deadline per file (`PARSE_TIMEOUT_MICROS`) and `MAX_PARSE_BYTES` = 1 MiB |
 | Writes through `query_graph` | Two layers over disjoint statement families, described below |

@@ -14,11 +14,13 @@ pub(crate) mod cfg_compact;
 pub(crate) mod cfg_expr;
 mod cfg_lex;
 pub(crate) mod generic_args;
+mod identity;
 pub(crate) mod python_initializer;
 pub(crate) mod rust_item_gates;
 mod spec;
 pub(crate) mod ts_module_init;
 mod value_reads;
+pub(crate) use identity::qual;
 pub(crate) use spec::grammar_for;
 pub(crate) use spec::java_package_key;
 #[cfg(test)]
@@ -249,11 +251,6 @@ pub(crate) fn node_field_text(source: &str, node: Node, field: &str) -> String {
     node.child_by_field_name(field)
         .map(|n| node_text(source, n))
         .unwrap_or_default()
-}
-
-/// Builds a qualified name with `::` separator (normalized form).
-pub(crate) fn qual(scope: &str, name: &str) -> String {
-    format!("{scope}::{name}")
 }
 
 /// Counts tree-sitter ERROR and MISSING nodes anywhere in the tree.

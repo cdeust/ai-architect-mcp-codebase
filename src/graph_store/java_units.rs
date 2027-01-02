@@ -51,6 +51,18 @@ impl Doubt {
     }
 }
 
+/// A row of `TABLE` by its key, with the size of what it holds.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Row {
+    pub(crate) file: String,
+    id: String,
+    pub(crate) size: u64,
+}
+
+fn failed(e: impl std::fmt::Display) -> String {
+    format!("java units: {e}")
+}
+
 impl GraphStore {
     /// Writes the rows and empties the list. precondition: no row of these files is in the graph.
     pub(crate) fn write_java_units(&self, rows: &mut Vec<(String, Vec<u8>)>) -> Result<(), String> {
@@ -84,24 +96,42 @@ impl GraphStore {
         Ok(())
     }
 
-    /// Every row, by file. None in a graph whose Java facts have another form, or whose index did not end.
-    pub(crate) fn java_units(&self) -> Result<Vec<(String, Vec<u8>)>, String> {
+    /// Every row without what it holds, by file. None in a graph whose Java facts have another form, or whose index did not
+    /// end.
+    pub(crate) fn java_unit_rows(&self) -> Result<Vec<Row>, String> {
         if !self.has_node_table(TABLE)? || !self.has_java_fact_form()? {
             return Ok(Vec::new());
         }
-        let rows = self
-            .conn
-            .query(&format!("MATCH (n:{TABLE}) RETURN n.file, n.unit"))
-            .map_err(|e| format!("java units: {e}"))?;
+        let query = format!("MATCH (n:{TABLE}) RETURN n.file, n.id, octet_length(n.unit)");
         let mut found = Vec::new();
-        for row in rows {
-            let row = row.map_err(|e| format!("java units: {e}"))?;
-            if let Ok([Value::String(file), Value::Blob(unit)]) = <[Value; 2]>::try_from(row) {
-                found.push((file, unit));
+        for row in self.conn.query(&query).map_err(failed)? {
+            if let Ok([Value::String(file), Value::String(id), Value::Int64(size)]) =
+                <[Value; 3]>::try_from(row.map_err(failed)?)
+            {
+                let size = size.unsigned_abs();
+                found.push(Row { file, id, size });
             }
         }
         found.sort_unstable();
         Ok(found)
+    }
+
+    /// What these rows hold, in their order.
+    pub(crate) fn java_units(&self, rows: &[Row]) -> Result<Vec<Vec<u8>>, String> {
+        let ids: Vec<String> = rows.iter().map(|it| it.id.clone()).collect();
+        let query = format!("MATCH (n:{TABLE}) WHERE n.id IN $ids RETURN n.id, n.unit");
+        let mut query = self.conn.prepare(&query).map_err(failed)?;
+        let given = vec![("ids", super::strings(&ids))];
+        let mut found = HashMap::new();
+        for row in self.conn.execute(&mut query, given).map_err(failed)? {
+            if let Ok([Value::String(id), Value::Blob(unit)]) =
+                <[Value; 2]>::try_from(row.map_err(failed)?)
+            {
+                found.insert(id, unit);
+            }
+        }
+        let units = ids.iter().map(|it| found.remove(it).unwrap_or_default());
+        Ok(units.collect())
     }
 
     pub(crate) fn replace_java_doubts(&self, all: &BTreeMap<String, Doubt>) -> Result<(), String> {

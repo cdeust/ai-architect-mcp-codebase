@@ -1,20 +1,15 @@
 //! The semantic name `package:Type` of a top-level Java type, which the HTTP contracts of Spring compare.
-use sha2::{Digest, Sha256};
 use std::collections::HashMap;
-use std::fmt::Write;
 
 use tree_sitter::Node;
 
+use crate::parser::identity::digest;
 use crate::parser::node_text;
 
 /// A package as each type of a file holds it: itself, or its digest when that is shorter. The graph keeps one for each type,
 /// and a package of 360,000 letters over 24,000 classes took 8 GB. No package has the form of a digest: `#` is no letter.
 pub(crate) fn package_key(package: &str) -> String {
-    let mut key = String::from("#");
-    for byte in Sha256::digest(package.as_bytes()) {
-        // Writing to a text does not fail.
-        let _ = write!(key, "{byte:02x}");
-    }
+    let key = format!("#{}", digest(package));
     if package.len() <= key.len() {
         package.to_owned()
     } else {

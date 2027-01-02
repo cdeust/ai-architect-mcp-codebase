@@ -123,7 +123,7 @@ pub(super) fn macro_props(label: &str) -> Vec<(String, String)> {
 /// counter makes every function/method/prototype QN unique, so the walker's
 /// collision dedup is never needed. Shared verbatim by C, C++, and Objective-C.
 pub(super) fn def_qn(scope: &str, name: &str, seq: u64) -> String {
-    format!("{scope}::{name}#{seq}")
+    format!("{}#{seq}", qual(scope, name))
 }
 
 /// The last identifier segment of a call expression's callee, after member and

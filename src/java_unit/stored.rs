@@ -2,7 +2,6 @@
 use super::Unit;
 use crate::parser::MAX_PARSE_BYTES;
 use std::io::{Read, Write};
-use std::ops::Range;
 
 /// The bytes that the graph keeps. JSON, because the crate already reads and writes it, and because a field that a later
 /// release adds makes an old row unreadable, never misread; compressed, because the names of a file repeat.
@@ -21,13 +20,18 @@ const MAX_ROW: u64 = 32 * MAX_PARSE_BYTES;
 /// source: a policy value, 19 times the 13 that is the most over the same sources (1 January 2027).
 const MAX_RATIO: u64 = 256;
 
-/// What all the rows of a graph may expand to together: this, and so many times their own size. Without it, a hundred
-/// rows of 128 KB that each keep to their own bound took 3 GB. The ratio of one row is for a source that repeats itself,
-/// and a repository is not made of these alone.
-/// source: policy values. The largest row that a source can have, sixteen times; and more than twice the 13 that is the most
-/// for one row over the same sources as `MAX_RATIO` (1 January 2027).
-const ALL_ROWS: u64 = 16 * MAX_ROW;
-const MAX_RATIO_OF_ALL: u64 = 32;
+/// The operator's bound on what all the rows of a graph may expand to, in bytes.
+const ALL_ROWS_ENV: &str = "AP_JAVA_FACTS_MAX_BYTES";
+
+/// The bound when the operator sets none (1 GiB). It does not follow the size of the graph: that is the choice of whoever
+/// wrote it, and an archive of a few kilobytes expands to a graph of gigabytes.
+/// source: a policy value. The rows of a source expand to 3.3 times its size at most over twelve public applications, so that
+/// this is 300 MB of Java, and take 3.5 times that in memory (2 January 2027).
+const ALL_ROWS: u64 = 1 << 30;
+
+/// What the rows that are read at once may expand to.
+/// source: a policy value, the largest row that a source can have, sixteen times.
+const AT_ONCE: u64 = 16 * MAX_ROW;
 
 /// The head of a frame that a decoder skips.
 /// source: RFC 8878 §3.1.2
@@ -81,7 +85,7 @@ fn expanded(bytes: &[u8]) -> Option<Vec<u8>> {
 
 /// How many bytes it writes; none when that is more than a row may have.
 fn expand(bytes: &[u8], to: &mut impl Write) -> Option<u64> {
-    let most = most_of(bytes.len());
+    let most = most_of(bytes.len() as u64);
     let mut frames = zstd::stream::read::Decoder::with_buffer(bytes).ok()?;
     frames.window_log_max(MAX_WINDOW_LOG).ok()?;
     let length = std::io::copy(&mut frames.take(most + 1), to).ok()?;
@@ -93,38 +97,63 @@ pub(crate) fn length(bytes: &[u8]) -> u64 {
     expand(bytes, &mut std::io::sink()).unwrap_or(0)
 }
 
-/// How many rows are read, of all those of a graph in their order, given by their sizes: they are in memory together, so
-/// they have a bound together. Past it a row is not read, and its file proves nothing. `lengths` gives the [`length`] of
-/// some of them, which costs the time to expand them: it is asked for as many at once as `ALL_ROWS` holds at most, and for
-/// none once the bound is passed.
-pub(crate) fn within_all(
-    sizes: &[usize],
-    mut lengths: impl FnMut(Range<usize>) -> Result<Vec<u64>, String>,
-) -> Result<usize, String> {
-    let size: u64 = sizes.iter().map(|it| *it as u64).sum();
-    let most = ALL_ROWS + MAX_RATIO_OF_ALL * size;
-    let (mut start, mut all) = (0, 0);
-    while start < sizes.len() {
+/// What the rows of a graph may still expand to: they are in memory together.
+pub(crate) struct Budget {
+    left: u64,
+    most: u64,
+}
+
+impl Budget {
+    pub(crate) fn of_operator() -> Result<Self, String> {
+        Self::new(std::env::var(ALL_ROWS_ENV).ok().as_deref())
+    }
+
+    /// `raw` is the value of `ALL_ROWS_ENV`, when it is set.
+    pub(crate) fn new(raw: Option<&str>) -> Result<Self, String> {
+        let most = raw.map_or(Ok(ALL_ROWS), str::parse);
+        let most =
+            most.map_err(|e| format!("java facts: {ALL_ROWS_ENV}={raw:?} is no byte count: {e}"))?;
+        Ok(Self { left: most, most })
+    }
+
+    /// How many of the rows are read at once, given by the size of each in the graph: none when the first is larger than
+    /// any that the index writes.
+    pub(crate) fn batch(&self, sizes: impl Iterator<Item = u64>) -> usize {
         let mut asked = 0;
-        let next = sizes[start..].iter().take_while(|it| {
-            asked += most_of(**it);
-            asked <= ALL_ROWS
-        });
-        let end = start + next.count();
-        for (index, length) in (start..end).zip(lengths(start..end)?) {
-            all += length;
-            if all > most {
-                return Ok(index);
+        let fits = |size: &u64| {
+            asked += most_of(*size);
+            *size <= MAX_ROW && asked <= AT_ONCE
+        };
+        sizes.take_while(fits).count()
+    }
+
+    /// How many of the rows may be kept, given by the [`length`] of each. Past the bound no other row is.
+    pub(crate) fn take(&mut self, lengths: &[u64]) -> usize {
+        for (index, length) in lengths.iter().enumerate() {
+            match self.left.checked_sub(*length) {
+                Some(left) => self.left = left,
+                None => {
+                    self.left = 0;
+                    return index;
+                }
             }
         }
-        start = end;
+        lengths.len()
     }
-    Ok(start)
+
+    /// What is said of the sources that were not read.
+    pub(crate) fn refusal(&self, count: usize) -> String {
+        format!(
+            "java facts: {count} files were not read, past {} bytes for a graph: no answer about Java is exact. \
+             {ALL_ROWS_ENV} sets that bound.",
+            self.most
+        )
+    }
 }
 
 /// The most that a row of this size may expand to.
-fn most_of(size: usize) -> u64 {
-    MAX_ROW.min(MAX_RATIO * size as u64)
+fn most_of(size: u64) -> u64 {
+    MAX_ROW.min(MAX_RATIO.saturating_mul(size))
 }
 
 /// A text that never grows past `MAX_ROW`.

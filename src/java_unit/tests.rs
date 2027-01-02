@@ -423,7 +423,7 @@ fn what_a_class_writes_once_is_not_held_by_each_of_its_members() {
             _ => None,
         });
         [Some(unit.types[0].fields[0].ty.clone()), in_body]
-            .map(|it| it == Some(TypeRef::Named(Vec::new())))
+            .map(|it| it == Some(TypeRef::Named(Vec::new().into())))
     };
     assert_eq!([wide(1_000), wide(3_000)], [[false; 2], [true; 2]]);
 }
@@ -498,4 +498,32 @@ fn a_name_written_with_escapes_is_a_mention() {
     }
     let text = super::mentions::unescaped("\\\\u006d \\u00e9 \\u12 \\");
     assert_eq!(text, "\\\\u006d \u{e9} \\u12 \\");
+}
+
+/// Review of #680: a field of 1,448 type arguments and as many variables held two million types.
+#[test]
+fn the_variables_of_a_declaration_share_its_type() {
+    let many = |it: &str| vec![it; 1_000].join(",");
+    let field = format!("A<{}> {};", many("B"), many("a"));
+    let found = unit(&format!(
+        "class A {{ {field} {field} }} enum E {{ {} }}",
+        many("X")
+    ));
+    let shared = |fields: &[Field]| {
+        let of = |it: &Field| match &it.ty {
+            TypeRef::Named(it) => std::sync::Arc::strong_count(it),
+            _ => 0,
+        };
+        fields.iter().map(of).min()
+    };
+    assert!(shared(&found.types[0].fields[..1_000]) >= Some(1_000));
+    let of_constant = |it: &Field| match &it.ty {
+        TypeRef::Named(it) => std::sync::Arc::strong_count(&it[0].0),
+        _ => 0,
+    };
+    let held = found.types[1].fields.iter().map(of_constant).min();
+    assert!(
+        held >= Some(1_000),
+        "each constant names its class: {held:?}"
+    );
 }

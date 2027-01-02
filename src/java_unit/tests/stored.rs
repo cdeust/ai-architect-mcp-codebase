@@ -106,12 +106,12 @@ fn a_unit_without_a_row_is_written_as_a_file_that_may_call_every_name() {
         unpack(&pack("p/A.java", &unit).expect("a row"))
     };
     let of = |levels: usize| {
-        let inner = |ty, _| TypeRef::Named(vec![("B".into(), vec![ty])]);
+        let inner = |ty, _| TypeRef::Named(vec![("B".into(), vec![ty])].into());
         typed((1..levels).fold(TypeRef::named("I"), inner))
     };
     assert!(of(512).is_some_and(|it| it.types.len() == 1 && !it.is_unread()));
     assert_eq!(of(513), anything);
-    assert_eq!(typed(TypeRef::named(&"x".repeat(33 << 20))), anything);
+    assert_eq!(typed(TypeRef::named("x".repeat(33 << 20))), anything);
     assert!(anything.is_some_and(|it| it.is_unread() && it.mentions == [ANY.into()]));
 }
 
@@ -274,28 +274,22 @@ fn the_deepest_source_that_the_parser_accepts_is_whole() {
 /// Review of #677: each row kept to its own bound, and nothing held what all of them take.
 #[test]
 fn the_rows_of_a_graph_have_a_bound_together() {
-    const MB: usize = 1 << 20;
-    let expanded = std::cell::Cell::new(0);
-    let read = |rows: &[(usize, usize)], count: usize| {
-        let all: Vec<_> = rows.iter().cycle().take(rows.len() * count).collect();
-        let sizes: Vec<usize> = all.iter().map(|it| it.0).collect();
-        expanded.set(0);
-        let lengths = |some: std::ops::Range<usize>| {
-            let some: Vec<u64> = all[some].iter().map(|it| it.1 as u64).collect();
-            expanded.set(expanded.get() + some.iter().sum::<u64>());
-            Ok(some)
-        };
-        within_all(&sizes, lengths).expect("no row fails")
-    };
-    // Rows as those of real sources: 13 times their size at most.
-    assert_eq!(read(&[(10_000, 130_000), (500, 4_000)], 50_000), 100_000);
-    // A few that a generator wrote, among them.
-    assert_eq!(read(&[(128 * 1024, 32 * MB)], 16), 16);
-    // 128 KB that expand to 32 MB, four hundred times: 12.5 GB.
-    let most = read(&[(128 * 1024, 32 * MB)], 400);
-    assert_eq!(most, (512 + 32 * 400 / 8) / 32);
-    // Those past the bound are not expanded to learn that they are.
-    assert!(expanded.get() <= ((most + 16) * 32 * MB) as u64);
+    const MB: u64 = 1 << 20;
+    let mut budget = Budget::new(None).expect("the default");
+    // 128 KB that expand to 32 MB: sixteen of them are read at once, and thirty-two are kept of any number.
+    assert_eq!(budget.batch([128 * 1024].into_iter().cycle().take(400)), 16);
+    assert_eq!(budget.take(&[32 * MB; 16]), 16);
+    assert_eq!(budget.take(&[32 * MB; 20]), 16);
+    assert_eq!(budget.take(&[1]), 0);
+    // Rows as those of real sources, and one larger than any.
+    assert_eq!(budget.batch([1_000, 33 * MB, 5].into_iter()), 1);
+    assert_eq!(budget.batch([33 * MB].into_iter()), 0);
+    assert_eq!(budget.batch([u64::MAX].into_iter()), 0);
+    let mut small = Budget::new(Some("100")).expect("a count");
+    assert_eq!(small.take(&[60, 40, 1]), 2);
+    assert!(small.refusal(7).contains("7 files") && small.refusal(7).contains("100 bytes"));
+    let refused = Budget::new(Some("1GiB")).err().unwrap_or_default();
+    assert!(refused.contains("AP_JAVA_FACTS_MAX_BYTES"), "{refused}");
     let row = pack("p/A.java", &unit("class A { }")).expect("a row");
     assert!(length(&row) > 100 && length(&repeated(b' ', 8 << 20)) == 0);
 }

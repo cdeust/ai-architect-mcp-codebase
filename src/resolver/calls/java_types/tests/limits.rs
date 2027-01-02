@@ -566,3 +566,68 @@ fn what_a_build_file_says_for_every_module_is_held_once() {
         println!("{:?}", start.elapsed());
     }
 }
+
+/// Security review of #680: every row was in memory before any was counted.
+#[test]
+fn the_rows_past_the_budget_are_named_and_not_read() {
+    use crate::java_unit::{length, pack, Budget};
+    let dir = tempfile::tempdir().expect("a directory");
+    let store = crate::graph_store::GraphStore::open_or_create(&dir.path().join("graph"));
+    let store = store.expect("a graph");
+    store.create_schema().expect("the tables");
+    let row = |text: &str| {
+        let indexed =
+            crate::parser::parse_file_for_index(text, "A.java", Language::Java).expect("it parses");
+        pack("A.java", &indexed.java_unit.expect("a unit")).expect("a row")
+    };
+    let (small, wide) = (
+        row("class A { }"),
+        row(&format!("class A {{ {} }}", "int a; ".repeat(500))),
+    );
+    let most = (2 * length(&small)).to_string();
+    let mut rows = vec![
+        ("a.java".to_owned(), small.clone()),
+        ("b.java".to_owned(), b"no frame".to_vec()),
+        ("c.java".to_owned(), small.clone()),
+        ("d.java".to_owned(), wide),
+        ("e.java".to_owned(), small),
+    ];
+    store.write_java_units(&mut rows).expect("the rows");
+    let read = |most: Option<&str>| {
+        let budget = Budget::new(most).expect("a budget");
+        let found = super::super::read::read(&store, budget).expect("the rows are read");
+        let files: Vec<String> = found.files.into_iter().map(|it| it.path).collect();
+        (files.join(" "), found.refused.join(" "))
+    };
+    let said = |files: &str, refused: &str| (files.to_owned(), refused.to_owned());
+    // Without the mark of an index that ended, the graph has no facts.
+    assert_eq!(read(None), said("", ""));
+    store.set_java_fact_form(true).expect("the mark");
+    assert_eq!(read(None), said("a.java c.java d.java e.java", "b.java"));
+    assert_eq!(
+        read(Some(&most)),
+        said("a.java c.java", "b.java d.java e.java")
+    );
+}
+
+/// Review of #680: the search for an argument that is ready read all that were left, and a name asked each class around it
+/// for each of its supertypes.
+#[test]
+fn many_lambdas_and_many_names_end() {
+    let lambdas = vec!["x -> { }"; 20_000].join(", ");
+    let sites = bound(&[(
+        "p/A.java",
+        &format!("package p; class A {{ static <T> void m(java.util.function.Consumer<T>... a) {{ }} void t() {{ m({lambdas}); }} }}"),
+    )]);
+    assert_eq!(sites.len(), 1);
+    let above: String = (0..255)
+        .map(|it| format!("class C{it} extends C{} {{ }} ", it + 1))
+        .collect();
+    let around: String = (0..200)
+        .map(|it| format!("class D{it} extends C0 {{ "))
+        .collect();
+    let (names, close) = ("q = q; ".repeat(20_000), "}".repeat(200));
+    let text =
+        format!("package p; {above} class C255 {{ }} {around} void t() {{ {names} }} {close}");
+    assert!(bound(&[("p/A.java", &text)]).is_empty());
+}

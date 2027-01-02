@@ -200,7 +200,7 @@ impl Lower<'_> {
             };
         }
         names.reverse();
-        TypeRef::Named(names)
+        TypeRef::Named(names.into())
     }
 
     fn invocation(&mut self, node: Node) -> Expr {
