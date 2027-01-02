@@ -171,6 +171,7 @@ pub(crate) use shallow::parse_shallow;
 pub(super) use shallow::parse_shallow_for_index;
 pub(crate) use swift::SWIFT_SPEC;
 pub(crate) use typescript::TS_SPEC;
+pub(crate) use walkers::java_owner::package_key as java_package_key;
 pub(super) use walkers::parse_for_index;
 pub(crate) use walkers::parse_with_spec;
 #[cfg(test)]

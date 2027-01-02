@@ -31,7 +31,7 @@ mod embedded;
 mod http_contract;
 mod imports;
 mod java_initializers;
-mod java_owner;
+pub(crate) mod java_owner;
 mod objc;
 mod rust;
 mod rust_body;

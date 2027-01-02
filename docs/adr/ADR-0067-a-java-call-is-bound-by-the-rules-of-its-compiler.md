@@ -182,6 +182,9 @@ counts of 0.17.0 are in [the evaluation](../evaluation.md#calls-of-java-compared
   tried and left out: it refuses such a file and keeps the cause. For the same reason the components of a record, the
   builder of a class, the bounds of a type variable, the arguments of a shared supertype and the parentheses of a Gradle
   script are each read once, and not once for each part that asks for them (second review of #679).
+  The graph had the same cause in `java_owner`, where each top-level type holds its package for the HTTP contracts of
+  Spring: a package longer than its SHA-256 is now held as that digest, and both sides of the comparison write it so. A
+  package of 360,000 letters over 24,000 classes went from a stop for lack of memory, over 8 GB, to 7 seconds and 341 MB.
 
 ## What it does not do
 

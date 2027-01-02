@@ -1,11 +1,28 @@
 //! The semantic name `package:Type` of a top-level Java type, which the HTTP contracts of Spring compare.
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
+use std::fmt::Write;
 
 use tree_sitter::Node;
 
 use crate::parser::node_text;
 
-/// The package of each tree, by its root. `None`: one that this module cannot read.
+/// A package as each type of a file holds it: itself, or its digest when that is shorter. The graph keeps one for each type,
+/// and a package of 360,000 letters over 24,000 classes took 8 GB. No package has the form of a digest: `#` is no letter.
+pub(crate) fn package_key(package: &str) -> String {
+    let mut key = String::from("#");
+    for byte in Sha256::digest(package.as_bytes()) {
+        // Writing to a text does not fail.
+        let _ = write!(key, "{byte:02x}");
+    }
+    if package.len() <= key.len() {
+        package.to_owned()
+    } else {
+        key
+    }
+}
+
+/// The package of each tree, by its root, as [`package_key`] writes it. `None`: one that this module cannot read.
 #[derive(Default)]
 pub(super) struct Packages(HashMap<usize, Option<String>>);
 
@@ -14,7 +31,12 @@ impl Packages {
     pub(super) fn type_key(&mut self, source: &str, node: Node<'_>) -> Option<String> {
         let root = node.parent().filter(|it| it.kind() == "program")?;
         let package = self.0.entry(root.id());
-        let package = package.or_insert_with(|| package_of(source, root)).as_ref();
+        let package = package
+            .or_insert_with(|| {
+                let written = package_of(source, root);
+                written.map(|it| package_key(&it))
+            })
+            .as_ref();
         let name = node.child_by_field_name("name");
         let name = name
             .map(|it| node_text(source, it))
@@ -81,6 +103,12 @@ mod tests {
             [own("a.b:A"), None]
         );
         assert_eq!(keys("class A {}"), [own(":A")]);
+        let (long, longer) = ("a.".repeat(32) + "b", "a.".repeat(32) + "bc");
+        let of = |package: &str| keys(&format!("package {package}; class A {{}}"));
+        assert_eq!(of(&long), [own(&format!("{long}:A"))]);
+        assert_eq!(of(&longer), [own(&format!("{}:A", package_key(&longer)))]);
+        assert_eq!(package_key(&longer).len(), 65);
+        assert_ne!(package_key(&longer), package_key(&(longer.clone() + "d")));
         assert_eq!(keys("package a; class \u{c9} {}"), [own("?")]);
         assert_eq!(keys("package \u{e9}; class A {}"), [own("?")]);
     }

@@ -20,6 +20,7 @@ mod spec;
 pub(crate) mod ts_module_init;
 mod value_reads;
 pub(crate) use spec::grammar_for;
+pub(crate) use spec::java_package_key;
 #[cfg(test)]
 pub(crate) use spec::rust_cfg_gate::TWIN_MARK as CFG_TWIN_MARK;
 
